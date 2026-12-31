@@ -1,10 +1,10 @@
-import { addRole, describe } from './team.mjs'
+import { addReplies, addRole, withReplies } from './team.mjs'
 import { lessonEffort } from './guide.mjs'
 import { createServer } from 'node:http'
 import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, linkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { once } from 'node:events'
-import { relayMessage } from './message-stream.mjs'
+import { relayMessage, withoutThinking } from './message-stream.mjs'
 import { rememberCalls } from './gemini-calls.mjs'
 import { readChat, chatRequest, answerChat, answerMedia } from './chat-wire.mjs'
 import { providerOf } from './model-catalog.mjs'
@@ -116,6 +116,14 @@ export async function startBridge({
     if (engineWrote.delete(session)) {
       filesChanged?.()
     }
+  }
+  // What earlier requests of a conversation carried, so later ones repeat it exactly.
+  const memories = new WeakMap()
+  function remembered(session) {
+    if (!memories.has(session)) {
+      memories.set(session, { replyIds: new Set(), refused: new Set() })
+    }
+    return memories.get(session)
   }
   const workroom = schoolWorkroom()
   function scopeOf({ workspace, row }) {
@@ -404,16 +412,17 @@ export async function startBridge({
         if (row.role === 'assistant') {
           body.system = secretary(catalog)
         } else {
-          if (!turn.role) {
+          const memory = remembered(session)
+          if (!turn.replyIds) {
             turn.replyIds = rooms.delegations.started(row, turn, rooms.sources.get(session))
+            turn.replyIds.forEach((id) => memory.replyIds.add(id))
           }
-          turn.role ??= describe(row, folders, signal)
-          body.system = addRole(
-            body.system,
-            row.name,
-            (await turn.role).introduction,
-            turn.replyIds
-          )
+          body.system = addRole(body.system, row)
+          if (chat) {
+            body.system = withReplies(body.system, turn.replyIds)
+          } else {
+            body.messages = addReplies(body.messages, memory.replyIds)
+          }
         }
       }
       const effort = selected.effort ?? lessonEffort(body.model)
@@ -425,7 +434,9 @@ export async function startBridge({
         body.output_config = { ...body.output_config, effort }
       }
       await relayMessage(
-        chat ? chatRequest(wire, body, selected, teacher, session) : body,
+        chat
+          ? chatRequest(wire, body, selected, teacher, session)
+          : (withoutThinking(body, remembered(session).refused) ?? body),
         async (bytes, stop) => {
           tickets.require(ticket)
           const response = await forward(bytes, stop, chat)
@@ -440,7 +451,8 @@ export async function startBridge({
           session,
           body.model,
           meter?.start(row, body.model, rooms.mailLimit.turn, chat ? selected.rates : undefined)
-        )
+        ),
+        remembered(session).refused
       )
     } catch {
       if (!res.headersSent) {

@@ -10,14 +10,21 @@ function interrupted(idle, changed) {
 const conversationMessage =
   '이전 대화와 현재 작업 내용이 달라 이어서 답하지 못했습니다. 새 대화에서 저장한 파일을 열어 이어 달라고 요청해 주세요.'
 
-function withoutOldThinking(body) {
+const isThinking = (part) => part.type === 'thinking' || part.type === 'redacted_thinking'
+const thinkingKey = (part) => part.signature ?? part.data
+
+/** Without the listed thinking, or without any. Undefined when nothing is left out or left over. */
+export function withoutThinking(body, refused = undefined) {
+  if (refused?.size === 0 || !Array.isArray(body.messages)) {
+    return undefined
+  }
   let removed = false
   const messages = body.messages.flatMap((message) => {
     if (message.role !== 'assistant' || !Array.isArray(message.content)) {
       return [message]
     }
     const content = message.content.filter(
-      (part) => part.type !== 'thinking' && part.type !== 'redacted_thinking'
+      (part) => !isThinking(part) || (refused && !refused.has(thinkingKey(part)))
     )
     removed ||= content.length !== message.content.length
     return content.length ? [{ ...message, content }] : []
@@ -41,7 +48,8 @@ export async function relayMessage(
   signal,
   idleMs = 300_000,
   changed = () => false,
-  reading = undefined
+  reading = undefined,
+  refused = new Set()
 ) {
   const idle = new AbortController()
   const stop = AbortSignal.any([signal, idle.signal])
@@ -64,9 +72,15 @@ export async function relayMessage(
     if (response.status === 400 && Array.isArray(body.messages)) {
       const details = await response.text()
       if (/thinking.{0,80}bound to a different conversation/i.test(details)) {
-        const retry = withoutOldThinking(body)
+        const retry = withoutThinking(body)
         if (!retry) {
           return fail(res, conversationMessage)
+        }
+        // The engine sends the same thinking with every later call; leave it out from the start.
+        for (const part of body.messages.flatMap(({ content }) => content)) {
+          if (isThinking(part)) {
+            refused.add(thinkingKey(part))
+          }
         }
         response = await request(retry)
         if (response.status === 400) {
