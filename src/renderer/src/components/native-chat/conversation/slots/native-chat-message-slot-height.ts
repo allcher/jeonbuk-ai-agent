@@ -1,3 +1,4 @@
+import { HWPX_EDIT_CARD_PX } from '@/jeonbuk-ui/hwpx-edits'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import {
   estimateNativeChatRowHeight,
@@ -15,13 +16,15 @@ export function nativeChatMessageSlotHeight(
     | 'status'
     | 'turnDiff'
     | 'openedPullRequests'
+    | 'hwpxEdits'
     | 'folded'
     | 'needsYou'
     | 'webhookSetupCard'
   >,
   typography: NativeChatTranscriptSlotsInput['typography']
 ): number {
-  return estimateNativeChatRowHeight(
+  const edits = (slot.hwpxEdits?.length ?? 0) * HWPX_EDIT_CARD_PX * (typography?.spacingScale ?? 1)
+  const height = estimateNativeChatRowHeight(
     nativeChatRowContentMetrics(message, typography),
     {
       hasReceipt: slot.receipt !== undefined,
@@ -35,4 +38,5 @@ export function nativeChatMessageSlotHeight(
     },
     typography
   )
+  return height + edits
 }

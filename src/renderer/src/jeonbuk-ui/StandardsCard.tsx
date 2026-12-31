@@ -63,6 +63,7 @@ function Choose({ choice, refresh }: { choice: Choice; refresh: () => void }) {
     >
       <DialogContent
         scrollable
+        className="[&_[data-native-chat-question-recommended]]:bg-blue-500/15 [&_[data-native-chat-question-recommended]]:text-blue-800 dark:[&_[data-native-chat-question-recommended]]:text-blue-200"
         showCloseButton={false}
         onPointerDownOutside={(e) => e.preventDefault()}
       >
@@ -75,6 +76,7 @@ function Choose({ choice, refresh }: { choice: Choice; refresh: () => void }) {
           </DialogDescription>
         </DialogHeader>
         <SchoolQuestionCard
+          submitLabel="평가 자료 만들기"
           prompt={{
             questions: [
               {
@@ -101,7 +103,7 @@ function Choose({ choice, refresh }: { choice: Choice; refresh: () => void }) {
         />
         <p role="status" className="text-sm text-muted-foreground">
           {count
-            ? `제출하면 고른 ${count}개로 ‘${choice.folder}’에 교사용 평가 자료와 학생용 활동지를 만들어요.`
+            ? `고른 성취기준 ${count}개로 ‘${choice.folder}’에 교사용 평가 자료와 학생용 활동지를 만들어요.`
             : '성취기준을 한 개 이상 골라 주세요.'}
         </p>
         {error && (

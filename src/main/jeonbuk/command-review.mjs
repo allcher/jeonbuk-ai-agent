@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { reviewCode } from './command-language.mjs'
+import { schoolCommandCopy } from './command-copy.mjs'
 import { protectedPlace } from './command-scope.mjs'
 
 const remove =
@@ -453,6 +454,12 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     decision: 'ask',
     deletion,
     outside,
-    title: `${action} · ${shorten(where ?? cwd)} · ${reason}. 허락할까요?`
+    ...schoolCommandCopy({ tool, args }, scope, {
+      action,
+      reason,
+      where,
+      deletion,
+      checked: [...seen.keys()]
+    })
   }
 }

@@ -9,7 +9,7 @@ const tooBig = '파일이 300개나 200MB를 넘어 보관하지 못합니다. �
 const outside = '작업 폴더 밖이나 연결된 곳은 보관하지 못합니다. 지우면 되돌릴 수 없습니다.'
 const current = (profile) => read(journal(profile)) ?? []
 
-function deletionTargets({ tool, args }, cwd) {
+export function deletionTargets({ tool, args }, cwd) {
   if (tool === 'apply_patch') {
     return Array.from(args.patchText.matchAll(/^\*\*\* Delete File: (.+)$/gm), (m) =>
       resolve(cwd, m[1])

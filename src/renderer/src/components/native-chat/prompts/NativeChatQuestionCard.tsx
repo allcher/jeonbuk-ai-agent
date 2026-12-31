@@ -44,6 +44,7 @@ const TYPED_ANSWER = -1
 /** Single-select advances after a pick; multi-select confirms explicitly, and multi-question prompts retain earlier answers. */
 export function NativeChatQuestionCard({
   prompt,
+  submitLabel,
   isSubmitting = false,
   isCancelling = false,
   onAnswer,
@@ -437,7 +438,9 @@ export function NativeChatQuestionCard({
                     ? t('components.native-chat.question.sending', 'Sending…')
                     : skipAndSubmit
                       ? t('components.native-chat.question.skipAndSubmit', 'Skip and submit')
-                      : CONFIRM_LABEL[confirmLabel]()
+                      : confirmLabel === 'submit' && submitLabel
+                        ? submitLabel
+                        : CONFIRM_LABEL[confirmLabel]()
                 }
                 answered={confirmLabel !== 'skip' && !outlinedConfirm}
                 disabled={blocked || waitsOnFiles || nothingToSend || confirmBlocked}

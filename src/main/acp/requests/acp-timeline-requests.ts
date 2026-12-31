@@ -1,3 +1,5 @@
+import { basename } from 'node:path'
+import { schoolApprovalPrefix } from '../../../shared/jeonbuk-approval'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
@@ -41,6 +43,23 @@ export function acpPermissionPresentation(
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
   const { options, toolCall: sent } = request
+  const meta = process.env.JEONBUK_DESKTOP === '1' ? request._meta : undefined
+  const detail = meta?.['jeonbuk/confirm'] === true ? meta['jeonbuk/detail'] : undefined
+  const path = meta?.['jeonbuk/path']
+  const pathName =
+    typeof path === 'string'
+      ? basename(path).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ') || '이름을 알 수 없는 폴더'
+      : undefined
+  const school =
+    isPlainRecord(detail) && typeof detail.label === 'string' && typeof detail.text === 'string'
+      ? { label: detail.label, text: detail.text, title: sent.title }
+      : pathName && typeof path === 'string' && path === sent.title
+        ? {
+            label: `‘${pathName}’ 접근`,
+            text: path,
+            title: `‘${pathName}’에 접근하려고 합니다. 작업 내용과 작업실 안팎은 확인하지 못했습니다. 허락할까요?`
+          }
+        : undefined
   const command = isPlainRecord(sent.rawInput) ? sent.rawInput.command : undefined
   // OpenCode's title is the command; its arguments say it too, and where it runs.
   const isTitle = typeof command === 'string' && command.trim() === sent.title?.trim()
@@ -58,11 +77,17 @@ export function acpPermissionPresentation(
   return {
     body: {
       kind: 'approval',
-      title: title || 'Permission requested',
-      ...(toolName ? { toolName } : {}),
+      title: school?.title || title || 'Permission requested',
+      ...(school
+        ? { toolName: schoolApprovalPrefix + school.label }
+        : toolName
+          ? { toolName }
+          : {}),
       ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
-      detail: toolInputDetail(input) ?? proposedEdits(toolCall),
+      detail: school
+        ? boundJournalPromptText(school.text)
+        : (toolInputDetail(input) ?? proposedEdits(toolCall)),
       options: options.map((option) => ({
         id: option.optionId,
         label: dialect?.permissionOptionLabel?.(option, toolCall) ?? option.name,

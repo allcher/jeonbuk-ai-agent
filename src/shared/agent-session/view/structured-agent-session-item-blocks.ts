@@ -1,3 +1,4 @@
+import { schoolApprovalPrefix } from '../../jeonbuk-approval'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import {
   CODEX_BROWSER_COMPLETION_PRESENTATION,
@@ -100,6 +101,14 @@ export function itemBlocks(source: AgentJournalRenderItem): {
   if (body.kind === 'approval') {
     if (body.resolution.state === 'pending') {
       return null
+    }
+    if (body.toolName?.startsWith(schoolApprovalPrefix)) {
+      const selected = body.options.find((option) => option.id === body.resolution.selectedOptionId)
+      const answer = body.resolution.state === 'resolved' ? selected?.label : undefined
+      return {
+        role: 'system',
+        blocks: [{ type: 'text', text: `${body.toolName} · ${answer || '취소됨'}` }]
+      }
     }
     return {
       role: 'system',

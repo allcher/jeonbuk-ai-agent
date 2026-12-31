@@ -23,12 +23,15 @@ export async function school(request: SchoolRequest): Promise<SchoolDesk> {
   showRoomFiles(desk)
   return desk
 }
-export async function createSchoolBot(name: string) {
+export async function createSchoolBot(
+  name: string,
+  modelId: (typeof jeonbuk.models)[number]['id'] = jeonbuk.models[0].id
+) {
   return createBot(ownBotHost().hostId, {
     name,
     agent: 'opencode',
     avatar: mascotAvatar(chooseMascot()),
-    launch: { model: `jbai/${jeonbuk.models[0].id}` },
+    launch: { model: `jbai/${modelId}` },
     takingOver: true
   })
 }
@@ -38,7 +41,7 @@ async function startDesk() {
   if (current.rows.some((row) => row.role === 'assistant')) {
     return current
   }
-  const bot = await createSchoolBot('비서')
+  const bot = await createSchoolBot('비서', 'claude-sonnet-5-6')
   try {
     return await school({ action: 'assistant', botId: bot.id })
   } catch (error) {

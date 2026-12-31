@@ -9,18 +9,31 @@ const SCHOOL_STARTER =
 
 export function schoolFolderGreeting(name: string) {
   const topic = name.replace(/\s+/gu, ' ')
+  const subject = topic.replace(/ ?(?:수업(?: ?(?:자료|준비))?|자료)$/u, '')
   const lesson =
-    /^(?:([1-6]학년) ?)?(국어|수학|사회|과학|영어|도덕|체육|음악|미술|실과|통합교과)$/.exec(topic)
+    /^(?:([1-6]학년) ?)?(국어|수학|사회|과학|영어|도덕|체육|음악|미술|실과|통합교과)$/.exec(subject)
   if (lesson) {
     return {
       title: `${[lesson[1], lesson[2]].filter(Boolean).join(' ')} 수업을 도와드릴게요.`,
       subtitle: '단원을 알려 주시면 활동지나 평가 자료를 만들 수 있어요.'
     }
   }
-  if (/^[1-6]학년$/.test(topic)) {
+  if (/^[1-6]학년$/.test(subject)) {
     return {
-      title: `${topic} 수업을 도와드릴게요.`,
+      title: `${subject} 수업을 도와드릴게요.`,
       subtitle: '어떤 과목의 어느 단원을 준비할까요?'
+    }
+  }
+  if (/^수업 ?(?:준비|자료)$/.test(topic)) {
+    return {
+      title: '수업 준비를 도와드릴게요.',
+      subtitle: '학년과 과목, 가르칠 단원을 알려 주세요.'
+    }
+  }
+  if (/^가정 ?통신문$/.test(topic)) {
+    return {
+      title: '가정통신문 작성을 도와드릴게요.',
+      subtitle: '가정에 알릴 내용을 알려 주시면 초안을 만들 수 있어요.'
     }
   }
   if (/^(?:공문 ?)?기안(?:문)?$/.test(topic)) {

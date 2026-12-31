@@ -1,3 +1,4 @@
+import { useShownRoomWatches } from '@/jeonbuk-ui/workroom-files'
 import { useSourceControlWatchConsumers } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
@@ -278,6 +279,9 @@ export function useEditorExternalWatch(): void {
     // Why: final unmount cleanup owns teardown so target changes remain differential.
     // Why: the selector keeps the snapshot identity until a target or unwatched key changes.
   }, [snapshot, symlinkedFolders])
+
+  // After the target diff, so the roots it holds are counted first.
+  useShownRoomWatches(heldWatchRootsRef)
 
   useEffect(() => {
     fileWatchesRef.current?.sync(visibleFileTargets, useAppStore.getState().openFiles)

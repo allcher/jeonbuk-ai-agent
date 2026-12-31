@@ -17,6 +17,7 @@ import { connectSorting } from './intake.mjs'
 import { locations, explain } from './locations.mjs'
 import { engineEnvironment, engineTools, allowed, shopTools } from './environment.mjs'
 import { commandScope } from './command-scope.mjs'
+import { schoolCommandCopy } from './command-copy.mjs'
 import { reviewOperation } from './command-review.mjs'
 import { planCommandBackup } from './command-backup.mjs'
 import { scriptRuntime } from './script-runtime.mjs'
@@ -86,7 +87,10 @@ export async function startBridge({
     : shop
       ? [...allowed, ...shopTools]
       : allowed
-  const folders = openWorkspaceService(repo, profile, places, { nativeMode: teacher === false })
+  const folders = openWorkspaceService(repo, profile, places, {
+    nativeMode: teacher === false,
+    filesChanged: teacher ? filesChanged : undefined
+  })
   const rooms = createWorkspaces({
     hwpxRepo: repo,
     teacher,
@@ -106,6 +110,13 @@ export async function startBridge({
   connectSorting(desk, rooms)
   connectStandards(desk, rooms)
   const { tickets, catalog } = rooms
+  // The engine's own tools write past our file service; its next request means they finished.
+  const engineWrote = new WeakSet()
+  function engineFinished(session) {
+    if (engineWrote.delete(session)) {
+      filesChanged?.()
+    }
+  }
   const workroom = schoolWorkroom()
   function scopeOf({ workspace, row }) {
     let registered
@@ -145,7 +156,13 @@ export async function startBridge({
     const review = await reviewOperation(body, scope, !!runtime?.env)
     if (runtime?.unavailable && review.decision === 'allow') {
       review.decision = 'ask'
-      review.title = `${runtime.unavailable} 실행 · ${scope.cwd} · 설치된 프로그램의 작업 범위를 제한할 수 없습니다. 허락할까요?`
+      Object.assign(
+        review,
+        schoolCommandCopy(body, scope, {
+          action: '명령 실행',
+          reason: '설치된 프로그램의 작업 범위를 제한할 수 없습니다'
+        })
+      )
     }
     if (turn.aborted || permission.refused) {
       return stopMessage
@@ -169,7 +186,7 @@ export async function startBridge({
     }
     if (
       review.decision === 'ask' &&
-      !(await permission.ask(body.callID, title, turn, review.outside))
+      !(await permission.ask(body.callID, title, turn, review.outside, review.detail))
     ) {
       return stopMessage
     }
@@ -247,12 +264,16 @@ export async function startBridge({
         if (typeof result === 'string') {
           res.writeHead(403).end(JSON.stringify({ error: result }))
         } else {
+          if (teacher && ['bash', 'edit', 'write', 'apply_patch'].includes(body.tool)) {
+            engineWrote.add(tickets.require(ticket).signal)
+          }
           res.end(JSON.stringify({ runtime: result }))
         }
         return
       }
       if (idle) {
         const { signal: session } = tickets.require(ticket)
+        engineFinished(session)
         if (rooms.idle(session, body.turn)) {
           tickets.mark(ticket, undefined)
         }
@@ -325,6 +346,7 @@ export async function startBridge({
         delete body.thinking.block_binding
       }
       const { row, signal: session } = lease
+      engineFinished(session)
       if (!teacher) {
         rooms.sources.set(session, sourceText(body.messages))
       }

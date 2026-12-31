@@ -34,6 +34,7 @@ export type NativeChatQuestionCardDraft = {
 
 export type NativeChatQuestionCardProps = {
   prompt: AskPrompt
+  submitLabel?: string
   /** Whether the snapshotted answer is still being delivered to the agent. */
   isSubmitting?: boolean
   isCancelling?: boolean

@@ -1,3 +1,4 @@
+import { HwpxEditCard } from '@/jeonbuk-ui/HwpxEditCard'
 import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -296,6 +297,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       ) : null}
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}
       {slot.statusAbove ? null : statusRow}
+      {slot.hwpxEdits?.map((change) => (
+        <HwpxEditCard key={change.undoId} change={change} />
+      ))}
       {turnDiff ? <NativeChatTurnDiffRollup diff={turnDiff} /> : null}
       {openedPullRequests ? (
         <NativeChatOpenedPullRequestCard

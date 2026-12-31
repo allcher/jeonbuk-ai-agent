@@ -132,7 +132,38 @@ try {
   assert(config.provider.jbai.models[chat[0].id])
   assert(config.provider['jbai-chat'].models[demo])
   assert(!config.provider['jbai-chat'].models['example-image'])
-  assert.equal(config.permission.bash, 'deny')
+  // The engine may run commands because its plugin asks the bridge before each one.
+  assert.equal(config.permission['*'], 'deny')
+  assert.equal(config.permission.external_directory, 'ask')
+  assert.equal(config.permission.bash, 'allow')
+  assert.match(config.plugin[0], /\/plugin\.mjs$/)
+  const asked = []
+  const asking = app.tickets.issue('허락 시험', root)
+  app.tickets.started(asking, {
+    onExit() {},
+    schoolCommands: {
+      signal: new AbortController().signal,
+      refused: false,
+      reviewed() {},
+      async ask(callId) {
+        asked.push(callId)
+        return false
+      }
+    }
+  })
+  const check = async (callID, command) =>
+    (
+      await fetch(new URL('/check', app.environment.JBAI_BRIDGE), {
+        method: 'POST',
+        headers: { 'x-jbai': asking },
+        body: JSON.stringify({ tool: 'bash', callID, args: { command } }),
+        signal: AbortSignal.timeout(5000)
+      })
+    ).status
+  assert.equal(await check('보기', 'Get-ChildItem'), 200)
+  assert.deepEqual(asked, [])
+  assert.equal(await check('끄기', 'Stop-Computer'), 403)
+  assert.deepEqual(asked, ['끄기'])
   const send = async (body, turn = '1') => {
     const response = await fetch(new URL('/v1/chat/completions', app.environment.JBAI_BRIDGE), {
       method: 'POST',

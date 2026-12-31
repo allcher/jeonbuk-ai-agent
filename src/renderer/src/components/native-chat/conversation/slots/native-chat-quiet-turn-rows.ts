@@ -1,3 +1,4 @@
+import { hwpxEditsByTurn } from '@/jeonbuk-ui/hwpx-edits'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import {
   drawsOnlyQuietMarker,
@@ -50,11 +51,16 @@ function nativeChatQuietTurns(
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: LeavingTurns } {
   const { turnKeys, partialTurnKey, turnDiffs, openedPullRequests, turnStatuses, botChat } = input
+  const edits = hwpxEditsByTurn(rows, turnKeys)
   const all = quietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
-    (key) => key === partialTurnKey || turnDiffs.has(key) || openedPullRequests?.has(key) === true,
+    (key) =>
+      key === partialTurnKey ||
+      turnDiffs.has(key) ||
+      openedPullRequests?.has(key) === true ||
+      edits.has(key),
     { botChat, botAnswers: input.botAnswers }
   )
   const { leavingTurns = NO_LEAVING_TURNS } = input

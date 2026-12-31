@@ -1,3 +1,4 @@
+import { schoolApprovalPrefix } from '../../../../../shared/jeonbuk-approval'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
 import { NativeChatApprovalContext, NativeChatApprovalRequest } from './NativeChatApprovalContext'
@@ -84,6 +85,9 @@ export function NativeChatApprovalCard({
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
+  const schoolDetails = Boolean(
+    approval.toolName?.startsWith(schoolApprovalPrefix) && approval.detail
+  )
   const neededPath = approvalBlockedPathToShow(approval)
   // A newer Orca's subject: its detail is shown, and only the card's cancel answers.
   const newerSubject = isNewerApprovalSubject(approval.subject)
@@ -117,7 +121,7 @@ export function NativeChatApprovalCard({
     approval.decisionReason ||
     neededPath ||
     approval.subject ||
-    approval.detail
+    (approval.detail && (!schoolDetails || quietDetailOpen))
   )
   useNativeChatPromptCardFocus(cardRef, shouldFocus && !stacked)
   // The dock observes no box that grows with this capped content: a new countdown or detail asks it to re-fit.
@@ -127,7 +131,8 @@ export function NativeChatApprovalCard({
     approval.decisionReason,
     neededPath,
     approval.subject,
-    approval.detail
+    approval.detail,
+    quietDetailOpen
   ])
   const escape = onCancel ?? (isSubmitting ? undefined : onCollapse)
   const frame = useApprovalCardFrameClasses({ stacked, joined, quiet, roomy })
@@ -223,19 +228,21 @@ export function NativeChatApprovalCard({
                   contentId={contentId}
                   contentRef={contentRef}
                 >
-                  <NativeChatApprovalRequest
-                    approval={approval}
-                    url={url}
-                    quietDetail={{
-                      text: quietDetailText,
-                      otherArguments: quietOtherArguments,
-                      open: quietDetailOpen
-                    }}
-                    roomy={roomy}
-                    quietDetailRef={quietDetailRef}
-                    quietOtherArgumentsRef={quietOtherArgumentsRef}
-                    scrollContainerRef={contentRef}
-                  />
+                  {!schoolDetails || quietDetailOpen ? (
+                    <NativeChatApprovalRequest
+                      approval={approval}
+                      url={url}
+                      quietDetail={{
+                        text: quietDetailText,
+                        otherArguments: quietOtherArguments,
+                        open: quietDetailOpen
+                      }}
+                      roomy={roomy}
+                      quietDetailRef={quietDetailRef}
+                      quietOtherArgumentsRef={quietOtherArgumentsRef}
+                      scrollContainerRef={contentRef}
+                    />
+                  ) : null}
                 </NativeChatApprovalContext>
               ) : null}
               <NativeChatApprovalActions
@@ -248,7 +255,7 @@ export function NativeChatApprovalCard({
                 renderOption={renderOption}
                 onOpenTerminal={onOpenTerminal}
                 details={
-                  showsQuietDetailToggle
+                  schoolDetails || showsQuietDetailToggle
                     ? { open: quietDetailOpen, setOpen: setQuietDetailOpen }
                     : null
                 }

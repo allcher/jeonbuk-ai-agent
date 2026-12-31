@@ -5,7 +5,7 @@ import sax from 'sax'
 import { unzipSync, strFromU8 } from 'fflate'
 import { FolderFiles } from '../../../src/main/jeonbuk/folder.mjs'
 import { loadReader } from '../../../src/main/jeonbuk/documents.mjs'
-import { makeHwpx } from '../../../src/main/jeonbuk/hwpx.mjs'
+import { makeHwpx, tableReport } from '../../../src/main/jeonbuk/hwpx.mjs'
 import { checkSources, sourceText } from '../../../src/main/jeonbuk/print-fields.mjs'
 import { openWorkspaceService } from '../../../src/main/jeonbuk/workspace-service.mjs'
 import { createWorkspaces } from '../../../src/main/jeonbuk/workspaces.mjs'
@@ -287,6 +287,101 @@ try {
   gaps.free()
 }
 console.log('제목과 표 같은 쪽, 세 줄짜리 32행의 쪽 경계, 표 뒤 간격 7가지 통과')
+function layout(bytes) {
+  const doc = new Reader(bytes)
+  try {
+    const page = JSON.parse(doc.getPageDef(0))
+    const tables = JSON.parse(doc.getControlCodes('["표"]')).map((entry) => {
+      const args = [entry.section, entry.para, entry.control]
+      const cells = JSON.parse(doc.getTableCellBboxes(...args))
+      const { colCount, cellCount } = JSON.parse(doc.getTableDimensions(...args))
+      const widths = Array.from(
+        { length: cellCount },
+        (_, cell) => JSON.parse(doc.getCellProperties(...args, cell)).width
+      )
+      return {
+        width: JSON.parse(doc.getTableProperties(...args)).tableWidth,
+        rows: cells
+          .filter((cell) => cell.col === 0)
+          .map(({ cellIdx }) =>
+            widths.slice(cellIdx, cellIdx + colCount).reduce((sum, width) => sum + width, 0)
+          ),
+        left: Math.min(...cells.map((cell) => cell.x)),
+        right: Math.max(...cells.map((cell) => cell.x + cell.w)),
+        pages: new Set(cells.map((cell) => cell.pageIndex)).size
+      }
+    })
+    const right = page.width - page.marginRight
+    return {
+      width: right - page.marginLeft,
+      left: page.marginLeft / 75,
+      right: right / 75,
+      count: doc.pageCount(),
+      tables
+    }
+  } finally {
+    doc.free()
+  }
+}
+const blankRows = (count, columns) => Array.from({ length: count }, () => Array(columns).fill(''))
+const planBlocks = (before) => [
+  title('숲 체험학습 계획서'),
+  ...Array.from({ length: before }, (_, i) => text(`알릴 일 ${i + 1}`)),
+  { type: 'heading', text: '4. 안전 대책' },
+  table(['구분', '대책', '담당'], [['이동할 때', '', ''], ...blankRows(2, 3)]),
+  { type: 'heading', text: '5. 예산' },
+  table(['항목', '단가(원)', '수량', '금액(원)'], blankRows(4, 4))
+]
+for (const [blocks, sheet, width] of [
+  [planBlocks(3), false, 48190],
+  [[title('관찰 활동지'), table(['본 것', '모습', '까닭'], blankRows(2, 3))], true, 51024],
+  [
+    [title('단원 문제지'), table(['①', '②', '③', '④', '⑤'], [['가', '나', '다', '라', '마']])],
+    true,
+    51024
+  ],
+  [
+    [
+      title('문항정보표'),
+      table(['번호', '내용', '영역', '난이도', '배점', '정답', '비고'], blankRows(40, 7))
+    ],
+    false,
+    48190
+  ]
+]) {
+  const bytes = makeHwpx(blocks, sheet)
+  const { tables, ...body } = layout(bytes)
+  assert.equal(body.width, width)
+  for (const entry of tables) {
+    assert.equal(entry.width, body.width)
+    assert.ok(entry.rows.every((sum) => sum === body.width))
+    assert.ok(Math.abs(entry.left - body.left) < 0.15 && Math.abs(entry.right - body.right) < 0.15)
+  }
+  assert.equal(tableReport(bytes), ` 표 ${tables.length}개, 본문과 좌우 끝 맞음(프로그램이 확인).`)
+}
+assert.equal(tableReport(makeHwpx([text('표 없는 글')])), '')
+assert.equal(tableReport(Buffer.from('손상')), ' 표의 좌우 끝은 재지 못했습니다.')
+{
+  const doc = new Reader(makeHwpx(planBlocks(3)))
+  const [entry] = JSON.parse(doc.getControlCodes('["표"]'))
+  doc.setTableProperties(0, entry.para, entry.control, JSON.stringify({ outerLeft: 283 }))
+  assert.match(tableReport(doc.exportHwpx()), /표 2개 가운데 1개는 본문과 좌우 끝이 다름/)
+  doc.free()
+}
+// Whatever the lines above it, a small table stays on one page and a long one still splits.
+for (const before of [18, 21, 27, 30, 36]) {
+  const { count, tables } = layout(makeHwpx(planBlocks(before)))
+  assert.equal(count, 2)
+  assert.deepEqual(
+    tables.map((entry) => entry.pages),
+    [1, 1]
+  )
+}
+assert.equal(
+  layout(makeHwpx([text('긴 표'), table(['번호'], blankRows(30, 1))])).tables[0].pages,
+  2
+)
+console.log('표 좌우 끝과 칸 합, 잰 값 안내, 작은 표가 갈라지지 않음 통과')
 assert.throws(() => makeHwpx([{ type: 'blank', lines: 11 }]), /빈 줄/)
 const name = '회의록.hwpx'
 const before = readFileSync(join(root, name))
@@ -326,13 +421,26 @@ try {
   workspace.catalog.attach(root, { name: '문서', id: 'class' })
   workspace.catalog.save({ ...workspace.catalog.data, askChanges: true })
   const ticket = workspace.tickets.issue('대화')
-  workspace.tickets.started(ticket, { onExit() {} })
+  const saved = []
+  workspace.tickets.started(ticket, {
+    onExit() {},
+    schoolCommands: { fileSaved: (file) => saved.push(file) }
+  })
   const save = () =>
     workspace.operate(ticket, 'school_hwpx', { name, blocks: docs[0], replace: true }, () => true)
   assert.match(await save(), /승인이 없어/)
   assert.deepEqual(readFileSync(join(root, name)), before)
+  assert.deepEqual(saved, [])
   allow = true
-  await save()
+  assert.match(await save(), /표 1개, 본문과 좌우 끝 맞음\(프로그램이 확인\)/)
+  const made = await workspace.operate(
+    ticket,
+    'school_hwpx',
+    { name: '새 계획서.hwpx', blocks: planBlocks(3) },
+    () => true
+  )
+  assert.match(made.result, /저장했습니다\. 표 2개, 본문과 좌우 끝 맞음/)
+  assert.deepEqual(saved, [name, '새 계획서.hwpx'])
   assert.match(fs.read([], name), /계획서/)
   fs.restore(fs.status().change.id)
   assert.deepEqual(readFileSync(join(root, name)), before)

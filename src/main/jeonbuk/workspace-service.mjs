@@ -1,7 +1,23 @@
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 
-export function openWorkspaceService(repo, profile, places, { nativeMode = false } = {}) {
+// Sorting, assessment documents and batch undo already notify through the workspace controller.
+const fileWrites = new Set([
+  'create',
+  'mkdir',
+  'apply',
+  'relocate',
+  'restore',
+  'cartReport',
+  'writePicture'
+])
+
+export function openWorkspaceService(
+  repo,
+  profile,
+  places,
+  { nativeMode = false, filesChanged } = {}
+) {
   const worker = new Worker(join(repo, 'src/main/jeonbuk/workspace-worker.mjs'), {
     workerData: { profile, places, nativeMode }
   })
@@ -33,10 +49,14 @@ export function openWorkspaceService(repo, profile, places, { nativeMode = false
       const cancel = () => Atomics.store(stopped, 0, 1)
       signal?.addEventListener('abort', cancel, { once: true })
       try {
-        return await new Promise((resolve, reject) => {
+        const value = await new Promise((resolve, reject) => {
           pending = { resolve, reject }
           worker.postMessage({ root, method, args, stopped })
         })
+        if (fileWrites.has(method)) {
+          filesChanged?.()
+        }
+        return value
       } finally {
         signal?.removeEventListener('abort', cancel)
       }

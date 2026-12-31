@@ -102,6 +102,7 @@ export function SortingCard({ folders }: { folders: Folders }) {
   const changing = useRef(false)
   const picked = useRef<AskAnswerSelection[]>([])
   const [hasPicks, setHasPicks] = useState(false)
+  const [keepAll, setKeepAll] = useState(false)
   const latest = useRef(0)
   const seen = useRef<string | undefined>(undefined)
   const ready = scenes.sort && folders.desk.rows.some((row) => row.role === 'assistant')
@@ -138,6 +139,7 @@ export function SortingCard({ folders }: { folders: Folders }) {
         seen.current = result.id
         picked.current = []
         setHasPicks(false)
+        setKeepAll(false)
         setReport(result)
         setRows(destinations(desk))
         setWarning('')
@@ -283,10 +285,14 @@ export function SortingCard({ folders }: { folders: Folders }) {
                   )
                 }}
                 prompt={{ questions }}
+                submitLabel={keepAll ? '그대로 두기' : '여기로 옮기기'}
                 draft={{
                   selections: pending.map(() => []),
                   otherText: pending.map(() => ''),
                   onChange: (selections, text) => {
+                    setKeepAll(
+                      selections.length > 0 && selections.every((indices) => indices[0] === 0)
+                    )
                     picked.current = selections.map((indices, index) => {
                       const choice = indices.find((i) => i >= 0)
                       if (choice !== undefined) {

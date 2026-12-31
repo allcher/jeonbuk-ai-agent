@@ -1,3 +1,4 @@
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
@@ -347,7 +348,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   key={prompt ? `${prompt.itemId}:${prompt.revision}` : undefined}
                   {...{ prompt, promptResponse }}
                   awaitingAuthority={controller.awaitingPromptAuthority}
-                  declineReply={{ ...transport, agentLabel }}
+                  declineReply={{
+                    ...transport,
+                    agentLabel:
+                      schoolDesktop && activeAgent === 'opencode'
+                        ? chatBot?.name || '봇'
+                        : agentLabel
+                  }}
                   onCancel={() => cancelStructuredPrompt(controller, prompt)}
                   shouldFocus={!promptsUnanswerable && props.isVisible && props.isFocusedGroup}
                   answerInputRef={questionAnswerInputRef}

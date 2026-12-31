@@ -1,4 +1,3 @@
-import { HwpxEditCard } from '@/jeonbuk-ui/HwpxEditCard'
 import { CitationNotice } from '@/jeonbuk-ui/CitationNotice'
 import { usePictureBlocks } from '@/jeonbuk-ui/use-picture-blocks'
 import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
@@ -155,7 +154,6 @@ export function NativeChatAssistantMessageRow({
           <NativeChatToolRun {...toolRun} />
         </NativeChatGalleryMessageContext>
       ) : null}
-      <HwpxEditCard message={message} blocks={toolRun?.blocks} />
       {showControls ? (
         <NativeChatAgentControls
           markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}

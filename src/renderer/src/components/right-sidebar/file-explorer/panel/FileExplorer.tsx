@@ -93,7 +93,11 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   const rootOptions = useMemo(() => getExplorerDisplayRootOptions(activeWorktree), [activeWorktree])
   const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
-  const worktreePath = useRoomFiles(activeWorktreeId, workspaceFileRoot(activeWorktree))
+  const worktreePath = useRoomFiles(
+    activeWorktreeId,
+    workspaceFileRoot(activeWorktree),
+    rightSidebarOpen
+  )
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.

@@ -102,6 +102,7 @@ const para = (
     keepWithNext,
     keepLines: keepWithNext
   })
+const unitsPerPixel = 75
 const fraction = /(?<![\d/])(\d{1,3})\/([1-9]\d{0,2})(?![\d/])/g
 
 function fractionText(value, equations, para, cell) {
@@ -133,6 +134,15 @@ function insertFractions(doc, equations) {
   )
 }
 
+function bodyBox(doc) {
+  const page = JSON.parse(doc.getPageDef(0))
+  return {
+    left: page.marginLeft + page.marginGutter,
+    right: page.width - page.marginRight,
+    height: page.height - page.marginTop - page.marginBottom - page.marginHeader - page.marginFooter
+  }
+}
+
 function table(doc, p, block, worksheet, equations) {
   const data = [block.headers, ...block.rows]
   const columns = block.headers.length
@@ -147,13 +157,16 @@ function table(doc, p, block, worksheet, equations) {
   const empty = (value) => /^[\s_()]*$/.test(value)
   const answer = block.headers.map((_, i) => worksheet && block.rows.some((r) => empty(r[i])))
   const floor = answer.map((a) => (a ? 14200 : 3500))
-  const available = 47200 - floor.reduce((a, b) => a + b, 0)
+  const body = bodyBox(doc)
+  const width = body.right - body.left
+  const available = width - floor.reduce((a, b) => a + b, 0)
   requireBlock(
     available >= 0,
     '표에 손으로 쓸 자리가 부족합니다. 답칸을 세 열 이하로 나누거나 질문을 표 밖에 두세요.'
   )
-  const total = weights.reduce((sum, width) => sum + width, 0)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
   const colWidths = weights.map((w, i) => Math.floor(floor[i] + (available * w) / total))
+  colWidths[columns - 1] += width - colWidths.reduce((sum, w) => sum + w, 0)
   const { paraIdx, controlIdx } = JSON.parse(
     doc.createTableEx(
       JSON.stringify({
@@ -184,7 +197,15 @@ function table(doc, p, block, worksheet, equations) {
   const args = [0, paraIdx, controlIdx]
   doc.setTableProperties(
     ...args,
-    JSON.stringify({ pageBreak: 1, repeatHeader: true, paddingTop: 460, paddingBottom: 460 })
+    // The border sits inside the outer margin, so any side margin pulls it off the text edges.
+    JSON.stringify({
+      pageBreak: 1,
+      repeatHeader: true,
+      paddingTop: 460,
+      paddingBottom: 460,
+      outerLeft: 0,
+      outerRight: 0
+    })
   )
   for (const [row, values] of data.entries()) {
     for (const [col, value] of values.entries()) {
@@ -223,7 +244,17 @@ function table(doc, p, block, worksheet, equations) {
   }
   return { paraIdx, controlIdx, firstBodyCell: columns }
 }
-function keepHeadings(Reader, bytes, pairs) {
+// A header repeated on the next page comes back twice; keep each cell once.
+function tableCells(doc, args) {
+  const cells = new Map()
+  for (const cell of JSON.parse(doc.getTableCellBboxes(...args))) {
+    if (!cells.has(cell.cellIdx)) {
+      cells.set(cell.cellIdx, cell)
+    }
+  }
+  return [...cells.values()]
+}
+function keepTogether(Reader, bytes, pairs) {
   if (!pairs.length) {
     return bytes
   }
@@ -231,8 +262,28 @@ function keepHeadings(Reader, bytes, pairs) {
   const preview = new Reader(bytes)
   try {
     const page = (p) => JSON.parse(preview.getPageOfPosition(0, p)).page
+    const breakBefore = (p, pageBreakBefore) =>
+      preview.applyParaFormat(0, p, JSON.stringify({ pageBreakBefore }))
+    const { height } = bodyBox(preview)
     let changed = false
-    for (const { start, next } of pairs) {
+    for (const { start, next, small } of pairs) {
+      if (small) {
+        // pageBreak: 0 would do this in Hangul, but rhwp then draws the table past the page edge.
+        const cells = tableCells(preview, [0, next.paraIdx, next.controlIdx])
+        const rows = cells.filter((cell) => cell.col === 0)
+        const tall = rows.reduce((sum, cell) => sum + cell.h, 0) * unitsPerPixel
+        const split = rows.some((cell) => cell.pageIndex !== rows[0].pageIndex)
+        if (split && tall <= height / 3) {
+          const count = preview.pageCount()
+          breakBefore(start, true)
+          if (preview.pageCount() > count) {
+            breakBefore(start, false)
+          } else {
+            changed = true
+          }
+        }
+        continue
+      }
       const contentPage =
         typeof next === 'number'
           ? page(next)
@@ -247,7 +298,7 @@ function keepHeadings(Reader, bytes, pairs) {
               )
             ).pageIndex
       if (page(start) < contentPage) {
-        preview.applyParaFormat(0, start, JSON.stringify({ pageBreakBefore: true }))
+        breakBefore(start, true)
         changed = true
       }
     }
@@ -339,6 +390,9 @@ function compose(doc, blocks, worksheet) {
       start ??= p
     }
     const next = type === 'table' ? table(doc, p, block, worksheet, equations) : p + answer
+    if (type === 'table' && (start ?? p) > 0) {
+      pairs.push({ start: start ?? p, next, small: true })
+    }
     if (start !== undefined && !title && !heading) {
       if (start > 0) {
         pairs.push({ start, next })
@@ -385,7 +439,7 @@ export function makeHwpx(blocks, worksheet = false, name = '') {
   const doc = Reader.createEmpty()
   try {
     const pairs = compose(doc, formatted, sheet)
-    const bytes = keepHeadings(Reader, doc.exportHwpx(), pairs)
+    const bytes = keepTogether(Reader, doc.exportHwpx(), pairs)
     if (bytes.length <= 4 * 1024 * 1024) {
       return Buffer.from(bytes)
     }
@@ -398,6 +452,42 @@ export function makeHwpx(blocks, worksheet = false, name = '') {
     doc.free()
   }
   throw new Error('한글 문서가 4MB를 넘습니다. 여러 파일로 나누어 주세요.')
+}
+// Reports only what was measured in the saved file, so the bot has no reason to measure it again.
+export function tableReport(bytes) {
+  let doc
+  try {
+    const Reader = loadReader()
+    doc = new Reader(bytes)
+    const { left, right } = bodyBox(doc)
+    const tables = JSON.parse(doc.getControlCodes('["표"]'))
+    const near = (pixels, units) => Math.abs(pixels - units / unitsPerPixel) < 0.15
+    const wrong = tables.filter(({ section, para, control }) => {
+      const args = [section, para, control]
+      const cells = tableCells(doc, args)
+      const { tableWidth } = JSON.parse(doc.getTableProperties(...args))
+      const { rowCount } = JSON.parse(doc.getTableDimensions(...args))
+      const rows = Array(rowCount).fill(0)
+      for (const { cellIdx, row } of cells) {
+        rows[row] += JSON.parse(doc.getCellProperties(...args, cellIdx)).width
+      }
+      return !(
+        near(Math.min(...cells.map((cell) => cell.x)), left) &&
+        near(Math.max(...cells.map((cell) => cell.x + cell.w)), right) &&
+        rows.every((sum) => sum === tableWidth)
+      )
+    }).length
+    if (!tables.length) {
+      return ''
+    }
+    return wrong
+      ? ` 표 ${tables.length}개 가운데 ${wrong}개는 본문과 좌우 끝이 다름(프로그램이 확인).`
+      : ` 표 ${tables.length}개, 본문과 좌우 끝 맞음(프로그램이 확인).`
+  } catch {
+    return ' 표의 좌우 끝은 재지 못했습니다.'
+  } finally {
+    doc?.free()
+  }
 }
 export function renderHangul(bytes, index) {
   let doc

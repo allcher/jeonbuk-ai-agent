@@ -12,7 +12,7 @@ import { unzipSync, strFromU8 } from 'fflate'
 
 import { safeRoot, explain } from './locations.mjs'
 import { documentText, page } from './documents.mjs'
-import { makeHwpx, renderHangul } from './hwpx.mjs'
+import { makeHwpx, renderHangul, tableReport } from './hwpx.mjs'
 export { safeRoot } from './locations.mjs'
 
 const blocked = '작업 폴더 안의 일반 문서만 사용할 수 있습니다.'
@@ -442,10 +442,13 @@ export class FolderFiles {
         flag: 'wx',
         flush: true
       })
-      return '한글 문서를 저장했습니다.'
+      return `한글 문서를 저장했습니다.${tableReport(output)}`
     }
     const output = makeHwpx(blocks, sheet, name)
-    return this.prepare('replace', category, name, documentText(dest, output), output)
+    return {
+      ...this.prepare('replace', category, name, documentText(dest, output), output),
+      tables: tableReport(output)
+    }
   }
   prepare(action, category, name, text, output) {
     requireSafe(action === 'delete' || action === 'replace')

@@ -1,48 +1,43 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Undo2 } from 'lucide-react'
-import scenes from '../../../shared/jeonbuk-scenes.json'
-import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { Button } from '@/components/ui/button'
-import { jeonbukUI } from './mode'
+import type { HwpxEdit } from './hwpx-edits'
 import { messageOf, school } from './use-school-folders'
 
-type Change = {
-  undoId: string
-  name: string
-  before: string
-  after: string
-  inTable?: boolean
-  header?: boolean
-  notice?: string
+const restoredHere = new Set<string>()
+function subscribe(onChange: () => void) {
+  window.addEventListener('school-hwpx-restored', onChange)
+  window.addEventListener('storage', onChange)
+  return () => {
+    window.removeEventListener('school-hwpx-restored', onChange)
+    window.removeEventListener('storage', onChange)
+  }
 }
 
-function changedFile(output: string): Change | undefined {
-  if (!output.includes('hwpx-edit') || output.length > 32000) {
-    return
+function wasRestored(id: string) {
+  if (restoredHere.has(id)) {
+    return true
   }
   try {
-    const result = JSON.parse(output)
-    if (
-      result?.kind === 'hwpx-edit' &&
-      result.status === 'changed' &&
-      typeof result.name === 'string' &&
-      typeof result.before === 'string' &&
-      typeof result.after === 'string' &&
-      typeof result.undoId === 'string' &&
-      /^hwpx:[0-9a-f-]{36}$/.test(result.undoId) &&
-      (result.notice === undefined || typeof result.notice === 'string')
-    ) {
-      return result
-    }
+    return localStorage.getItem(`jeonbuk:restored:${id}`) === '1'
   } catch {
-    // An incomplete tool result is not actionable.
+    return false
   }
-  return undefined
 }
 
-function ChangeCard({ change }: { change: Change }) {
+function markRestored(id: string) {
+  restoredHere.add(id)
+  try {
+    localStorage.setItem(`jeonbuk:restored:${id}`, '1')
+  } catch {
+    // Keep the confirmed undo visible for this session when storage is unavailable.
+  }
+  window.dispatchEvent(new Event('school-hwpx-restored'))
+}
+
+export function HwpxEditCard({ change }: { change: HwpxEdit }) {
   const [busy, setBusy] = useState(false)
-  const [restored, setRestored] = useState(false)
+  const restored = useSyncExternalStore(subscribe, () => wasRestored(change.undoId))
   const [error, setError] = useState('')
   async function undo() {
     if (busy || restored) {
@@ -55,7 +50,7 @@ function ChangeCard({ change }: { change: Change }) {
       if (!sorting?.files[0]?.restored) {
         throw new Error(sorting?.files[0]?.issue || '파일을 되돌리지 못했습니다.')
       }
-      setRestored(true)
+      markRestored(change.undoId)
     } catch (reason) {
       setError(messageOf(reason))
     } finally {
@@ -66,7 +61,7 @@ function ChangeCard({ change }: { change: Change }) {
   return (
     <section
       aria-label="한글 문서 고친 곳"
-      className="my-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground"
+      className="rounded-lg border border-border bg-card p-3 text-sm text-card-foreground"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate font-medium" title={change.name}>
@@ -107,29 +102,4 @@ function ChangeCard({ change }: { change: Change }) {
       </div>
     </section>
   )
-}
-
-export function HwpxEditCard({
-  message,
-  blocks
-}: {
-  message: NativeChatMessage
-  blocks?: readonly NativeChatBlock[]
-}) {
-  if (!jeonbukUI || !scenes.edit || message.role !== 'assistant') {
-    return null
-  }
-  const changes: Change[] = []
-  for (const block of blocks ?? message.blocks) {
-    if (block.type !== 'tool-result' || block.isError) {
-      continue
-    }
-    const change = changedFile(block.output)
-    if (change) {
-      changes.push(change)
-    }
-  }
-  return changes.length
-    ? changes.map((change) => <ChangeCard key={change.undoId} change={change} />)
-    : null
 }

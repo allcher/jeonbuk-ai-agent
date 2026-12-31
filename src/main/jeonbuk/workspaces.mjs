@@ -210,6 +210,7 @@ export function createWorkspaces({
     const lease = tickets.require(ticket)
     const { row, signal } = lease
     const current = turns.get(signal)
+    const commands = tickets.commands(ticket)
     function changed() {
       if (current) {
         current.changed = true
@@ -389,6 +390,9 @@ export function createWorkspaces({
       activity.record(row.name, action, [...parts, args.name].join(' / '))
       if (action === '만듦' || action === '고침') {
         delegations.saved(row, parts, args.name, current)
+        commands?.fileSaved([...parts, args.name].join(' / '))
+      } else if (action === '지움') {
+        commands?.fileGone([...parts, args.name].join(' / '))
       }
       return result
     }
@@ -419,6 +423,7 @@ export function createWorkspaces({
           changed()
           activity.record(row.name, '그림 만듦', result.name)
           delegations.saved(row, [], result.name, current)
+          commands?.fileSaved(result.name)
         }
         return result
       }
@@ -593,7 +598,9 @@ export function createWorkspaces({
         }
         return tool === 'school_replace'
           ? savedLesson(result, change.name, change.after, inspectLesson, false)
-          : result
+          : tool === 'school_hwpx'
+            ? `${result}${change.tables}`
+            : result
       }
       default:
         throw new Error('지원하지 않는 작업입니다. 사용 가능한 도구를 확인해 주세요.')

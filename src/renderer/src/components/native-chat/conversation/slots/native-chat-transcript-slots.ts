@@ -1,4 +1,5 @@
 // Count only rendered rows: virtualized entries reserve height even when React would render null.
+import { hwpxEditsByTurn, placeHwpxEdits, type HwpxEdit } from '@/jeonbuk-ui/hwpx-edits'
 
 import type {
   NativeChatMessage,
@@ -118,6 +119,8 @@ export type NativeChatMessageSlot = {
   /** In a turn: whether this row holds its response actions, even when tools or thoughts follow:
    *  the last drawn response with words, else the last with images. Absent outside a turn. */
   endsResponse?: boolean
+  /** Teacher app: the document edits of this row's turn, drawn after it even while tools fold. */
+  hwpxEdits?: readonly HwpxEdit[]
   /** This response is the newest one in the conversation. */
   latestResponse?: boolean
   turnDiff: NativeChatTurnDiff | undefined
@@ -373,6 +376,7 @@ export function buildNativeChatTranscript(
       slot.endsResponse = true
     }
   }
+  placeHwpxEdits(hwpxEditsByTurn(messages, turnKeys), drawn, typography?.spacingScale)
   const latestResponse = drawn.findLast(
     (slot) =>
       slot.kind === 'message' &&
