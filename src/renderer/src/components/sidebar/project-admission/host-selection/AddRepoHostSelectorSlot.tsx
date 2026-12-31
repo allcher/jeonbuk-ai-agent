@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { useState } from 'react'
 import { AddRepoHostSelector } from './AddRepoHostSelector'
 import type { useAddRepoHostSelection } from './use-add-repo-host-selection'
@@ -26,6 +27,9 @@ export function AddRepoHostSelectorSlot({
   const wslHostsAcceptNewWork = useWslHostsAcceptNewWork()
   const wslHostsPaused = useWslHostsPaused()
 
+  if (hideSchoolFeature('remote')) {
+    return null
+  }
   return (
     <>
       <AddRepoHostSelector

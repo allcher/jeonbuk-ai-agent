@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getRepositoryGitHooksSearchEntries } from '@/components/settings/repository/hooks/repository-git-hooks-search-entries'
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/advanced-search'
@@ -5,7 +6,10 @@ import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
 import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
 import { getPluginsPaneSearchEntries } from '@/components/settings/plugins/plugins-search'
-import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
+import {
+  getPrivacyPaneSearchEntries,
+  PRIVACY_SETTING_ANCHORS
+} from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
 import { getSettingsGroupSectionId } from '@/components/settings/navigation/settings-project-tree'
@@ -45,6 +49,11 @@ export function buildRemoteSettingsSections(
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
+  const diagnostics = hideSchoolFeature('telemetry')
+    ? getPrivacyPaneSearchEntries().find(
+        (entry) => entry.targetSectionId === PRIVACY_SETTING_ANCHORS.diagnostics
+      )
+    : undefined
   return [
     ...(showDesktopOnlySettings
       ? [
@@ -91,13 +100,17 @@ export function buildRemoteSettingsSections(
       : []),
     {
       id: 'privacy',
-      title: t('auto.hooks.useSettingsNavigationMetadata.3618579df6', 'Privacy & Telemetry'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.8400cfe1c1',
-        'Anonymous usage data and telemetry controls.'
-      ),
+      title:
+        diagnostics?.title ??
+        t('auto.hooks.useSettingsNavigationMetadata.3618579df6', 'Privacy & Telemetry'),
+      description:
+        diagnostics?.description ??
+        t(
+          'auto.hooks.useSettingsNavigationMetadata.8400cfe1c1',
+          'Anonymous usage data and telemetry controls.'
+        ),
       icon: Lock,
-      searchEntries: getPrivacyPaneSearchEntries(),
+      searchEntries: diagnostics ? [diagnostics] : getPrivacyPaneSearchEntries(),
       group: 'security'
     },
     ...(showDesktopOnlySettings

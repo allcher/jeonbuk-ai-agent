@@ -1,4 +1,5 @@
 import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
+import { watchSchoolDesktop } from '../jeonbuk/desktop-owner'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -175,6 +176,7 @@ async function main(): Promise<void> {
 
   process.on('SIGTERM', () => void shutdown('SIGTERM'))
   process.on('SIGINT', () => void shutdown('SIGINT'))
+  watchSchoolDesktop(runtimeDir, shutdown)
 
   // Inject verdicts for e2e: fabricating macOS audit-session death requires privileged PAM teardown.
   const e2eProbeFile = process.env.ORCA_E2E_LOGIN_SESSION_PROBE_FILE

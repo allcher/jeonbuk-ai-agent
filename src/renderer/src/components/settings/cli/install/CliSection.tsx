@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'
@@ -329,7 +330,7 @@ export function CliSection({
           </div>
         ) : null}
 
-        <WslCliRegistration currentPlatform={currentPlatform} />
+        {!hideSchoolFeature('wsl') && <WslCliRegistration currentPlatform={currentPlatform} />}
       </SettingsGroup>
 
       <CliRegistrationDialog

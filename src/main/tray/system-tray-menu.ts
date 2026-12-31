@@ -1,3 +1,4 @@
+import { schoolBrand } from '../jeonbuk/desktop-brand'
 import { translateMain } from '../i18n/main-i18n'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
@@ -26,7 +27,7 @@ export function buildTrayMenu(opts: SystemTrayOptions, devLabel: string | null):
       : []),
     {
       id: 'open',
-      label: translateMain('tray.openOrca', 'Open Orca'),
+      label: schoolBrand ? `${schoolBrand.name} 열기` : translateMain('tray.openOrca', 'Open Orca'),
       click: safeMenuAction(() => opts.onOpen())
     },
     { type: 'separator' },

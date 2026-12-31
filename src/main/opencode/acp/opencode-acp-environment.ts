@@ -1,3 +1,4 @@
+import { schoolEnvironment } from '../../jeonbuk/runtime'
 import { restoreOrStripOverlayEnv } from '#shared/agent-launch/startup/agent-overlay-env'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isOpenCodeLegacySharedConfigDir } from '../status-hooks/legacy-shared-config-dir'
@@ -52,7 +53,7 @@ export function scrubOpenCodeAcpEnvironment(
       removed.push(key)
     }
   }
-  return removed
+  return process.env.JEONBUK_DESKTOP === '1' ? schoolEnvironment(env, removed) : removed
 }
 
 function orcaUserDataPath(): string | null {

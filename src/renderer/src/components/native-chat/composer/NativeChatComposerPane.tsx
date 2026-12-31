@@ -1,6 +1,7 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import { NativeChatMarkdownImageOwnerContext } from '../media/images/native-chat-markdown-image-owner'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
@@ -381,7 +382,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const workspace = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
     const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+      jeonbukUI || editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
     const hasNotices = up.notices.length > 0

@@ -213,6 +213,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   )
   installElectronProxyRequestGuard(session.defaultSession)
   void state.initialProxyApplicationReady.then(async () => {
+    if (process.env.JEONBUK_DESKTOP === '1') { return }
     if (app.isPackaged) {
       const { scheduleBunAotPolicyLiveUpdates } =
         await import('../bun-runtime/bun-aot-runtime-early-safety')
@@ -247,7 +248,7 @@ export async function initializeReadyFoundation(): Promise<void> {
       return
     }
     const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
-    if (app.isPackaged) {
+    if (app.isPackaged && process.env.JEONBUK_DESKTOP !== '1') {
       void hydration.hydrate(shell, ps)
     } else {
       hydration.configure(shell, ps)

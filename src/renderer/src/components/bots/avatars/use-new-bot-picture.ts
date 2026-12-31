@@ -1,3 +1,5 @@
+import { chooseMascot } from '@/jeonbuk-ui/choose-mascot'
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 // A new bot's picture before it exists: a random mascot, or an upload saved once the bot is made.
 // New bot and Import from another app share it.
 import { useState } from 'react'
@@ -36,7 +38,8 @@ import type { GenerateFaceDraft } from './AvatarGenerateFace'
 
 // Opens on a random mascot, or the one a proposal chose, so no bot is created without a picture.
 function firstMascot(chosen: string | undefined): BotPictureValue {
-  const index = chosen && isBotMascotId(chosen) ? PICKABLE_BOT_MASCOT_IDS.indexOf(chosen) : -1
+  const id = chosen ?? (schoolDesktop ? chooseMascot() : undefined)
+  const index = id && isBotMascotId(id) ? PICKABLE_BOT_MASCOT_IDS.indexOf(id) : -1
   return {
     kind: 'mascot',
     index: index === -1 ? Math.floor(Math.random() * PICKABLE_BOT_MASCOT_IDS.length) : index

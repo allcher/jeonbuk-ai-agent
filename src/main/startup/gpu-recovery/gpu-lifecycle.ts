@@ -1,3 +1,4 @@
+import { schoolBrand } from '../../jeonbuk/desktop-brand'
 import { app, type BrowserWindow } from 'electron'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
@@ -84,15 +85,16 @@ export function createGpuCrashDiagnosticsRecorder(): LazyGpuCrashDiagnosticsReco
 }
 
 export function updateGpuAccelerationAboutPanel(): void {
-  app.setAboutPanelOptions(
-    createGpuAccelerationAboutPanelOptions({
+  app.setAboutPanelOptions({
+    ...(schoolBrand && { iconPath: schoolBrand.icon }),
+    ...createGpuAccelerationAboutPanelOptions({
       appName: app.name,
       appVersion: app.getVersion(),
       platform: process.platform,
       gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
       gpuFeatureStatus: state.gpuFeatureStatus
     })
-  )
+  })
 }
 
 function getWindowsGpuFallbackEnvironment(): WindowsGpuFallbackEnvironment | null {

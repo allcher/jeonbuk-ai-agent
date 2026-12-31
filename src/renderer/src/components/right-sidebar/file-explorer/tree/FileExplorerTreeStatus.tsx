@@ -1,3 +1,4 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import React from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -112,7 +113,7 @@ export function FileExplorerTreeStatus({
   if (error !== null) {
     return (
       <div className="flex h-full items-center justify-center px-4 text-center text-[11px] text-muted-foreground wrap-anywhere">
-        {scopedToFolder
+        {scopedToFolder || jeonbukUI
           ? t('fileExplorer.root.folderLoadError', 'Could not load this folder:')
           : t(
               'auto.components.right.sidebar.FileExplorerTreeStatus.c76693e456',
@@ -127,7 +128,7 @@ export function FileExplorerTreeStatus({
     return (
       <div className="flex h-full items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
         {emptyMessage ??
-          (scopedToFolder
+          (scopedToFolder || jeonbukUI
             ? t('fileExplorer.root.emptyFolder', 'No files in this folder')
             : t(
                 'auto.components.right.sidebar.FileExplorerTreeStatus.ce03835e1f',

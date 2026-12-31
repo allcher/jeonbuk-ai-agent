@@ -30,6 +30,8 @@ function modelOption(id: string, metadata: unknown): AgentSessionModelOption {
   const name = meta.success ? meta.data.name : undefined
   const variants = meta.success ? Object.keys(meta.data.variants ?? {}) : []
   const providerId = id.slice(0, id.indexOf('/'))
+  const providerLabel =
+    process.env.JEONBUK_DESKTOP === '1' && providerId === 'jbai' ? '전북AI' : providerId
   // This parser serves only OpenCode < 2.0 and its 1.x forks, whose ACP session runs a listed
   // default variant, else the first listed one; the listing keeps the runtime's variant order.
   const runsVariant = variants.includes(OPENCODE_DEFAULT_VARIANT)
@@ -37,7 +39,7 @@ function modelOption(id: string, metadata: unknown): AgentSessionModelOption {
     : variants[0]
   return {
     id,
-    label: name ? `${providerId}/${name}` : id,
+    label: name ? `${providerLabel}/${name}` : id,
     // Listing proves availability, not the configured default.
     isDefault: false,
     declaredDefaultEffort: runsVariant ?? null,

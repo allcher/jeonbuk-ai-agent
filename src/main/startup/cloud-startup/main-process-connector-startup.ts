@@ -1,4 +1,5 @@
-import { app } from 'electron'
+import { app, ipcMain } from 'electron'
+import { NO_SHARED_HOSTS, setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { keepServerSharedBotHosts } from '../../bots/shared-with-me/server-shared-bot-hosts'
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
@@ -24,6 +25,14 @@ import {
  * Created before the window exists, so its sign-in and sign-out hooks always find it.
  */
 export function installMainProcessConnectorCloud(serve: boolean): void {
+  if (process.env.JEONBUK_DESKTOP === '1') {
+    // Local roster queries wait for a registry even when sharing is off.
+    setSharedHosts(NO_SHARED_HOSTS)
+    if (!serve) {
+      ipcMain.handle('sharedBotHosts:list', () => ({ hosts: [], sharing: false, requests: [] }))
+    }
+    return
+  }
   if (isMainProcessCloudFenced() || !state.core.runtime || !state.store) {
     return
   }

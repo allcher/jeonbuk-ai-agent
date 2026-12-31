@@ -1,3 +1,4 @@
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
@@ -64,7 +65,10 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
         return
       }
       // New profiles never get this section, so a link to it falls back to the default section.
-      if (target.pane === 'floating-workspace' && !isFloatingWorkspaceInSettings(get().settings)) {
+      if (
+        hiddenSettingsPane(target.pane) ||
+        (target.pane === 'floating-workspace' && !isFloatingWorkspaceInSettings(get().settings))
+      ) {
         set({ settingsNavigationTarget: { pane: 'general', repoId: null } })
         return
       }

@@ -6,6 +6,7 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { BOT_MEMORY_SEED_INTRO } from '../../../shared/bot-memory-lines'
 import type { Bot } from '../../../shared/bot-types'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../../shared/bot-roster'
+import { isTeacherMode } from '../../jeonbuk/mode'
 import { starterSoul } from '../../../shared/bot-soul'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
@@ -264,7 +265,13 @@ export function seededBotHomeFiles(bot: Bot, soul?: string): BotHomeFile[] {
   return [
     {
       path: 'SOUL.md',
-      text: soul ?? starterSoul(bot.name)
+      text:
+        soul ??
+        starterSoul(
+          bot.name,
+          process.env.JEONBUK_DESKTOP === '1',
+          isTeacherMode() && bot.agent === 'opencode' && bot.name !== '비서'
+        )
     },
     { path: 'MEMORY.md', text: BOT_MEMORY_SEED }
   ]

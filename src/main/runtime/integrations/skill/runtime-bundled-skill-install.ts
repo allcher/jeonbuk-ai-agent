@@ -70,6 +70,9 @@ export async function autoUpdateLocalBundledSkills(
   host: RuntimeSkillCommandHost,
   { names, recordOnly }: BundledSkillAutoUpdateRequest
 ): Promise<BundledSkillInstallResult> {
+  if (process.env.JEONBUK_DESKTOP === '1') {
+    return { scope: 'global', skills: [] }
+  }
   const input = await appInput(host, {})
   const result = await autoUpdateInstalledBundledSkills({
     ...input,

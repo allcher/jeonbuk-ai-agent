@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
 import { createBareOrShiftOnlyKeybindingMatcher } from '@/hooks/app-commands/global-keybinding-fast-path'
 import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
@@ -55,6 +56,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
     }
   }, [doubleTapReader])
   useEffect(() => {
+    if (jeonbukUI) { return }
     const isMac = navigator.userAgent.includes('Mac')
     const shortcutPlatform: NodeJS.Platform = isMac
       ? 'darwin'

@@ -17,8 +17,7 @@ import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { supportsUnreadIconBadge } from './app-shell/platform/unread-icon-badge-support'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
-import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
-import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
+import { AppRootSurfaces, AppWorkspaceShell, jeonbukUI } from './jeonbuk-ui/shell'
 import { CollapsedSidebarHeaderWidthContext } from './app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
@@ -224,7 +223,7 @@ function App(): React.JSX.Element {
           document.body
         )}
       </TooltipProvider>
-      {!managedAuthBlocked && (
+      {!managedAuthBlocked && !jeonbukUI && (
         <>
           <LazyBackgroundService boundaryId="app.background.skill-freshness-nudge">
             <SkillFreshnessNudge />

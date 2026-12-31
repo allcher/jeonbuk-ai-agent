@@ -198,7 +198,7 @@ function readRegExePathsAsync(
 
 export function readPersistedWindowsPathSegments(options: ReadWindowsPathOptions = {}): string[] {
   const platform = options.platform ?? process.platform
-  if (platform !== 'win32') {
+  if (platform !== 'win32' || process.env.JEONBUK_DESKTOP === '1') {
     return []
   }
 
@@ -252,7 +252,7 @@ export async function readPersistedWindowsPathSegmentsAsync(
   options: ReadWindowsPathOptions = {}
 ): Promise<string[]> {
   const platform = options.platform ?? process.platform
-  if (platform !== 'win32') {
+  if (platform !== 'win32' || process.env.JEONBUK_DESKTOP === '1') {
     return []
   }
 

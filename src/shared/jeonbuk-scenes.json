@@ -1,0 +1,7 @@
+{
+  "greeting": true,
+  "assistant": true,
+  "sort": true,
+  "edit": true,
+  "standards": true
+}

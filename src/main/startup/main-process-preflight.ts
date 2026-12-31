@@ -5,6 +5,8 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { maybeRedirectCliLaunch } from './cli-launch/cli-launch-redirect'
 import { runProfileStateRecoveryPreflight } from './profile-startup/profile-state-recovery-preflight'
+import { initializeSchoolMode } from '../jeonbuk/mode'
+import { prepareSchoolCli } from '../jeonbuk/desktop-cli'
 import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-launch/serve-mode-argv'
 import {
   configureDevUserDataPath,
@@ -196,6 +198,10 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installMainProcessTreeHooks()
   configureDevUserDataPath(isDev)
   configureOrcaUserDataPathEnv()
+  if (process.env.JEONBUK_DESKTOP === '1') {
+    initializeSchoolMode(app.getPath('userData'), process.env.JBAI_STARTUP_MODE)
+    delete process.env.JBAI_STARTUP_MODE
+  }
   // #16761: install the lazy environment accessor immediately after userData selection or early resolves can throw/memoize the wrong profile.
   setAppEnvironment(new ElectronAppEnvironment())
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
@@ -273,6 +279,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     return false
   }
   state.profileStateAdmission = acquireProfileStateRuntimeAdmission(getCanonicalUserDataPath())
+  prepareSchoolCli(getCanonicalUserDataPath())
   // Renderer and worker defaults must be fixed before any session exists.
   initializeBrowserProcessUserAgent(
     initializeBrowserIdentityModeStore(getCanonicalUserDataPath()).appliedMode

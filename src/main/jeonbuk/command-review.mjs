@@ -1,0 +1,458 @@
+import { open } from 'node:fs/promises'
+import { basename, extname, resolve } from 'node:path'
+import { reviewCode } from './command-language.mjs'
+import { protectedPlace } from './command-scope.mjs'
+
+const remove =
+  /\b(?:Remove-Item|Clear-Content|del|erase|rd|rmdir|rm|ri|clc|rmtree|rmSync|rmdirSync|unlinkSync|unlink|Delete|DeleteFile|DeleteFolder)\b|\brobocopy\b[^\r\n]*\/(?:MIR|PURGE)\b/i
+const system =
+  /\b(?:(?<!-)format(?:-volume)?(?!-)|diskpart|(?:clear|initialize|set)-disk|(?:new|remove|resize|set)-partition|bcdedit|shutdown|stop-computer|restart-computer|poweroff|reboot|reg(?:edit|svr32)?|hkey_\w+|hk(?:lm|cu|cr|u|cc)|registry)\b/i
+const install =
+  /\b(?:msiexec|winget|choco|scoop|install-(?:module|package|script)|add-appxpackage|setup\.exe|installer\.exe)\b|\b(?:pip\d*|npm|pnpm|yarn|bun|dotnet|uv|cargo|conda|apt|brew)\b[^\r\n;|]*\b(?:install|i|add|ci|update|upgrade)\b/i
+const transfer =
+  /\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|ftp|sftp|scp|ssh|rsync|Start-BitsTransfer|WebClient|HttpClient|fetch|requests|urllib|socket)\b|\bgit\b[^\r\n;|]*\bpush\b|(?:https?|ftp):\/\//i
+const dynamic =
+  /\[(?!math\])[\w.]+\]\s*::|\b(?:New-Object\s+-ComObject|Invoke-Expression|iex|Join-Path|Resolve-Path|Start-Process|eval|exec|spawn|subprocess|os\.system|os\.path\.join|path\.join|path\.resolve|getenv|environ)\b|-(?:EncodedCommand|enc)\b|\$\{[^}]*:|(?:^|[\s"'=(])~(?:[\\/]|$)|\$(?:HOME\b|env:)|%[^%\s]+%/i
+const shellWords = /"[^"]*"|'[^']*'|[;|&(){}\r\n]|[^\s"';&|(){}]+/g
+const localCommand =
+  /^(?:orca|orca\.cmd|group-object|compare-object|compress-archive|expand-archive|cd|chdir|sl|pushd|popd|pwd|ls|dir|gci|cat|type|gc|sc|echo|findstr|more|sort|where|select|sls|copy|cp|move|mv|mkdir|md|ren|robocopy|tree|rg|grep|head|tail|wc|git|node|python\d*(?:\.\d+)?|py|pwsh|powershell|cmd|(?:Get|Set|New|Copy|Move|Rename|Test|Push|Pop|Add|Out|Write|Select|Sort|Measure|Format|ConvertTo|ConvertFrom|ForEach|Where|Export|Import)-(?:ChildItem|Item|ItemProperty|Content|Location|Path|File|FileHash|Output|Host|Object|String|Date|Command|Table|List|Json|Csv|Clixml))$/i
+const script = /\.(?:[mc]?js|pyw?|ps1|bat|cmd|sh)$/i
+const fileTools = new Set([
+  'read',
+  'edit',
+  'write',
+  'multiedit',
+  'lsp',
+  'list',
+  'glob',
+  'grep',
+  'apply_patch'
+])
+const shorten = (value) =>
+  String(value)
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .slice(0, 150)
+
+async function readScript(path) {
+  const file = await open(path, 'r')
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile() || stat.size > 256 * 1024 || stat.nlink !== 1) {
+      return
+    }
+    const bytes = await file.readFile()
+    const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' : 'utf-8'
+    const code = new TextDecoder(encoding, { fatal: true }).decode(bytes)
+    if (!code.includes('\0')) {
+      return code
+    }
+  } finally {
+    await file.close()
+  }
+}
+
+function nativePaths(tool, args, scopeCwd) {
+  if (tool === 'apply_patch') {
+    return Array.from(
+      (args.patchText ?? '').matchAll(
+        /^\*\*\* (?:Add File|Delete File|Update File|Move to): (.+)$/gm
+      ),
+      (match) => match[1]
+    )
+  }
+  const paths = [args.filePath ?? args.path ?? (['list', 'glob', 'grep'].includes(tool) ? '.' : '')]
+  const pattern = tool === 'glob' ? args.pattern : tool === 'grep' ? args.include : undefined
+  if (pattern) {
+    const full = resolve(scopeCwd, args.path ?? '.', pattern)
+    const wildcard = full.search(/[*?{[]/)
+    paths.push(wildcard === -1 ? full : full.slice(0, wildcard))
+  }
+  return paths
+}
+
+export async function reviewOperation({ tool, args = {} }, scope, restricted = false) {
+  if (tool !== 'bash' && !fileTools.has(tool) && !args.filePath) {
+    return { decision: 'allow' }
+  }
+  if (!scope.cwd) {
+    return { decision: 'deny', title: '작업 폴더 위치를 확인할 수 없어 멈췄습니다.' }
+  }
+  let reason
+  let outside = false
+  let where
+  let deny = false
+  let deletion = false
+  let action =
+    {
+      read: '읽기',
+      edit: '고치기',
+      write: '쓰기',
+      grep: '찾기',
+      glob: '찾기',
+      apply_patch: '파일 변경'
+    }[tool] ?? '명령 실행'
+  let cwd = scope.cwd
+  const seen = new Map()
+  const scripts = new Set()
+  function ask(why, path) {
+    reason ??= why
+    where ??= path
+  }
+  async function pathOf(value) {
+    if (!value || value.includes('\0')) {
+      ask('파일 위치를 알 수 없습니다')
+      return
+    }
+    const path = resolve(cwd, value)
+    if (seen.size >= 256 && !seen.has(path)) {
+      ask('확인할 경로가 너무 많습니다')
+      return
+    }
+    if (!seen.has(path)) {
+      seen.set(path, await scope.inspect(path))
+    }
+    const check = seen.get(path)
+    if (check.deny) {
+      deny = true
+    }
+    if (check.reason) {
+      outside ||= !check.deny
+      ask(check.reason, check.path)
+    }
+    if (/\.lnk$/i.test(path)) {
+      ask('바로가기의 목적지를 확인해야 합니다', path)
+    }
+    return check
+  }
+  async function reviewScript(name) {
+    const target = await pathOf(name)
+    if (!target || target.deny || target.reason || scripts.has(target.path)) {
+      return
+    }
+    if (scripts.size >= 8) {
+      ask('실행할 파일이 많아 내용을 모두 확인할 수 없습니다', target.path)
+      return
+    }
+    scripts.add(target.path)
+    const code = await readScript(target.path).catch(() => undefined)
+    if (code === undefined) {
+      ask('실행할 파일을 읽을 수 없습니다', target.path)
+      return
+    }
+    const ext = extname(name)
+    await scan(code, /\.pyw?$/i.test(ext) ? 'python' : /js$/i.test(ext) ? 'js' : false)
+  }
+  async function scan(text, code = false) {
+    if (
+      /\b(?:NODE_OPTIONS|PYTHONPATH|PYTHONHOME)\b|--(?:no-)?(?:experimental-)?permission\b|--allow-[\w-]+/.test(
+        text
+      )
+    ) {
+      ask('프로그램의 실행 범위를 바꾸려 합니다')
+    }
+    if (remove.test(text) || /\bgit\s+(?:clean|reset\b[^\r\n;|]*--hard)/i.test(text)) {
+      deletion = true
+      action = '파일 지우기'
+      ask('파일이나 폴더가 지워질 수 있습니다')
+    }
+    if (
+      /\b(?:shutil\.move|os\.(?:rename|replace)|renameSync|rename(?!-Item))\b/i.test(text) ||
+      /\b(?:Move-Item|move|mv)\b[^;\r\n|]*\s-force\b/i.test(text)
+    ) {
+      action = '파일 옮기기'
+      ask('파일을 옮기거나 같은 이름의 파일을 바꿀 수 있습니다')
+    }
+    if (system.test(text)) {
+      action = '컴퓨터 설정 변경'
+      ask('디스크나 시스템에 영향을 줍니다')
+    }
+    if (install.test(text)) {
+      action = '프로그램 설치'
+      ask('컴퓨터에 프로그램이나 꾸러미를 설치합니다')
+    }
+    if (scope.teacher && transfer.test(text)) {
+      action = '자료 보내기'
+      ask('자료가 인터넷이나 다른 컴퓨터로 나갈 수 있습니다')
+    }
+    const checkedText = restricted ? text.replace(/\b(?:os\.)?path\.join\b/gi, '') : text
+    if (dynamic.test(code ? checkedText : checkedText.replace(/\[string\]::Join\s*(?=\()/gi, ''))) {
+      ask('실행할 때 파일 위치나 명령을 만듭니다')
+    }
+    if (
+      /\$env:(?:JBAI_PROFILE|ORCA_USER_DATA_PATH|JBAI_NODE|JBAI_CLI)\b|%(?:JBAI_PROFILE|ORCA_USER_DATA_PATH|JBAI_NODE|JBAI_CLI)%/i.test(
+        text
+      )
+    ) {
+      deny = true
+    }
+    // Also inspect literal paths inside expressions and quoted script arguments.
+    for (const match of text.matchAll(
+      /(?:[a-z]:[\\/]|(?<!:)[\\/]{2}|\.\.[\\/])[^\s"'`;|&<>{}(),]*/gi
+    )) {
+      const raw = match[0]
+      await pathOf(raw.startsWith('\\\\') ? raw : raw.replaceAll('\\\\', '\\'))
+    }
+
+    if (code) {
+      if (
+        /\b(?:homedir|tmpdir|expanduser|chdir|fromCharCode|child_process|subprocess|ctypes|winreg|os\.exec\w*|process\.env|path\.dirname|\.parent)\b/i.test(
+          text
+        ) ||
+        /(?:from\s+|import\s+|require\s*\(\s*['"])(?:node:)?(?:net|tls|http|https|dgram|ftplib|smtplib|httpx)\b/i.test(
+          text
+        )
+      ) {
+        ask('코드가 작업 폴더 밖이나 다른 프로그램에 닿습니다')
+      }
+      await reviewCode(text, { python: code === 'python', pathOf, reviewScript, ask, restricted })
+      return
+    }
+    if (/['"][^'"\r\n]*\.\.[^'"\r\n]*['"]\s*\*/.test(text)) {
+      ask('상위 폴더 경로를 계산합니다')
+    }
+    // Only simplify known value expressions for inspection. The shell receives the original text.
+    text = text
+      .replace(/"[^"\r\n]*"/g, (value) =>
+        value
+          .replace(/`[nt]/g, ' ')
+          .replace(/\$\((\$\w+\.(?:Count|Name|Length|Year|Month|Day))\)/gi, '$1')
+      )
+      .replace(
+        /\bfor\s*\(\s*(\$\w+)\s*=\s*(\d+)\s*;\s*\1\s+-(?:lt|le)\s+\d+\s*;\s*\1\+\+\s*\)/gi,
+        ';$1=$2;'
+      )
+      .replace(/\$_\.Trim\(\)\s*(?=}\s*\|\s*Set-Content\b)/gi, '$_')
+      .replace(
+        /-replace\s+(?:'[^']*'|"[^"$]*")\s*,\s*(?:'[^']*'|"[^"$]*")\s*(?=\|\s*Set-Content\b)/gi,
+        ''
+      )
+    if (
+      /[`^]|\$(?:\(|\{)|\b(?:Env|Variable|Function):|\.(?:Parent|PSDrive|Substring)\b|\bSplit-Path\b|(?:^|\s)-(?:replace|join|f)\b/i.test(
+        text
+      )
+    ) {
+      ask('실행할 때 파일 위치나 명령을 만듭니다')
+    }
+    const vars = new Map([
+      ['$_', ''],
+      ['$psitem', ''],
+      ['$true', ''],
+      ['$false', ''],
+      ['$null', '']
+    ])
+    let shell = text.replace(
+      /(?:^|[;\r\n])\s*(\$\w+)\s*=\s*('[^']*'|"[^"$]*"|\d+)\s*(?=[;\r\n]|$)/g,
+      (_, key, value) => {
+        vars.set(key.toLowerCase(), value.replace(/^(["'])(.*)\1$/, '$2'))
+        return ';'
+      }
+    )
+    const output = new Set()
+    shell = shell.replace(
+      /(^|[;\r\n])\s*(\$\w+)\s*=\s*(?=(?:Get-Content|Get-ChildItem|Get-Date|Import-Csv|gc|gci)\b)/gi,
+      (_, separator, name) => {
+        output.add(name.toLowerCase())
+        vars.set(name.toLowerCase(), '')
+        return separator
+      }
+    )
+    for (const match of shell.matchAll(
+      /\bforeach\s*\(\s*(\$\w+)\s+in\s+(?:Get-ChildItem|gci|ls|dir|\d+\.\.\d+)\b/gi
+    )) {
+      vars.set(match[1].toLowerCase(), '')
+    }
+    const items =
+      /(?:\b\d+\.\.\d+|(?:@\(\s*)?(?:'[^'$\\/.]*'|"[^"$\\/.]*")(?:\s*,\s*(?:'[^'$\\/.]*'|"[^"$\\/.]*"))*\s*\)?)\s*\|\s*(?:ForEach-Object|%)/i.test(
+        shell
+      )
+    for (const match of shell.matchAll(/\$\w+(?:\.\w+)?/g)) {
+      const [name, prop] = match[0].toLowerCase().split('.')
+      if (items && name === '$_' && prop && /^[\w]{1,10}$/.test(prop)) {
+        continue
+      }
+      if (
+        !vars.has(name) ||
+        (output.has(name) &&
+          !['count', 'length', 'name', 'year', 'month', 'day'].includes(prop) &&
+          !/^\s*\|\s*(?:Group-Object|Select-Object|Measure-Object|Sort-Object|Format-Table|ForEach-Object)\b/i.test(
+            shell.slice(match.index + match[0].length)
+          )) ||
+        (prop &&
+          !/^(?:name|length|count|extension|basename|fullname|lastwritetime|year|month|day)$/.test(
+            prop
+          ))
+      ) {
+        ask('변수의 값이나 위치를 확인할 수 없습니다')
+      }
+    }
+    for (const value of vars.values()) {
+      if (value) {
+        await pathOf(value)
+      }
+    }
+    let first = true
+    let interpreter
+    let inline = false
+    let preload = false
+    let changing = false
+    let currentCommand
+    const words = shell.match(shellWords) ?? []
+    for (const [index, raw] of words.entries()) {
+      if (/^[;|&(){}\r\n]$/.test(raw)) {
+        if (raw === '&' || interpreter) {
+          ask('실행할 명령을 확인해야 합니다')
+        }
+        first = true
+        interpreter = undefined
+        inline = false
+        changing = false
+        continue
+      }
+      const word = raw.replace(/^(["'])([\s\S]*)\1$/, '$2')
+      if (first) {
+        first = false
+        const name = basename(word).replace(/\.exe$/i, '')
+        currentCommand = name.toLowerCase()
+        if (
+          /^(?:if|else|elseif|foreach|%|in|-not|@|Start-Sleep|\[string\]::Join|\d+\.\.\d+|\d+(?:,\d+)+|\.Count|\.Length|\.Name|\.FullName|\.AddDays|\.ToString|\[math\]::(?:Round|Abs|Ceiling|Floor|Sqrt|Max|Min)|\[int\])$/i.test(
+            word
+          ) ||
+          raw !== word ||
+          vars.has(word.split('.')[0].toLowerCase()) ||
+          /^\d+(?:\.\d+)?[,]?$/.test(word)
+        ) {
+          continue
+        }
+        if (script.test(word) && !/^orca\.cmd$/i.test(word)) {
+          await reviewScript(word)
+        } else if (
+          (!localCommand.test(name) &&
+            !/^(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|ftp|sftp|scp|ssh|rsync)$/i.test(
+              name
+            )) ||
+          /[\\/]/.test(word)
+        ) {
+          await pathOf(word)
+          if (!reason) {
+            ask('실행할 프로그램의 내용을 확인할 수 없습니다', word)
+          }
+        }
+        if (
+          name.toLowerCase() === 'git' &&
+          !/^(?:--version|init|status|log|show|diff|branch|ls-files|rev-parse|blame|grep|add|commit|push|pull|fetch|tag)$/i.test(
+            words[index + 1]
+          )
+        ) {
+          ask('저장소나 컴퓨터 설정을 바꿀 수 있습니다')
+        }
+        if (/^(?:python\d*(?:\.\d+)?|py|node|pwsh|powershell|cmd)$/i.test(name)) {
+          interpreter = name
+        }
+        changing = /^(?:cd|chdir|sl|pushd|push-location|set-location)$/i.test(name)
+        continue
+      }
+      if (currentCommand === 'findstr' && /^\/[nilsrvxoc]+$/i.test(word)) {
+        continue
+      }
+      if (interpreter && /^(?:--version|-v|-version)$/i.test(word)) {
+        interpreter = undefined
+        continue
+      }
+      if (interpreter && /^(?:-[ce]|--eval|-command|\/c)$/i.test(word)) {
+        inline = true
+        continue
+      }
+      if (interpreter === 'node' && /^(?:-r|--require|--import)$/.test(word)) {
+        preload = true
+        continue
+      }
+      if (preload) {
+        await reviewScript(extname(word) ? word : `${word}.js`)
+        preload = false
+        continue
+      }
+      if (inline) {
+        if (/^(?:python|py|node)/i.test(interpreter)) {
+          await scan(word, /^node$/i.test(interpreter) ? 'js' : 'python')
+        } else if (word !== text) {
+          await scan(word)
+        }
+        inline = false
+        interpreter = undefined
+        continue
+      }
+      if (word.startsWith('-') && !/[:=]/.test(word)) {
+        if (
+          interpreter &&
+          !/^-(?:file|noprofile|noninteractive|u|b)$/i.test(word) &&
+          !(currentCommand === 'node' && word === '--check') &&
+          !(currentCommand === 'python' && word === '-m' && words[index + 1] === 'py_compile')
+        ) {
+          ask('실행 옵션을 확인해야 합니다')
+        }
+        continue
+      }
+      if (/^(?:https?|ftp):\/\//i.test(word)) {
+        continue
+      }
+      if (interpreter && script.test(word)) {
+        await reviewScript(word)
+        interpreter = undefined
+        continue
+      }
+      const value = word
+        .replace(/^-[\w-]+[:=]|^>{1,2}/, '')
+        .replace(/\$\w+/g, (name) => vars.get(name.toLowerCase()) ?? name)
+      if (!value) {
+        continue
+      }
+      const check = await pathOf(value)
+      if (changing && check) {
+        cwd = check.path
+        changing = false
+      }
+    }
+    if (interpreter || preload) {
+      ask('실행할 코드를 확인할 수 없습니다')
+    }
+  }
+  if (tool === 'bash') {
+    if (typeof args.command !== 'string' || !args.command.trim()) {
+      return { decision: 'deny', title: '명령이 비어 있습니다.' }
+    }
+    if (args.workdir) {
+      cwd = resolve(cwd, args.workdir)
+    }
+    const command = /^\s*([\w.-]+)/.exec(args.command)?.[1]
+    if (command) {
+      action = `명령 실행(${shorten(command)})`
+    }
+    await pathOf('.')
+    await scan(args.command)
+  } else {
+    const paths = nativePaths(tool, args, cwd)
+    if (!paths.length) {
+      ask('변경할 파일을 확인해야 합니다')
+    }
+    for (const value of paths) {
+      await pathOf(value)
+    }
+    if (tool === 'apply_patch' && /^\*\*\* Delete File:/m.test(args.patchText ?? '')) {
+      deletion = true
+      action = '파일 지우기'
+      ask('파일이 지워집니다')
+    }
+  }
+  if (deny) {
+    return { decision: 'deny', title: protectedPlace }
+  }
+  if (!reason) {
+    return { decision: 'allow' }
+  }
+  return {
+    decision: 'ask',
+    deletion,
+    outside,
+    title: `${action} · ${shorten(where ?? cwd)} · ${reason}. 허락할까요?`
+  }
+}

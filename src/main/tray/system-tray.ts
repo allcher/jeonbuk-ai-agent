@@ -1,3 +1,4 @@
+import { schoolBrand } from '../jeonbuk/desktop-brand'
 import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
 import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
@@ -60,6 +61,9 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
+  if (schoolBrand) {
+    return schoolBrand.name
+  }
   if (!devIndicator) {
     return 'Orca'
   }

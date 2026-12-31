@@ -1,3 +1,5 @@
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
+import { jeonbuk } from '#shared/jeonbuk'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, LogIn, MoreHorizontal } from 'lucide-react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
@@ -241,8 +243,13 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         {showSidebar && !hasCustomTitleBar && showAppName && !isSecondaryWindow && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
+              <div
+                className="titlebar-app-name"
+                aria-label={schoolDesktop ? jeonbuk.name : t('auto.App.5096cbbc86', 'Orca')}
+              >
+                <span className="titlebar-app-name-main">
+                  {schoolDesktop ? jeonbuk.name : t('auto.App.5096cbbc86', 'Orca')}
+                </span>
               </div>
             </ContextMenuTrigger>
             {hasOpenedAppNameMenu ? (

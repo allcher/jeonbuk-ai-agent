@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { unzipSync, zipSync } from 'fflate'
+import { startBridge } from '../../../src/main/jeonbuk/bridge.mjs'
+import { loadReader } from '../../../src/main/jeonbuk/documents.mjs'
+import { makeHwpx, renderHangul } from '../../../src/main/jeonbuk/hwpx.mjs'
+import { editHwpx, findHwpx } from '../../../src/main/jeonbuk/hwpx-edit.mjs'
+
+const section = 'Contents/section0.xml'
+const preview = 'Preview/PrvText.txt'
+const before = '1월 12일'
+const after = '1월 15일'
+const original = '회의 날짜 2027년 1월 12일(화)'
+const heading = { type: 'title', text: '모임 안내' }
+const para = (text) => ({ type: 'paragraph', text })
+const key = (bytes) => createHash('sha256').update(bytes).digest('hex')
+const content = (files, name = section) => Buffer.from(files[name]).toString()
+const cache =
+  '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="48188" flags="393216"/></hp:linesegarray>'
+
+function sample(kind) {
+  const body =
+    kind === '표'
+      ? { type: 'table', headers: ['이름', '날짜'], rows: [['자료 연구', original]] }
+      : para(kind === '머리말' ? '준비물은 색종이입니다.' : original)
+  let bytes = makeHwpx([heading, body, para('장소 음악실')])
+  if (kind === '머리말' || kind === '그림') {
+    const Reader = loadReader()
+    const doc = new Reader(bytes)
+    try {
+      if (kind === '머리말') {
+        doc.createHeaderFooter(0, true, 0)
+        doc.insertTextInHeaderFooter(0, true, 0, 0, 0, original)
+      } else {
+        doc.insertPicture(
+          0,
+          1,
+          0,
+          '[]',
+          unzipSync(bytes)['Preview/PrvImage.png'],
+          3200,
+          2400,
+          40,
+          30,
+          'png',
+          '연습 그림'
+        )
+      }
+      bytes = doc.exportHwpx()
+    } finally {
+      doc.free()
+    }
+  }
+  const files = unzipSync(bytes)
+  let xml = content(files)
+  const last = xml.lastIndexOf('</hp:p>')
+  xml = xml.slice(0, last) + cache + xml.slice(last)
+  const at = xml.indexOf(original)
+  assert.ok(at !== -1)
+  const end = xml.indexOf('</hp:p>', at)
+  if (!xml.slice(at, end).includes('<hp:linesegarray>')) {
+    xml = xml.slice(0, end) + cache + xml.slice(end)
+  }
+  if (kind === '조각') {
+    xml = xml.replace(before, '1월</hp:t><hp:t> 1</hp:t></hp:run><hp:run charPrIDRef="7"><hp:t>2일')
+  }
+  files[section] = Buffer.from(xml)
+  files[preview] = Buffer.from(`${original}\r\n`)
+  return Buffer.from(
+    zipSync(
+      Object.fromEntries(
+        Object.entries(files).map(([name, data]) => [
+          name,
+          [data, { level: name === 'mimetype' ? 0 : 1 }]
+        ])
+      )
+    )
+  )
+}
+
+// Check packed records independently so a full unzip/recompress cannot pass.
+function originalRecords(bytes) {
+  const records = new Map()
+  let at = 0
+  while (bytes.readUInt32LE(at) === 0x04034b50) {
+    const nameEnd = at + 30 + bytes.readUInt16LE(at + 26)
+    const name = bytes.toString('utf8', at + 30, nameEnd)
+    const end = nameEnd + bytes.readUInt16LE(at + 28) + bytes.readUInt32LE(at + 18)
+    records.set(name, bytes.subarray(at, end))
+    at = end
+  }
+  return records
+}
+
+function compare(kind, input, output) {
+  const packed = originalRecords(output)
+  assert.equal([...packed.keys()][0], 'mimetype')
+  assert.equal(output.readUInt16LE(8), 0)
+  const files = unzipSync(input)
+  assert.equal(packed.size, Object.keys(files).length)
+  for (const [name, record] of originalRecords(input)) {
+    if (name !== section && name !== preview) {
+      assert.deepEqual(packed.get(name), record, name)
+    }
+  }
+  if (kind === '그림') {
+    assert.ok([...packed.keys()].some((k) => k.startsWith('BinData/')))
+  }
+  const xml = content(files)
+  const end = xml.indexOf('</hp:p>', xml.indexOf('회의 날짜'))
+  const cacheStart = xml.lastIndexOf('<hp:linesegarray>', end)
+  const cacheEnd = xml.indexOf('</hp:linesegarray>', cacheStart) + '</hp:linesegarray>'.length
+  const withoutCache = xml.slice(0, cacheStart) + xml.slice(cacheEnd)
+  const expected =
+    kind === '조각'
+      ? withoutCache.replace('>2일(화)', '>5일(화)')
+      : withoutCache.replace(before, after)
+  const changed = unzipSync(output)
+  assert.equal(content(changed), expected)
+  assert.equal(content(changed, preview), `${original.replace(before, after)}\r\n`)
+  assert.equal(renderHangul(input, 0).count, renderHangul(output, 0).count)
+}
+
+assert.equal(process.platform, 'win32')
+assert.ok(process.argv[2], '시험할 임시 폴더를 지정해 주세요.')
+const parent = resolve(process.argv[2])
+const base = mkdtempSync(join(parent, 'hwpx-edit-'))
+const profile = join(base, 'profile')
+const home = join(base, 'home')
+const room = join(base, '작업실')
+const root = join(room, '모임')
+for (const dir of [profile, home, root]) {
+  mkdirSync(dir, { recursive: true })
+}
+process.env.JBAI_WORKROOM = room
+const bot = { id: 'sample', name: '모임', folder: 'sample', agent: 'opencode' }
+const bridge = await startBridge({
+  repo: resolve('.'),
+  profile,
+  home,
+  places: { homes: [], known: [], reserved: [] },
+  models: [{ id: 'claude-haiku-5-5', label: '모의' }],
+  sessionBot: () => bot.id,
+  lookup: () => bot,
+  requireKey() {},
+  forward() {
+    throw new Error('외부 요청은 허용하지 않습니다.')
+  }
+})
+try {
+  bridge.rooms.catalog.attach(root, bot)
+  const ticket = bridge.tickets.issue('sample', root)
+  bridge.tickets.started(ticket, { onExit() {} })
+  const call = (tool, args) => bridge.rooms.operate(ticket, tool, args, () => true)
+  for (const kind of ['본문', '표', '조각', '머리말', '그림']) {
+    const name = `${kind}.hwpx`
+    const file = join(root, name)
+    const input = sample(kind)
+    writeFileSync(file, input, { flag: 'wx' })
+    const found = await call('school_hwpx_find', { word: before })
+    const hit = found.matches.find((item) => item.name === name)
+    assert.equal(hit.inTable, kind === '표')
+    if (kind === '표') {
+      assert.match(hit.context, /자료 연구/)
+    }
+    assert.equal(hit.header, kind === '머리말')
+    const change = await call('school_hwpx_edit', { name, before, after })
+    assert.equal(change.status, 'changed')
+    assert.match(change.notice, /금요일/)
+    compare(kind, input, readFileSync(file))
+    await bridge.desk.handle({ action: 'undo', id: change.undoId })
+    assert.equal(key(readFileSync(file)), key(input))
+    console.log(kind, '고친 곳과 원본 복원 확인')
+  }
+  const sheet = makeHwpx([
+    heading,
+    {
+      type: 'table',
+      headers: ['이름', '일시'],
+      rows: [
+        ['모임', before],
+        ['발표', before]
+      ]
+    }
+  ])
+  const choose = editHwpx(sheet, { before, after })
+  assert.equal(choose.status, 'choose')
+  assert.equal(choose.matches.length, 2)
+  assert.match(choose.matches[0].context, /모임/)
+  assert.match(choose.matches[1].context, /발표/)
+  const lines = makeHwpx([para('연구 회의'), para(original), para('연구 발표'), para(original)])
+  assert.ok(findHwpx(lines, '연구 회의').matches[0].context.includes(before))
+  const dates = editHwpx(lines, { before, after })
+  assert.equal(dates.status, 'choose')
+  assert.equal(dates.bytes, undefined)
+  assert.ok(dates.matches[0].context.startsWith('연구 회의\n'))
+  assert.ok(dates.matches[1].context.startsWith('연구 발표\n'))
+  const second = editHwpx(lines, { before, after, occurrence: 2 })
+  assert.ok(findHwpx(second.bytes, before).matches[0].context.startsWith('연구 회의\n'))
+  assert.ok(findHwpx(second.bytes, after).matches[0].context.startsWith('연구 발표\n'))
+  const pair = makeHwpx([heading, para('모임 1월 12일'), para('발표 1월 12일(화)')])
+  const options = editHwpx(pair, { before, after })
+  assert.equal(options.status, 'choose')
+  assert.equal(options.matches.length, 2)
+  assert.equal(options.bytes, undefined)
+  const choice = editHwpx(pair, { before, after, occurrence: 2 })
+  assert.match(choice.notice, /연도/)
+  assert.match(findHwpx(choice.bytes, before).matches[0].context, /모임/)
+  assert.match(findHwpx(choice.bytes, after).matches[0].context, /발표/)
+
+  const sums = makeHwpx([
+    para('제출일 1/3'),
+    { ...para('1/3 + 5/10'), fractions: true },
+    { type: 'table', headers: ['풀이'], rows: [['2/6 + 3/6 = 5/6']], fractions: true }
+  ])
+  const math = editHwpx(sums, { before: '제출일 1/3', after: '제출일 1/5' })
+  const xml = content(unzipSync(math.bytes))
+  assert.ok(xml.includes('제출일 1/5'))
+  assert.deepEqual(
+    Array.from(xml.matchAll(/<hp:script>(.*?)<\/hp:script>/g), (m) => m[1]),
+    ['{1} over {3}', '{5} over {10}', '{2} over {6}', '{3} over {6}', '{5} over {6}']
+  )
+  const Reader = loadReader()
+  const reopened = new Reader(math.bytes)
+  try {
+    const equations = JSON.parse(reopened.getControlCodes('["수식"]'))
+    assert.equal(equations.length, 5)
+    assert.equal(equations.filter((eq) => eq.path[0]?.area === 'cell').length, 3)
+  } finally {
+    reopened.free()
+  }
+} finally {
+  bridge.close()
+  if (dirname(base) === parent) {
+    rmSync(base, { recursive: true, force: true })
+  }
+}

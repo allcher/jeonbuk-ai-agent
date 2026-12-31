@@ -1,3 +1,4 @@
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 // A mascot as a bot shows it: its SVG on the bot's tile color (on a dark color, with the light rim) and wearing
 // its outfit. Mascot SVGs are fetched on demand from their asset URLs only when recoloring or redrawing a face,
 // keeping the ~250 KB raw SVG set out of the initial renderer boot bundle.
@@ -136,7 +137,7 @@ export async function readBotMascotSvg(
     return null
   }
   const tiled = color ? recolorMascotSvg(svg, color) : svg
-  return outfit ? faceMascotSvg(tiled, outfit) : tiled
+  return !schoolDesktop && outfit ? faceMascotSvg(tiled, outfit) : tiled
 }
 
 /** Which bake of an outfit's art a picture draws: small for a sidebar row or chat (up to about 48 px),
@@ -256,7 +257,7 @@ function tileLook(
 }
 
 function tileColor(color: string | null | undefined): string | null {
-  return !color || color === DEFAULT_BOT_AVATAR_COLOR ? null : color
+  return !color || (!schoolDesktop && color === DEFAULT_BOT_AVATAR_COLOR) ? null : color
 }
 
 /** Each mascot's tile layers wearing `outfit`, apart from the tile color: for the picker, where the
@@ -265,7 +266,7 @@ export function useBotMascotTileLooks(
   outfit: BotAvatarOutfit | null | undefined = null,
   size: BotPictureSize = 'small'
 ): (id: BotMascotId) => BotMascotTileLook {
-  const worn = outfit ?? null
+  const worn = schoolDesktop ? null : (outfit ?? null)
   const layers = useBotOutfitLayers(worn)
   const largeArt = useBotOutfitLargeArt(worn, size === 'large')
   return (id) => tileLook(id, worn, layers, largeArt, size)
@@ -281,7 +282,7 @@ export function useBotMascotTileLook(
   size: BotPictureSize | null = 'small',
   fallbackToSmall = false
 ): { look: BotMascotTileLook; fallback: BotMascotTileLook | null } {
-  const worn = id && size !== null ? (outfit ?? null) : null
+  const worn = !schoolDesktop && id && size !== null ? (outfit ?? null) : null
   const layers = useBotOutfitLayers(worn)
   const largeArt = useBotOutfitLargeArt(worn, size === 'large')
   if (!id || size === null) {
@@ -305,7 +306,7 @@ export function useBotMascotLayers(
   outfit: BotAvatarOutfit | null | undefined = null,
   size: BotPictureSize = 'small'
 ): BotMascotLook | null {
-  const worn = id ? (outfit ?? null) : null
+  const worn = !schoolDesktop && id ? (outfit ?? null) : null
   const layers = useBotOutfitLayers(worn)
   const largeArt = useBotOutfitLargeArt(worn, size === 'large')
   const tile = tileColor(color)

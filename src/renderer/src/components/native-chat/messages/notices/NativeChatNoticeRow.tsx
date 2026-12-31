@@ -1,4 +1,6 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { useContext } from 'react'
+import { teacherNotice } from '@/jeonbuk-ui/teacher-notice'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
@@ -361,14 +363,16 @@ export function NativeChatNoticeRow({
     >
       <div className="flex items-start gap-2">
         {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+          {teacherNotice(text, !!failure || tone === 'warning' || tone === 'error')}
+        </p>
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
         ) : null}
       </div>
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
-      {details}
+      {jeonbukUI ? null : details}
     </div>
   )
   if (!named && failure?.kind === 'notSignedIn') {

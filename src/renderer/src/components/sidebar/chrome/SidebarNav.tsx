@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { UnifiedNewButton } from './UnifiedNewButton'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
@@ -29,7 +30,7 @@ export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
 ): boolean {
   // Default-off: existing profiles without a choice were migrated to an explicit true on load.
-  return settings?.showMobileButton === true
+  return !hideSchoolFeature('mobile') && settings?.showMobileButton === true
 }
 
 export function shouldShowAutomationsButton(
@@ -41,7 +42,7 @@ export function shouldShowAutomationsButton(
 export function shouldShowArtifactsButton(
   settings: Partial<Pick<GlobalSettings, 'showArtifactsButton'>> | null | undefined
 ): boolean {
-  return settings?.showArtifactsButton === true
+  return !hideSchoolFeature('sharing') && settings?.showArtifactsButton === true
 }
 
 export function shouldShowSkillsButton(

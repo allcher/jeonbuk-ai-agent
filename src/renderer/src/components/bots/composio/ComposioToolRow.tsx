@@ -2,6 +2,8 @@
 // Underneath it is one of the bot's own tools, the session's MCP server.
 import React, { useState } from 'react'
 import { BotToolLogo } from '../apps/BotToolLogo'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { Plug } from 'lucide-react'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -38,7 +40,7 @@ export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null
   return (
     <BotConnectorRowFrame
       icon={null}
-      logo={<BotToolLogo name="composio" />}
+      logo={jeonbukUI ? <Plug className="size-5 mx-1.5 text-muted-foreground" /> : <BotToolLogo name="composio" />}
       name={NAME()}
       description={
         key === 'none'
@@ -87,7 +89,7 @@ export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null
       }
       trailing={null}
       // Without a working key the key step is what's next, so it's open rather than below a fold.
-      defaultOpen={browse || !ready}
+      defaultOpen={!jeonbukUI && (browse || !ready)}
       widePanel
     >
       <div className="flex flex-col gap-2 pt-3">

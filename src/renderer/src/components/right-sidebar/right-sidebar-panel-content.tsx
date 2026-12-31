@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { useCallback, useRef, useState } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -129,9 +130,13 @@ export function RightSidebarPanelContent({
         />
       )}
       {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
-      {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
+      {!hideSchoolFeature('connectors') && effectiveTab === 'bot-connectors' && (
+        <BotConnectorsPanel.WithFallback {...loading} />
+      )}
       {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}
-      {effectiveTab === 'bot-people' && <BotPeoplePanel.WithFallback {...loading} />}
+      {!hideSchoolFeature('connectors') && effectiveTab === 'bot-people' && (
+        <BotPeoplePanel.WithFallback {...loading} />
+      )}
       {/* Plugin panels render in RetainedPluginPanels, which can keep one alive while hidden. */}
     </div>
   )

@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -107,7 +108,9 @@ export function ExperimentalPane({
           <ActivityCenterExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
-        <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        {!hideSchoolFeature('cloud') && (
+          <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        )}
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />

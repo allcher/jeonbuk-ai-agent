@@ -1,3 +1,5 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { ThinkingLevel } from '@/jeonbuk-ui/ThinkingLevel'
 import { createPortal } from 'react-dom'
 import { useMemo, type ReactNode } from 'react'
 import { agentLongestLevelCount } from './agent-launch-setup-state'
@@ -148,6 +150,14 @@ function AgentLaunchSetupOptionBar({
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
   const longestLevelCount = useMemo(() => agentLongestLevelCount(entry), [entry])
+  if (
+    jeonbukUI &&
+    alwaysShow &&
+    entry.agent === 'opencode' &&
+    !optionRows.some((row) => row.category === 'thought_level')
+  ) {
+    return <ThinkingLevel model={currentModel} />
+  }
   if (!optionRows.length && !alwaysShow) {
     return null
   }

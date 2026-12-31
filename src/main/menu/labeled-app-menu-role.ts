@@ -1,3 +1,4 @@
+import { schoolBrand } from '../jeonbuk/desktop-brand'
 import { translateMain } from '../i18n/main-i18n'
 
 export function labeledAppMenuRole(
@@ -5,5 +6,6 @@ export function labeledAppMenuRole(
   key: string,
   fallback: string
 ): Electron.MenuItemConstructorOptions {
-  return { role, label: translateMain(key, fallback) }
+  const label = translateMain(key, fallback)
+  return { role, label: schoolBrand ? label.replace(/\bOrca\b/g, schoolBrand.name) : label }
 }

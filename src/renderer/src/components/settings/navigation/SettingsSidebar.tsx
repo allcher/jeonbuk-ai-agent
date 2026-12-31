@@ -1,3 +1,4 @@
+import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
 import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
@@ -176,7 +177,9 @@ export function SettingsSidebar({
   }
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const showSetupGuide =
-    setupGuideProgress?.ready && setupGuideProgress.doneCount < setupGuideProgress.total
+    !hideSchoolFeature('onboarding') &&
+    setupGuideProgress?.ready &&
+    setupGuideProgress.doneCount < setupGuideProgress.total
   const resolvedActiveCheckout =
     activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
   useEffect(() => {
@@ -299,31 +302,33 @@ export function SettingsSidebar({
               {...pageNav}
             />
 
-            <div className="space-y-1">
-              <SettingsSidebarProjectsHeading count={repoSections.length} {...pageNav} />
+            {!jeonbukUI && (
+              <div className="space-y-1">
+                <SettingsSidebarProjectsHeading count={repoSections.length} {...pageNav} />
 
-              {projectTree.length > 0 ? (
-                <div className="flex flex-col gap-0.5">
-                  <SettingsProjectGroupNav
-                    nodes={projectTree}
-                    collapsedGroupIds={collapsedGroupIds}
-                    onToggleGroup={toggleGroup}
-                    activeSectionId={activeSectionId}
-                    activeCheckout={resolvedActiveCheckout}
-                    projectSuffixes={projectSuffixes}
-                    navItemClassName={navItemClassName}
-                    onSelectSection={onSelectSection}
-                  />
-                </div>
-              ) : (
-                <p className="px-3 text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.SettingsSidebar.df38d612b7',
-                    'No projects added yet.'
-                  )}
-                </p>
-              )}
-            </div>
+                {projectTree.length > 0 ? (
+                  <div className="flex flex-col gap-0.5">
+                    <SettingsProjectGroupNav
+                      nodes={projectTree}
+                      collapsedGroupIds={collapsedGroupIds}
+                      onToggleGroup={toggleGroup}
+                      activeSectionId={activeSectionId}
+                      activeCheckout={resolvedActiveCheckout}
+                      projectSuffixes={projectSuffixes}
+                      navItemClassName={navItemClassName}
+                      onSelectSection={onSelectSection}
+                    />
+                  </div>
+                ) : (
+                  <p className="px-3 text-xs text-muted-foreground">
+                    {t(
+                      'auto.components.settings.SettingsSidebar.df38d612b7',
+                      'No projects added yet.'
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

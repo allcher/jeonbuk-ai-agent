@@ -1,4 +1,5 @@
 import { app, session, webContents } from 'electron'
+import { schoolCliLauncher } from '../jeonbuk/desktop-cli'
 import type {
   AppEnvironment,
   AppPathName,
@@ -17,6 +18,10 @@ export function setBrowserSessionClassifier(classifier: BrowserSessionClassifier
 }
 
 export class ElectronAppEnvironment implements AppEnvironment {
+  getCliLauncherPath(): string | null {
+    return schoolCliLauncher()
+  }
+
   getPath(name: AppPathName): string {
     return app.getPath(name)
   }

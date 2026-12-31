@@ -176,7 +176,9 @@ export async function initializeMainProcessPlugins(
     core.pluginAutoUpdater = pluginAutoUpdater
     core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
     // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
-    const autoUpdateScheduled = app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
+    const autoUpdateScheduled =
+      process.env.JEONBUK_DESKTOP !== '1' &&
+      (app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1')
     rollbacks.push(registerPluginImageProtocol(core, pluginImageCache))
     const requestBundledPluginBootstrap = createLazyBundledPluginBootstrapRequester(
       core,

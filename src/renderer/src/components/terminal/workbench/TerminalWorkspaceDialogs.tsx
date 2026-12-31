@@ -1,3 +1,4 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { basename } from '../../../lib/path'
 import {
   Dialog,
@@ -107,17 +108,23 @@ export function TerminalWorkspaceDialogs({
       >
         <DialogContent size="confirm" scrollable>
           <DialogHeader>
-            <DialogTitle>{t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}</DialogTitle>
+            <DialogTitle>
+              {jeonbukUI
+                ? '아직 일하고 있어요. 끝내고 닫을까요?'
+                : t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}
+            </DialogTitle>
             <DialogDescription>
-              {windowCloseDialogKind === 'unverifiable'
-                ? t(
-                    'auto.components.Terminal.b7c1f0a934',
-                    'A remote host could not be reached, so Orca cannot tell whether work is still running there. Close the window anyway?'
-                  )
-                : t(
-                    'auto.components.Terminal.93c2e9d845',
-                    'There is running work in chats or terminals. Close the window anyway?'
-                  )}
+              {jeonbukUI
+                ? '지금 닫으면 진행 중인 작업을 멈춥니다. 이미 저장한 파일은 남습니다.'
+                : windowCloseDialogKind === 'unverifiable'
+                  ? t(
+                      'auto.components.Terminal.b7c1f0a934',
+                      'A remote host could not be reached, so Orca cannot tell whether work is still running there. Close the window anyway?'
+                    )
+                  : t(
+                      'auto.components.Terminal.93c2e9d845',
+                      'There is running work in chats or terminals. Close the window anyway?'
+                    )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -1,3 +1,4 @@
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 import { useEffect, useState, type JSX } from 'react'
 import monkey from '@/assets/bot-mascot-cutouts/E1-cut.webp'
 import penguin from '@/assets/bot-mascot-cutouts/A1-cut.webp'
@@ -102,36 +103,42 @@ export function BotsTipMascots({
       <div className="bt-mascot-bodies" data-mascots {...on(risen)}>
         <span className="bt-mk bt-mk-monkey">
           <img src={monkey} alt="" draggable={false} />
-          <Lids
-            color="#fef5d8"
-            delay="0s"
-            lids={[
-              { left: 35.63, top: 37.94, width: 12.16, height: 12.86 },
-              { left: 75.73, top: 30.19, width: 11.91, height: 12.39 }
-            ]}
-          />
+          {!schoolDesktop && (
+            <Lids
+              color="#fef5d8"
+              delay="0s"
+              lids={[
+                { left: 35.63, top: 37.94, width: 12.16, height: 12.86 },
+                { left: 75.73, top: 30.19, width: 11.91, height: 12.39 }
+              ]}
+            />
+          )}
         </span>
         <span className="bt-mk bt-mk-penguin">
           <img src={penguin} alt="" draggable={false} />
-          <Lids
-            color="#fff4dc"
-            delay="2.3s"
-            lids={[
-              { left: 33.15, top: 38.6, width: 10.68, height: 14.11 },
-              { left: 70.21, top: 29.42, width: 10.02, height: 13.63 }
-            ]}
-          />
+          {!schoolDesktop && (
+            <Lids
+              color="#fff4dc"
+              delay="2.3s"
+              lids={[
+                { left: 33.15, top: 38.6, width: 10.68, height: 14.11 },
+                { left: 70.21, top: 29.42, width: 10.02, height: 13.63 }
+              ]}
+            />
+          )}
         </span>
       </div>
-      <div className="bt-mascot-paws" data-mascots {...on(risen)}>
-        <span className="bt-mk bt-mk-monkey-paws">
-          <Paw left={0} width={30} height={18} rotate={-8} fill="#835137" tapping={tapping} />
-          <Paw left={78} width={30} height={18} rotate={8} fill="#835137" tapping={tapping} />
-        </span>
-        <span className="bt-mk bt-mk-penguin-paws">
-          <Paw left={0} width={26} height={16} rotate={-18} fill="#1a3251" tapping={false} />
-        </span>
-      </div>
+      {!schoolDesktop && (
+        <div className="bt-mascot-paws" data-mascots {...on(risen)}>
+          <span className="bt-mk bt-mk-monkey-paws">
+            <Paw left={0} width={30} height={18} rotate={-8} fill="#835137" tapping={tapping} />
+            <Paw left={78} width={30} height={18} rotate={8} fill="#835137" tapping={tapping} />
+          </span>
+          <span className="bt-mk bt-mk-penguin-paws">
+            <Paw left={0} width={26} height={16} rotate={-18} fill="#1a3251" tapping={false} />
+          </span>
+        </div>
+      )}
     </div>
   )
 }

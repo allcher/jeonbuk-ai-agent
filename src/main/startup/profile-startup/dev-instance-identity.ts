@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
+import product from '../../../shared/jeonbuk-product.json'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
 
-const BASE_APP_NAME = 'Orca'
-const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
+const BASE_APP_NAME = process.env.JEONBUK_DESKTOP === '1' ? product.name : 'Orca'
+const BASE_APP_USER_MODEL_ID =
+  process.env.JEONBUK_DESKTOP === '1' ? 'kr.jeonbukai.classroom.v02' : 'com.stablyai.orca'
 const MAX_LABEL_LENGTH = 80
 
 export type DevInstanceIdentity = AppIdentity & {
@@ -80,7 +82,7 @@ export function getDevInstanceIdentity(
   return {
     name: dockTitle,
     // Share one dev Keychain key; branch identity remains in the display name.
-    appName: `${BASE_APP_NAME} Dev`,
+    appName: env.JEONBUK_DESKTOP === '1' ? dockTitle : `${BASE_APP_NAME} Dev`,
     isDev: true,
     devLabel,
     devBranch: branch,

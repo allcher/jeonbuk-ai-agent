@@ -1,3 +1,5 @@
+import { OrcaHangulPreview } from '@/jeonbuk-ui/OrcaHangulPreview'
+import { hideSchoolFeature, schoolDesktop } from '@/jeonbuk-ui/mode'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
@@ -136,7 +138,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {statusBarVisible && supportsStatusBar ? (
+      {(statusBarVisible || (schoolDesktop && !isSecondaryAppWindow())) && supportsStatusBar ? (
         <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
@@ -181,7 +183,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <AiVaultSessionHistoryDialog />
           </ModalBoundary>
         ) : null}
-        {activeModal === 'chat-account-usage' ? (
+        {!hideSchoolFeature('providerAccounts') && activeModal === 'chat-account-usage' ? (
           <ModalBoundary boundaryId="modal.chat-account-usage" resetKey>
             <NativeChatAccountUsageDialog />
           </ModalBoundary>
@@ -190,15 +192,15 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           <SidebarModalHost />
         </ModalBoundary>
         {/* Own store, not activeModal: another modal must never evict a running move. */}
-        <WslMoveDialogHost />
-        <WslHostSetAsideDialogHost />
+        {!hideSchoolFeature('wsl') && <WslMoveDialogHost />}
+        {!hideSchoolFeature('wsl') && <WslHostSetAsideDialogHost />}
         {/* Opened by toast, SSH host row and terminal pane. */}
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>
             <NodeDistMirrorDialog />
           </ModalBoundary>
         ) : null}
-        <AgentCliUpdateFailedDialogHost />
+        {!hideSchoolFeature('agentUpdates') && <AgentCliUpdateFailedDialogHost />}
         <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
         {activeModal === 'diagram-viewer' ? (
@@ -229,7 +231,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
-            <SetupGuideModal />
+            {!hideSchoolFeature('onboarding') && <SetupGuideModal />}
           </ModalBoundary>
         ) : null}
         {mountedLazyModalIds.has('feature-wall') ? (
@@ -255,7 +257,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       ) : null}
       {persistedUIReady && !isSecondaryAppWindow() && (
         <Suspense fallback={null}>
-          <SetupGuideTelemetryObserver />
+          {!hideSchoolFeature('onboarding') && <SetupGuideTelemetryObserver />}
         </Suspense>
       )}
       {activeContextualTourId !== null && (
@@ -271,10 +273,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      <MacosUpdateRequirementHost />
+      {!hideSchoolFeature('updates') && <MacosUpdateRequirementHost />}
       <AppNotificationCards
         activeView={activeView}
-        shouldMountUpdateCard={shouldMountUpdateCard}
+        shouldMountUpdateCard={!hideSchoolFeature('updates') && shouldMountUpdateCard}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
         onboardingClosedAt={onboardingGate.onboarding?.closedAt}
@@ -288,7 +290,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         </LazyBackgroundService>
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
-      {isSecondaryAppWindow() ? (
+      {hideSchoolFeature('star') ? null : isSecondaryAppWindow() ? (
         <SecondaryStarNagRunObserver />
       ) : (
         <StarNagAgentValueMomentObserver />
@@ -298,10 +300,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         onboardingVisible={onboardingGate.shouldRender}
       />
       <PluginInstallTrustDialogHost />
-      <WslMoveTypingLockDialog />
+      {schoolDesktop && <OrcaHangulPreview />}
+      {!hideSchoolFeature('wsl') && <WslMoveTypingLockDialog />}
       {/* Mount once per session; the internal gate selects pre-telemetry users. */}
       <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
-        <TelemetryFirstLaunchSurface />
+        {!hideSchoolFeature('telemetry') && <TelemetryFirstLaunchSurface />}
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
@@ -330,7 +333,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
         <OrcaYamlTrustDialogHost />
       </Suspense>
-      {hasSshCredentialRequest ? (
+      {!hideSchoolFeature('remote') && hasSshCredentialRequest ? (
         <Suspense fallback={null}>
           <ModalBoundary boundaryId="modal.ssh-passphrase" resetKey={activeModal}>
             <SshPassphraseDialog />
@@ -350,7 +353,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           'Use the Help menu after retrying if you still need diagnostics.'
         )}
       >
-        <CrashReportDialog />
+        {!hideSchoolFeature('feedback') && <CrashReportDialog />}
       </ModalBoundary>
       {onboardingGate.onboarding && onboardingGate.shouldRender
         ? createPortal(
@@ -392,7 +395,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       <OverlayBoundary boundaryId="overlay.skill-freshness-update-dialog">
         <SkillFreshnessUpdateDialogHost />
       </OverlayBoundary>
-      {remoteServerUpdateDialogOpen && (
+      {!hideSchoolFeature('remote') && remoteServerUpdateDialogOpen && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.remote-server-update-dialog">
             <RemoteServerUpdateDialog />

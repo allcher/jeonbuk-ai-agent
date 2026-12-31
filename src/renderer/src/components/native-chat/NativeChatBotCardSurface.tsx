@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { ComposioSetupChatCard } from '../bots/composio/ComposioSetupChatCard'
 import { GoogleSetupChatCard } from '../bots/google/setup-cards/GoogleSetupChatCard'
 import type {
@@ -76,7 +77,13 @@ export function NativeChatBotBlockCardSurface({
 }: {
   card: NativeChatBlockBotCard
   context: NativeChatBotCardContext
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  if (
+    hideSchoolFeature('connectors') &&
+    (card.kind === 'connectorOffer' || card.kind === 'composioSetup' || card.kind === 'googleSetup')
+  ) {
+    return null
+  }
   return drawCard(card, context)
 }
 

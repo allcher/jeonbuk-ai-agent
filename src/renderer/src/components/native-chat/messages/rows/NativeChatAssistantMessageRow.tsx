@@ -1,3 +1,6 @@
+import { HwpxEditCard } from '@/jeonbuk-ui/HwpxEditCard'
+import { CitationNotice } from '@/jeonbuk-ui/CitationNotice'
+import { usePictureBlocks } from '@/jeonbuk-ui/use-picture-blocks'
 import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { useContext } from 'react'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
@@ -88,6 +91,7 @@ export function NativeChatAssistantMessageRow({
     prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION &&
     prose.slice(1).every((block) => block.type === 'image-ref')
   const shownWords = viewed ? '' : withLegacyNativeChatIdeasAsList(quiet.words)
+  const pictureBlocks = usePictureBlocks(prose, shownWords)
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
@@ -116,7 +120,7 @@ export function NativeChatAssistantMessageRow({
       )}
     >
       <NativeChatImageAttachments
-        blocks={prose}
+        blocks={pictureBlocks}
         viewed={viewed}
         runtimeContext={runtimeContext}
         enablePreview={runtimeContext !== undefined}
@@ -137,6 +141,9 @@ export function NativeChatAssistantMessageRow({
           streaming={streaming}
         />
       ) : null}
+      {message.role === 'assistant' && !streaming && shownWords && (
+        <CitationNotice text={shownWords} />
+      )}
       {quiet.nothingToReport ? (
         <p className="text-sm leading-(--chat-prose-line-height) text-chat-foreground-faint">
           {nativeChatNothingToReportLabel(t)}
@@ -148,6 +155,7 @@ export function NativeChatAssistantMessageRow({
           <NativeChatToolRun {...toolRun} />
         </NativeChatGalleryMessageContext>
       ) : null}
+      <HwpxEditCard message={message} blocks={toolRun?.blocks} />
       {showControls ? (
         <NativeChatAgentControls
           markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}

@@ -1,3 +1,5 @@
+import { safePrompt } from '../../jeonbuk/environment.mjs'
+import { isTeacherMode } from '../../jeonbuk/mode'
 import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -153,6 +155,9 @@ export async function acpPromptBlocks(
   mentionRoot?: string,
   mentionTexts?: readonly string[]
 ): Promise<ContentBlock[]> {
+  if (isTeacherMode() && !safePrompt(body.blocks)) {
+    throw new Error('파일을 붙이지 말고 작업 폴더에서 문서를 선택해 주세요.')
+  }
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = body.blocks.map((block) => {
     if (block.type === 'text') {

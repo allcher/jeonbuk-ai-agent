@@ -1,3 +1,4 @@
+import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
 import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
 import type { UISlice } from './ui-slice-contract'
 import { isWorkspaceCreationTip } from './ui-slice-contextual-tour-progression'
@@ -201,6 +202,19 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       })
     },
     openModal: (modal, data = {}) => {
+      if (
+        jeonbukUI &&
+        (modal === 'add-repo' || modal === 'create-worktree' || modal === 'new-workspace-composer')
+      ) {
+        return
+      }
+      if (
+        ((modal === 'setup-guide' || modal === 'feature-tips') &&
+          hideSchoolFeature('onboarding')) ||
+        (modal === 'chat-account-usage' && hideSchoolFeature('providerAccounts'))
+      ) {
+        return
+      }
       const state = get()
       const opensComposer = modal === 'new-workspace-composer' && !data.directSetup
       const opensStartPage = opensComposer && state.settings?.experimentalUnifiedSidebar === true

@@ -189,6 +189,7 @@ export class UpdaterSetup {
   }
 
   setupAutoUpdater(mainWindow: BrowserWindow | null, opts?: UpdaterSetupOptions): void {
+    if (process.env.RENDERER_VITE_JEONBUK === '1') { return }
     const {
       settings,
       feed,

@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { useId, useRef } from 'react'
 import { ClipboardCopy, FolderOpen, Info, MoreHorizontal, Share2, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -112,13 +113,17 @@ export function SkillRow({
       icon: <Info />,
       onSelect: () => onOpenDetail(skill)
     },
-    {
-      key: 'share',
-      label: t('auto.components.skills.SkillCard.d25a1b8ae6', 'Share skill'),
-      icon: <Share2 />,
-      disabled: !shareable,
-      onSelect: () => onShare(skill)
-    },
+    ...(hideSchoolFeature('sharing')
+      ? []
+      : ([
+          {
+            key: 'share',
+            label: t('auto.components.skills.SkillCard.d25a1b8ae6', 'Share skill'),
+            icon: <Share2 />,
+            disabled: !shareable,
+            onSelect: () => onShare(skill)
+          }
+        ] satisfies SkillRowAction[])),
     {
       key: 'reveal',
       label: t('auto.components.skills.SkillsPage.dc4c3328ee', 'Reveal file'),

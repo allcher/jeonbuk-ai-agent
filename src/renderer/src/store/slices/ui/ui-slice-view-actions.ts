@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
@@ -148,6 +149,9 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     },
     clearPendingSkillsSharedView: () => set({ pendingSkillsSharedView: false }),
     openArtifactsPage: () => {
+      if (hideSchoolFeature('sharing')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'artifacts' })
         return
@@ -165,6 +169,9 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'artifacts')
       })),
     openMobilePage: () => {
+      if (hideSchoolFeature('mobile')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'mobile' })
         return

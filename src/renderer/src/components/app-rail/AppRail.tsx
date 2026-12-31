@@ -1,3 +1,4 @@
+import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
 import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -277,7 +278,11 @@ export function AppRail({
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
   const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
-    (id) => (id !== 'plugins' || !isWebClientLocation()) && (id !== 'skills' || skillsPageAvailable)
+    (id) =>
+      (id !== 'mobile' || !hideSchoolFeature('mobile')) &&
+      (id !== 'artifacts' || !hideSchoolFeature('sharing')) &&
+      (id !== 'plugins' || !isWebClientLocation()) &&
+      (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,
     label: destinationLabel(id),
@@ -376,52 +381,58 @@ export function AppRail({
               }
             />
           </RailItem>
-          {activityInbox ? (
-            <ActivityRailButton
-              active={activityActive}
-              expanded={listShowsWorkspaces ? undefined : listVisible}
-              controls={
-                !listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
-              }
-              tabStop={tabStopItem === 'activity'}
-              onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
-            />
-          ) : null}
-          {railDestinations.map((id) => (
-            <RailItem key={id} tooltip={destinationLabel(id)}>
-              <AppRailButton
-                itemId={id}
-                icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
-                label={destinationLabel(id)}
-                active={destinationActive(id)}
-                tabStop={tabStopItem === id}
-                onClick={() => activateRailDestination(id)}
-              />
-            </RailItem>
-          ))}
-          {partition.more ? (
-            <AppRailMoreMenu
-              tabStop={tabStopItem === 'more'}
-              customizeRows={customizeRows}
-              destinations={foldedDestinations.map((id) => ({
-                id,
-                label: destinationLabel(id),
-                icon: destinationIcon(id, 14),
-                current: destinationActive(id),
-                // Automations focuses its own title when opened.
-                ownsFocusOnOpen: id === 'automations',
-                onSelect: () => activateRailDestination(id)
-              }))}
-            />
-          ) : (
-            <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
+          {!jeonbukUI && (
+            <>
+              {activityInbox ? (
+                <ActivityRailButton
+                  active={activityActive}
+                  expanded={listShowsWorkspaces ? undefined : listVisible}
+                  controls={
+                    !listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
+                  }
+                  tabStop={tabStopItem === 'activity'}
+                  onClick={() =>
+                    navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))
+                  }
+                />
+              ) : null}
+              {railDestinations.map((id) => (
+                <RailItem key={id} tooltip={destinationLabel(id)}>
+                  <AppRailButton
+                    itemId={id}
+                    icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
+                    label={destinationLabel(id)}
+                    active={destinationActive(id)}
+                    tabStop={tabStopItem === id}
+                    onClick={() => activateRailDestination(id)}
+                  />
+                </RailItem>
+              ))}
+              {partition.more ? (
+                <AppRailMoreMenu
+                  tabStop={tabStopItem === 'more'}
+                  customizeRows={customizeRows}
+                  destinations={foldedDestinations.map((id) => ({
+                    id,
+                    label: destinationLabel(id),
+                    icon: destinationIcon(id, 14),
+                    current: destinationActive(id),
+                    // Automations focuses its own title when opened.
+                    ownsFocusOnOpen: id === 'automations',
+                    onSelect: () => activateRailDestination(id)
+                  }))}
+                />
+              ) : (
+                <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
+              )}
+            </>
           )}
         </div>
         <div className="flex flex-col items-center gap-3.5">
-          {revealCurrentShown ? (
+          {!jeonbukUI && revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
           ) : null}
-          {workspaceBoardShown ? (
+          {!jeonbukUI && workspaceBoardShown ? (
             <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
           <AppRailAccountMenu
@@ -429,7 +440,7 @@ export function AppRail({
             milestones={milestones}
             settingsActive={settingsActive}
             onOpenSettings={openSettings}
-            tabStop={tabStopItem === 'account'}
+            tabStop={jeonbukUI || tabStopItem === 'account'}
           />
         </div>
         {/* Rendered outside the account menu so Send Feedback's dialog survives the menu closing. */}

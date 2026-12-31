@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
@@ -331,7 +332,7 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
               workspaceKey={tools.hostMcpWorkspaceKey ?? null}
             />
           ) : null}
-          <ComposioToolRow bot={bot} />
+          {!hideSchoolFeature('connectors') && <ComposioToolRow bot={bot} />}
           {ownTools.map((tool) => (
             <OwnToolRow
               key={tool.name}

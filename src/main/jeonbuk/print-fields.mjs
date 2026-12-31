@@ -1,0 +1,167 @@
+const identity = '학년 ______    반 ______    번호 ______    이름 __________________'
+const editorial =
+  /확정\s*후\s*(?:입력|기입|안내|확인|작성)|표시가\s*없는\s*내용은\s*확정|[[【]\s*확정\s*[\]】]|(?:인원|시각|장소|날짜|연도|요일|일정|인솔자|기한)\s*확인\s*(?:후|필요)|(?:입력|기입)(?:해\s*주세요|하세요|바랍니다)|[（(][^()\n]{0,32}(?:기입|입력|확인 필요)[）)]/
+const personal = (s) =>
+  /이름|성명/.test(s) &&
+  !s.replace(/학년|학급|반|번호|이름|성명|번|학생|[0-9\s_·:：()[\]□（）]/gu, '')
+const wire = (line) =>
+  line
+    .replace(/(?<!\d)[:：]\s*[~∼～]\s*[:：](?!\d)/gu, '____:____ ~ ____:____')
+    .replace(/[（(]\s*[）)]/gu, '(__________)')
+function field(value) {
+  if (editorial.test(value)) {
+    throw new Error(
+      '인쇄물에 작성용 안내가 남았습니다. 확정·기입·확인 필요 같은 표현을 빼고 밑줄을 넣으세요. 미정 항목은 마지막 답 한 줄에만 적어 주세요.'
+    )
+  }
+  return value.split(/\r?\n/).map(wire).join('\n')
+}
+export function printable(blocks, worksheet, name) {
+  const title = blocks.find((b) => b.type === 'title')?.text ?? ''
+  const notice = /통신문|안내문|동의서|회신서/.test(title + name)
+  const result = []
+  let needsReply = false
+  let reply
+  for (const block of blocks) {
+    if (block.type === 'reply') {
+      if (reply || block !== blocks.at(-1) || block.text.length > 40) {
+        throw new Error(
+          '회신란은 문서 마지막에 reply 한 개만 두고 기한 또는 밑줄만 40자 안으로 적어 주세요.'
+        )
+      }
+      reply = field(block.text)
+      continue
+    }
+    if (block.type === 'table') {
+      const headers = block.headers.map(field)
+      const rows = block.rows.map((row) => row.map(field))
+      if (notice && /회신|동의서|신청서/.test([headers, ...rows].join(' '))) {
+        needsReply = true
+      }
+      result.push({ ...block, headers, rows })
+      continue
+    }
+    if (!['heading', 'paragraph', 'title', 'number', 'check', 'signature'].includes(block.type)) {
+      result.push(block)
+      continue
+    }
+    const text = field(block.text)
+    if (notice && /회신|동의서|신청서|참[가여]\s*여부/.test(text)) {
+      needsReply = true
+    }
+    if (['heading', 'paragraph'].includes(block.type) && personal(text)) {
+      if (!worksheet) {
+        result.push({ type: 'paragraph', text: identity })
+      }
+      continue
+    }
+    result.push({ ...block, text })
+  }
+  if (worksheet) {
+    result.splice(result[0]?.type === 'title' ? 1 : 0, 0, { type: 'paragraph', text: identity })
+  }
+  if (needsReply && !reply) {
+    throw new Error(
+      '통신문에 회신란이 필요합니다. 직접 만든 절취선·신청란·보호자 서명 대신 맨 끝에 reply 조각을 넣고 text에 회신 기한이나 밑줄만 쓰세요.'
+    )
+  }
+  if (reply) {
+    if (
+      result.some(
+        (b) =>
+          /자르는\s*선|절취선/.test(b.text) ||
+          (b.type === 'signature' && /부모|보호자/.test(b.text))
+      )
+    ) {
+      throw new Error(
+        'reply가 자르는 선과 보호자 서명을 넣습니다. 중복된 선과 보호자 서명을 빼 주세요.'
+      )
+    }
+    result.push(
+      {
+        type: 'paragraph',
+        text: '------------------------ 자르는 선 ------------------------',
+        replyStart: true
+      },
+      { type: 'heading', text: '참가 여부 회신서' },
+      { type: 'paragraph', text: `학생   ${identity}` },
+      { type: 'paragraph', text: '□ 참가합니다.          □ 참가하지 않습니다.' },
+      { type: 'paragraph', text: `회신 기한    ${reply}` },
+      { type: 'signature', text: '보호자' }
+    )
+  }
+  return result
+}
+
+export function sourceText(messages) {
+  const ids = new Set()
+  const parts = []
+  for (const message of messages ?? []) {
+    if (typeof message.content === 'string' && message.role === 'user') {
+      parts.push(message.content)
+    }
+    if (!Array.isArray(message.content)) {
+      continue
+    }
+    for (const block of message.content) {
+      if (
+        message.role === 'assistant' &&
+        block.type === 'tool_use' &&
+        ['school_read', 'school_inbox', 'school_search'].includes(block.name)
+      ) {
+        ids.add(block.id)
+      }
+      if (message.role !== 'user') {
+        continue
+      }
+      if (block.type === 'text') {
+        parts.push(block.text)
+      }
+      if (block.type === 'tool_result' && ids.has(block.tool_use_id) && !block.is_error) {
+        parts.push(JSON.stringify(block.content))
+      }
+    }
+  }
+  return parts.join(' ')
+}
+
+export function checkSources(args, source) {
+  if (!Array.isArray(args.blocks)) {
+    return
+  }
+  const title = args.blocks.find((b) => b?.type === 'title')?.text
+  if (!/계획서|통신문|안내문|동의서/.test(String(title) + args.name)) {
+    return
+  }
+  const known = source.replace(/\s+/g, '')
+  let list = false
+  for (const b of args.blocks) {
+    if (!b) {
+      continue
+    }
+    if (b.type === 'heading') {
+      list = /준비물|지참물|비용\s*포함/.test(b.text)
+    }
+    const lines =
+      b.type === 'table' && Array.isArray(b.rows)
+        ? b.rows.map((r) => (Array.isArray(r) ? r.join(' ') : ''))
+        : [b.text]
+    for (const line of lines) {
+      if (typeof line !== 'string') {
+        continue
+      }
+      if (!list && !/준비물|지참물|준비해|지참|준비하|챙겨|포함|가져오|가져와|착용해/.test(line)) {
+        continue
+      }
+      const items =
+        line.match(
+          /도시락|물병|생수|필기도구|필기구|우산|우비|운동화|모자|간식|입장료|교통비|차량비|버스비|보험료|식비|식사비|체험비|보험\s*서류/g
+        ) ?? []
+      if (items.some((item) => !known.includes(item.replace(/\s+/g, '')))) {
+        throw new Error(
+          '부탁이나 읽은 원문에서 확인되지 않는 준비물 또는 비용 내역이 있습니다. 임의로 추가한 항목은 생략하고 원문과 대조해 주세요.'
+        )
+      }
+    }
+  }
+}

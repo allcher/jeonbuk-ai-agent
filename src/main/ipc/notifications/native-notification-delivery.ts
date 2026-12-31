@@ -1,3 +1,4 @@
+import { schoolBrand } from '../../jeonbuk/desktop-brand'
 import { Notification } from 'electron'
 import {
   getEffectiveNotificationSoundId,
@@ -42,6 +43,7 @@ export function deliverNativeNotification(
     notificationOptions.silent = true
   }
   const notification = new Notification({
+    ...(schoolBrand && { icon: schoolBrand.icon }),
     ...notificationOptions,
     ...macosNotificationIdentity(args)
   })

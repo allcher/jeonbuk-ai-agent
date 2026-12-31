@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { listWindowsTerminalShellChoices } from '../../../../../shared/shell/launch/windows-terminal-shell-choices'
@@ -37,7 +38,7 @@ export function buildWindowsShellMenuEntries(
       gitBashAvailable,
       wslAvailable,
       includeHostShells: projectRuntimeShellMenuMode !== 'wsl',
-      includeWslShell: projectRuntimeShellMenuMode !== 'host'
+      includeWslShell: !hideSchoolFeature('wsl') && projectRuntimeShellMenuMode !== 'host'
     }),
     t
   )

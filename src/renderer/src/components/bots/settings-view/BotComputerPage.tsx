@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 // Where the bot runs, read-only: its computer, the Orca account that computer runs as, and its folder.
 import { Folder, Laptop, Server, UserRound } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
@@ -76,11 +77,13 @@ export function BotComputerPage({
             : t('bots.settingsView.thisComputerDetail', 'This computer')
         }
       />
-      <SettingsInsetRow
-        icon={<UserRound />}
-        title={t('bots.settingsView.orcaAccount', 'Orca account')}
-        detail={accountLine()}
-      />
+      {!hideSchoolFeature('orcaAccount') && (
+        <SettingsInsetRow
+          icon={<UserRound />}
+          title={t('bots.settingsView.orcaAccount', 'Orca account')}
+          detail={accountLine()}
+        />
+      )}
       <SettingsInsetRow
         icon={<Folder />}
         title={t('bots.settingsView.folder', 'Folder')}

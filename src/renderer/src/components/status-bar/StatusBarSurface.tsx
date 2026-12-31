@@ -1,3 +1,7 @@
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { PicturePanel } from '@/jeonbuk-ui/PicturePanel'
+import { schoolDesktop, hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { JeonbukAccount } from './JeonbukAccount'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
@@ -90,8 +94,16 @@ export function StatusBarSurface({
   const [menuMounted, setMenuMounted] = useState(false)
   // Each right-click retries a menu whose load failed.
   const [menuRequest, setMenuRequest] = useState(0)
+  const schoolControls =
+    schoolDesktop && !isSecondaryAppWindow() ? (
+      <>
+        <JeonbukAccount />
+        <PicturePanel />
+      </>
+    ) : null
   if (!controller) {
-    return null
+    // The approval dialog uses a portal and still needs its subscription with the bar hidden.
+    return schoolControls && <div hidden>{schoolControls}</div>
   }
   if (controller.menuOpen && !menuMounted) {
     setMenuMounted(true)
@@ -131,7 +143,16 @@ export function StatusBarSurface({
       }}
     >
       {!isPairedWebClientWindow() ? <PluginStatusBarItems alignment="left" /> : null}
-      <StatusBarUsageArea view={controller} menu={controller} />
+      {import.meta.env.RENDERER_VITE_JEONBUK === '1' && !isPairedWebClientWindow() ? (
+        <>
+          {schoolDesktop ? schoolControls : <JeonbukAccount />}
+          {schoolDesktop && !hideSchoolFeature('providerAccounts') && (
+            <StatusBarUsageArea view={controller} menu={controller} />
+          )}
+        </>
+      ) : (
+        <StatusBarUsageArea view={controller} menu={controller} />
+      )}
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of
           compressing; the row's padding keeps edge badges and focus rings inside the scroll box. */}
@@ -150,7 +171,7 @@ export function StatusBarSurface({
           {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
           {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
           {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
-          {showSsh ? <RemoteHostStatus /> : null}
+          {showSsh && !hideSchoolFeature('remote') ? <RemoteHostStatus /> : null}
           {showFloatingTerminalToggle && (
             <FloatingTerminalIconContextMenu currentLocation="status-bar" className="relative">
               <Tooltip>

@@ -280,26 +280,30 @@ export async function composeDesktopCore(
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   startDeferredProviderSync(providerMaintenanceReady, deps)
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
-  startDesktopAgentHooks({
-    store,
-    providerMaintenanceReady,
-    isPackaged: paths.isPackaged,
-    installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
-    isQuitting: native.isQuitting,
-    resolveCodexAccountHomes: () =>
-      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
-    resolveCodexLaunchHome: () => {
-      if (!core.codexRuntimeHome) {
-        throw new Error('Codex runtime home service is not initialized')
+  if (process.env.JEONBUK_DESKTOP !== '1') {
+    startDesktopAgentHooks({
+      store,
+      providerMaintenanceReady,
+      isPackaged: paths.isPackaged,
+      installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
+      isQuitting: native.isQuitting,
+      resolveCodexAccountHomes: () =>
+        core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
+      resolveCodexLaunchHome: () => {
+        if (!core.codexRuntimeHome) {
+          throw new Error('Codex runtime home service is not initialized')
+        }
+        return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
       }
-      return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
-    }
-  })
-  bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
+    })
+    bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
+  }
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
-  registerAgentCliConsent(runtime, store)
-  agentCliAutoUpdate(runtime).activate()
+  if (process.env.JEONBUK_DESKTOP !== '1') {
+    registerAgentCliConsent(runtime, store)
+    agentCliAutoUpdate(runtime).activate()
+  }
   logStartupMilestone('services-initialized')
 }

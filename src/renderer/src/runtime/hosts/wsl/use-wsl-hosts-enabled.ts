@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWslHostsConnect } from './wsl-host-connect-gate'
@@ -5,7 +6,11 @@ import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-ho
 
 /** Preload exposes WSL-host APIs only when this desktop launch supports them. */
 export function wslHostsAvailable(): boolean {
-  return typeof window !== 'undefined' && window.api?.runtimeEnvironments?.wslHosts !== undefined
+  return (
+    !hideSchoolFeature('wsl') &&
+    typeof window !== 'undefined' &&
+    window.api?.runtimeEnvironments?.wslHosts !== undefined
+  )
 }
 
 /** True once main reported that this build lacks the files WSL hosts deploy from. */

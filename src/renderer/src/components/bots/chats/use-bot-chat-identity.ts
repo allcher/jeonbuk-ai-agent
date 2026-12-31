@@ -63,7 +63,7 @@ export function useBotChatOwner(
 ) {
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(props.tabId)
   const turnBot = useBotChatIdentity(ownerWorktreeId, props.sessionId, props.target)
-  const { src, outfit } = useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
+  const { src, outfit } = useBotAvatarLook(!turnBot ? NO_BOT_AVATAR : turnBot)
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
   const name = turnBot?.name ?? null

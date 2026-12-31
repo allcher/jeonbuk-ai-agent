@@ -31,6 +31,7 @@ import {
 } from './NativeChatModelCliUpdatePrompt'
 
 type NativeChatModelComboboxProps = {
+  groupedRows?: React.ReactNode
   choices: readonly SessionOptionSelectChoice[]
   currentValue: string | undefined
   /** Choices stay listed and searchable, but cannot be picked. */
@@ -47,6 +48,7 @@ type NativeChatModelComboboxProps = {
 }
 
 export function NativeChatModelCombobox({
+  groupedRows,
   choices,
   currentValue,
   readOnly,
@@ -162,20 +164,22 @@ export function NativeChatModelCombobox({
             <NativeChatModelCliUpdatePrompt match={promptMatch} cliUpdate={cliUpdate} />
           ) : null}
           <NativeChatSessionOptionWriteGroup busy={busy}>
-            <CommandGroup>
-              {/* One keyed array, so a row moving between sections keeps its highlight. */}
-              {[
-                ...sections.rows.map(renderChoice),
-                <AgentPickerLegacyModelsToggle
-                  key="legacy-toggle"
-                  total={sections.legacy?.count ?? 0}
-                  expanded={legacyExpanded}
-                  selection="palette"
-                  onToggle={toggleLegacy}
-                />,
-                ...(sections.legacy?.rows ?? []).map(renderChoice)
-              ]}
-            </CommandGroup>
+            {groupedRows ?? (
+              <CommandGroup>
+                {/* One keyed array, so a row moving between sections keeps its highlight. */}
+                {[
+                  ...sections.rows.map(renderChoice),
+                  <AgentPickerLegacyModelsToggle
+                    key="legacy-toggle"
+                    total={sections.legacy?.count ?? 0}
+                    expanded={legacyExpanded}
+                    selection="palette"
+                    onToggle={toggleLegacy}
+                  />,
+                  ...(sections.legacy?.rows ?? []).map(renderChoice)
+                ]}
+              </CommandGroup>
+            )}
           </NativeChatSessionOptionWriteGroup>
         </CommandList>
       </Command>

@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import React from 'react'
 import {
   BookOpen,
@@ -203,34 +204,42 @@ export function HelpMenuItems({
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.e565171a7c', 'Keyboard Shortcuts')}
       </DropdownMenuItem>
       {innerSeparator}
-      <DropdownMenuItem onSelect={onOpenFeedback}>
-        <MessageSquareText className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
-      </DropdownMenuItem>
-      {milestones ? <MilestonesMenuItemContent milestones={milestones} /> : null}
-      <DropdownMenuItem
-        className="whitespace-nowrap"
-        onClick={handleShowOnboarding}
-        onSelect={handleShowOnboarding}
-      >
-        <School className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
-      </DropdownMenuItem>
+      {!hideSchoolFeature('feedback') && (
+        <DropdownMenuItem onSelect={onOpenFeedback}>
+          <MessageSquareText className="size-3.5" />
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
+        </DropdownMenuItem>
+      )}
+      {!hideSchoolFeature('onboarding') && milestones ? (
+        <MilestonesMenuItemContent milestones={milestones} />
+      ) : null}
+      {!hideSchoolFeature('onboarding') && (
+        <DropdownMenuItem
+          className="whitespace-nowrap"
+          onClick={handleShowOnboarding}
+          onSelect={handleShowOnboarding}
+        >
+          <School className="size-3.5" />
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
+        </DropdownMenuItem>
+      )}
       <HelpExternalMenuItems showInnerSeparator={dividers === 'default'} />
       <DropdownMenuSeparator />
-      <DropdownMenuItem
-        disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
-        onPointerDown={handleCheckForUpdatesPointerDown}
-        onSelect={handleCheckForUpdates}
-        title={updateCheckHint}
-      >
-        {updateStatus.state === 'checking' ? (
-          <Loader2 className="size-3.5 animate-spin" />
-        ) : (
-          <RefreshCw className="size-3.5" />
-        )}
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.29c56f30ee', 'Check for Updates')}
-      </DropdownMenuItem>
+      {!hideSchoolFeature('updates') && (
+        <DropdownMenuItem
+          disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
+          onPointerDown={handleCheckForUpdatesPointerDown}
+          onSelect={handleCheckForUpdates}
+          title={updateCheckHint}
+        >
+          {updateStatus.state === 'checking' ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="size-3.5" />
+          )}
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.29c56f30ee', 'Check for Updates')}
+        </DropdownMenuItem>
+      )}
       {innerSeparator}
       <DropdownMenuItem onSelect={onRestartOrca} disabled={isRestartingOrca}>
         <RotateCw className="size-3.5" />

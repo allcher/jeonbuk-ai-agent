@@ -5,6 +5,7 @@ import { launchAccountFencedError } from '../../../native-chat/agent-session-wir
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SuggestInput, SuggestOutcome } from '../../../bots/look-around/bot-look-around-state'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
+import { isTeacherMode } from '../../../jeonbuk/mode'
 import * as relayFront from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -173,6 +174,9 @@ async function composedPart<L>(
 ): Promise<
   StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
 > {
+  if (process.env.JEONBUK_DESKTOP === '1' && definition.agent !== 'opencode') {
+    throw new Error('전북AI는 OpenCode만 사용합니다.')
+  }
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
@@ -223,7 +227,7 @@ async function composedPart<L>(
     toolServers: once(async (relays: boolean = false) => {
       const cwd = await launchDirectory()
       const tools =
-        readOnly || !sources.resolveToolServers
+        isTeacherMode() || readOnly || !sources.resolveToolServers
           ? SessionMcpTools.none
           : await sources.resolveToolServers(record, cwd, relays && mayFront, spawnToken)
       // An agent given a daemon start's tool front may only run under that start.

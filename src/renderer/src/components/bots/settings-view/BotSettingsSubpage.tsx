@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 // One drill-in of the settings view: each mounts the section component that owns it.
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -49,6 +50,15 @@ export function BotSettingsSubpage({
   place: BotSettingsPlace & { page: NonNullable<BotSettingsPlace['page']> }
   update: Update
 }): React.ReactNode {
+  if (
+    hideSchoolFeature('connectors') &&
+    (place.page === 'connectors' || place.page === 'who-can-ask')
+  ) {
+    return null
+  }
+  if (hideSchoolFeature('sharing') && place.page === 'sharing') {
+    return null
+  }
   switch (place.page) {
     case 'agent':
       return <BotAgentSettings bot={bot} update={update} />

@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -318,7 +319,8 @@ export default function NewWorkspaceComposerCard(
     handleConnectRunTargetHost: connectRunTargetHost,
     handleSetLocation
   }
-  const showTarget = shouldShowRunTargetPicker && allowsRunTargetPicker(props)
+  const showTarget =
+    !hideSchoolFeature('remote') && shouldShowRunTargetPicker && allowsRunTargetPicker(props)
   const projectSection = (
     <NewWorkspaceComposerProjectSection
       {...props}

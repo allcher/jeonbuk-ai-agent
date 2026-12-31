@@ -30,7 +30,7 @@ const cache = new Map<string, string[]>()
  * Dynamic expressions yield UNEVALUABLE_PROFILE_VALUE; conditionals, dot-sourcing and side-by-side/preview profiles are not evaluated.
  * Cache per process to keep routing checks cheap. */
 export function readPowerShellProfileEnvValues(name: string, userProfile: string): string[] {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+  if (process.env.JEONBUK_DESKTOP === '1' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
     return []
   }
   const cacheKey = `${name.toLowerCase()}\0${userProfile}`

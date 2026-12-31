@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import React, { useSyncExternalStore } from 'react'
@@ -309,9 +310,13 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
       <ServerBotSwitches hostId={computer.hostId} host={host} />
       <ComputerBots computer={computer} />
       <PairedHostServerAccessSwitches hostId={computer.hostId} />
-      <ComputerConnectors computer={computer} />
-      <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
-      <ComposioKeySection computer={computer} />
+      {!hideSchoolFeature('connectors') && (
+        <>
+          <ComputerConnectors computer={computer} />
+          <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
+          <ComposioKeySection computer={computer} />
+        </>
+      )}
     </BotHostGroup>
   )
 }
@@ -390,10 +395,14 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
   return (
     <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
-      <LocalPairedServers />
-      <ComputerConnectors computer={computer} />
-      <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
-      <ComposioKeySection computer={computer} />
+      {!hideSchoolFeature('remote') && <LocalPairedServers />}
+      {!hideSchoolFeature('connectors') && (
+        <>
+          <ComputerConnectors computer={computer} />
+          <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
+          <ComposioKeySection computer={computer} />
+        </>
+      )}
     </BotHostGroup>
   )
 }

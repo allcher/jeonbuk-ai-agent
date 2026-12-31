@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { Activity, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Translate } from '@/i18n/use-translate'
@@ -135,7 +136,13 @@ export function statusBarVisibilityItems(
       label: t('editor.gitBlame.statusBarItem', 'Git Blame')
     }
   ]
-  return items.filter(({ id }) => {
+  return items.filter(({ id, feature }) => {
+    if (
+      (feature === 'usage-tracking' && hideSchoolFeature('providerAccounts')) ||
+      (id === 'ssh' && hideSchoolFeature('remote'))
+    ) {
+      return false
+    }
     if (id === 'antigravity') {
       return isAntigravityStatusBarItemAvailable(
         detectedAgentIds,

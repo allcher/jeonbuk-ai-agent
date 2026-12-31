@@ -36,6 +36,7 @@ export function buildDefaultSettings(args: {
   notifications: NotificationSettings
   voice: VoiceSettings
 }): GlobalSettings {
+  const jeonbuk = typeof process !== 'undefined' && process.env.RENDERER_VITE_JEONBUK === '1'
   return {
     workspaceDir: args.workspaceDir,
     worktreeVisibilityDefaults: { external: 'hide' },
@@ -50,7 +51,7 @@ export function buildDefaultSettings(args: {
     branchPrefix: 'git-username',
     branchPrefixCustom: '',
     jiraIssueKeyCasing: 'lowercase',
-    theme: 'system',
+    theme: jeonbuk ? 'light' : 'system',
     pluginAppTheme: null,
     pluginAppThemeLight: null,
     pluginAppThemeDark: null,
@@ -60,7 +61,7 @@ export function buildDefaultSettings(args: {
     leftSidebarAppearanceMode: 'default',
     leftSidebarTintColor: DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
     leftSidebarTintOpacity: DEFAULT_LEFT_SIDEBAR_TINT_OPACITY,
-    uiLanguage: UI_LANGUAGE_SYSTEM,
+    uiLanguage: jeonbuk ? 'ko' : UI_LANGUAGE_SYSTEM,
     uiLanguagePortugueseMigrationApplied: true,
     appIcon: DEFAULT_APP_ICON_ID,
     appFontFamily: args.appFontFamily,
@@ -225,7 +226,8 @@ export function buildDefaultSettings(args: {
     terminalHiddenOutputTailReplay: true,
     defaultTuiAgent: null,
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],
-    pluginSystemEnabled: true,
+    pluginSystemEnabled: !jeonbuk,
+    ...(jeonbuk ? { agentStateRulesLiveUpdates: false } : {}),
     pluginSystemDefaultedOn: true,
     disabledPlugins: [],
     pluginConsents: {},

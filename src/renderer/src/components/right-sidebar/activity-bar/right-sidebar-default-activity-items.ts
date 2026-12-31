@@ -1,3 +1,4 @@
+import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
 import {
   Activity,
   Files,
@@ -37,7 +38,7 @@ export function getDefaultRightSidebarActivityItems({
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
 }): ActivityBarItem[] {
-  return [
+  const items: ActivityBarItem[] = [
     {
       id: 'explorer',
       icon: Files,
@@ -144,4 +145,9 @@ export function getDefaultRightSidebarActivityItems({
       remoteHostOnly: true
     }
   ]
+  return items.filter(
+    ({ id }) =>
+      !(jeonbukUI && ['source-control', 'checks', 'pr-checks', 'workspaces'].includes(id)) &&
+      !(hideSchoolFeature('connectors') && (id === 'bot-connectors' || id === 'bot-people'))
+  )
 }

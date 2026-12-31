@@ -30,6 +30,7 @@ import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/s
 import { recoverLegacyStructuredAgentSessionOutbox } from './structured-agent-session-legacy-outbox'
 import { pendingSendsOutsideQueuedCards } from '../../../queue/structured-agent-session-sending-queued-cards'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
+import { requestTodoAnswer } from '@/jeonbuk-ui/todos/chat'
 
 /** The open chat's view of its sends: they live in the sender, which works without this view. */
 export function useStructuredAgentSessionSends(args: {
@@ -131,6 +132,14 @@ export function useStructuredAgentSessionSends(args: {
     ): boolean | 'queued' => {
       if (!text.trim() && attachments.length === 0) {
         return false
+      }
+      if (
+        target.kind === 'local' &&
+        !attachments.length &&
+        !request?.prepareAttachments &&
+        requestTodoAnswer(sessionId, text)
+      ) {
+        return true
       }
       const wire = structuredAgentSessionSendWire({
         requested: structuredAgentSessionQueueRequest(queue, request?.alternate),

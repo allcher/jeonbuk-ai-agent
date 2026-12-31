@@ -30,7 +30,7 @@ export const BOT_MASCOT_IDS = [
 export type BotMascotId = (typeof BOT_MASCOT_IDS)[number]
 
 // Retired from the picker; a bot that already has one keeps it.
-const RETIRED_BOT_MASCOT_IDS: readonly BotMascotId[] = ['S2']
+const RETIRED_BOT_MASCOT_IDS: readonly BotMascotId[] = []
 
 /** The mascots a new picture is picked from, in carousel order. */
 export const PICKABLE_BOT_MASCOT_IDS = BOT_MASCOT_IDS.filter(

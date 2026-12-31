@@ -1,3 +1,4 @@
+import { schoolBrand } from '../../jeonbuk/desktop-brand'
 import { ipcMain, Notification, type BrowserWindow } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { translateMain } from '../../i18n/main-i18n'
@@ -131,11 +132,11 @@ export function installMainWindowCloseLifecycle(args: {
     if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
-          title: 'Orca',
-          body: translateMain(
-            'tray.minimizeNotice.body',
-            'Orca is still running in the system tray'
-          )
+          ...(schoolBrand && { icon: schoolBrand.icon }),
+          title: schoolBrand?.name ?? 'Orca',
+          body: schoolBrand
+            ? '알림 영역에서 계속 실행 중입니다.'
+            : translateMain('tray.minimizeNotice.body', 'Orca is still running in the system tray')
         }).show()
       } catch {
         // Notification is best-effort — never block hiding the window.

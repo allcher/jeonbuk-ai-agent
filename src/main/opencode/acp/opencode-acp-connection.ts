@@ -1,3 +1,8 @@
+import { safePrompt } from '../../jeonbuk/environment.mjs'
+import { isTeacherMode } from '../../jeonbuk/mode'
+import { requireJeonbukKey } from '../../jeonbuk'
+import { trackSchoolTicket } from '../../jeonbuk/runtime'
+import { SchoolCommandPermission } from '../../jeonbuk/command-permission'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
@@ -75,6 +80,8 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
   private providerSessionId: string | undefined
   private lastRecoveredInput: string | undefined
   private prompting = false
+  private readonly classroomServers: ReturnType<typeof trackSchoolTicket>
+  readonly schoolCommands?: SchoolCommandPermission
 
   constructor(
     launch: ProviderProcessLaunch,
@@ -86,7 +93,17 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
     const home = (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir()
     const selected = resolveOpenCodeDatabasePath(env, home)
     const dbPath = selected === null ? null : resolve(launch.cwd ?? process.cwd(), selected)
-    super(launch, options, spawnImpl)
+    const commands =
+      process.env.JEONBUK_DESKTOP === '1' && launch.env?.JBAI_TICKET
+        ? new SchoolCommandPermission(options.onPermission)
+        : undefined
+    super(
+      launch,
+      commands ? { ...options, onPermission: commands.engineRequest } : options,
+      spawnImpl
+    )
+    this.schoolCommands = commands
+    this.classroomServers = trackSchoolTicket(this, launch.env)
     this.dbPath = dbPath
   }
 
@@ -94,19 +111,30 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
     options: AcpSessionStartOptions,
     received?: (started: AcpSessionStarted) => void
   ) {
+    if (isTeacherMode()) {
+      options = { ...options, mcpServers: this.classroomServers }
+    }
     const started = await super.start(options, received)
     this.providerSessionId = started.sessionId
     return started
   }
 
   override async prompt(prompt: PromptRequest['prompt'], meta?: PromptRequest['_meta']) {
+    if (process.env.JEONBUK_DESKTOP === '1') {
+      requireJeonbukKey()
+      if (isTeacherMode() && !safePrompt(prompt)) {
+        throw new Error('외부 파일을 첨부할 수 없습니다. 작업 폴더 안에서 문서를 선택해 주세요.')
+      }
+    }
     if (this.prompting) {
       throw new Error('ACP prompt already in progress')
     }
     this.prompting = true
+    this.schoolCommands?.begin(this.providerSessionId)
     try {
       return await this.withNativeFailure(() => super.prompt(prompt, meta))
     } finally {
+      this.schoolCommands?.end()
       this.prompting = false
     }
   }

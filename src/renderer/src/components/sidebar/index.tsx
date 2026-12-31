@@ -1,3 +1,5 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { SchoolSidebar } from '@/jeonbuk-ui/SchoolSidebar'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -290,88 +292,92 @@ function Sidebar({
           // Hidden rows stay mounted but out of the tab order, pointer and accessibility tree.
           inert={hiddenByRailPage || undefined}
           aria-hidden={hiddenByRailPage || undefined}
-          {...(setScoped ? {} : dropHandlers)}
+          {...(setScoped || jeonbukUI ? {} : dropHandlers)}
         >
           {/* Keep one history owner across sidebar toggles, including clients without IndexedDB. */}
-          {(rowsMounted || sections.threads.enabled) && (
-            <>
-              <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
-                <SidebarContentViewport>
-                  {secondarySidebar ? (
-                    <SecondarySidebarContent
-                      visible={sidebarOpen}
-                      onOpenBot={closeWorkspaceBoard}
-                      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
-                      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-                      workspaceBoardOpen={workspaceBoardOpen}
-                      onWorktreeCardClick={closeWorkspaceBoard}
-                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
-                      onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
-                      projectsCollapseTarget={collapseTarget}
-                      onProjectsCollapseTargetChange={setCollapseTarget}
-                    />
-                  ) : tabWindow || projectScoped ? (
-                    <ScopedWindowSidebarHost
-                      visible={sidebarOpen}
-                      isTab={tabWindow}
-                      projectRepoId={projectClaim?.repoId}
-                      onOpenBot={closeWorkspaceBoard}
-                      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
-                      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-                      workspaceBoardOpen={workspaceBoardOpen}
-                      onWorktreeCardClick={closeWorkspaceBoard}
-                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
-                      onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
-                      projectsCollapseTarget={collapseTarget}
-                      onProjectsCollapseTargetChange={setCollapseTarget}
-                    />
-                  ) : (
-                    <>
-                      {!rowsMounted || (activityInbox && showingAgents) ? null : (
-                        <SidebarNav
-                          searchAccessory={
-                            bellBySearch ? (
-                              <SidebarHeader
-                                activityOnly
-                                activityBadgeTarget={setAgentBadgeTarget}
-                                activityTooltipTarget={setAgentBadgeTooltipTarget}
-                                onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
-                              />
-                            ) : null
-                          }
-                        />
-                      )}
-                      {sections.order.map((section) =>
-                        rowsMounted || section === 'threads' ? sectionContent[section] : null
-                      )}
-                    </>
-                  )}
-                </SidebarContentViewport>
-              </SidebarSectionDragArea>
+          {jeonbukUI ? (
+            <SchoolSidebar onOpen={closeWorkspaceBoard} />
+          ) : (
+            (rowsMounted || sections.threads.enabled) && (
+              <>
+                <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
+                  <SidebarContentViewport>
+                    {secondarySidebar ? (
+                      <SecondarySidebarContent
+                        visible={sidebarOpen}
+                        onOpenBot={closeWorkspaceBoard}
+                        worktreeScrollOffsetRef={worktreeScrollOffsetRef}
+                        worktreeScrollAnchorRef={worktreeScrollAnchorRef}
+                        workspaceBoardOpen={workspaceBoardOpen}
+                        onWorktreeCardClick={closeWorkspaceBoard}
+                        onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
+                        onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
+                        onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
+                        onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
+                        projectsCollapseTarget={collapseTarget}
+                        onProjectsCollapseTargetChange={setCollapseTarget}
+                      />
+                    ) : tabWindow || projectScoped ? (
+                      <ScopedWindowSidebarHost
+                        visible={sidebarOpen}
+                        isTab={tabWindow}
+                        projectRepoId={projectClaim?.repoId}
+                        onOpenBot={closeWorkspaceBoard}
+                        worktreeScrollOffsetRef={worktreeScrollOffsetRef}
+                        worktreeScrollAnchorRef={worktreeScrollAnchorRef}
+                        workspaceBoardOpen={workspaceBoardOpen}
+                        onWorktreeCardClick={closeWorkspaceBoard}
+                        onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
+                        onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
+                        onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
+                        onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
+                        projectsCollapseTarget={collapseTarget}
+                        onProjectsCollapseTargetChange={setCollapseTarget}
+                      />
+                    ) : (
+                      <>
+                        {!rowsMounted || (activityInbox && showingAgents) ? null : (
+                          <SidebarNav
+                            searchAccessory={
+                              bellBySearch ? (
+                                <SidebarHeader
+                                  activityOnly
+                                  activityBadgeTarget={setAgentBadgeTarget}
+                                  activityTooltipTarget={setAgentBadgeTooltipTarget}
+                                  onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
+                                />
+                              ) : null
+                            }
+                          />
+                        )}
+                        {sections.order.map((section) =>
+                          rowsMounted || section === 'threads' ? sectionContent[section] : null
+                        )}
+                      </>
+                    )}
+                  </SidebarContentViewport>
+                </SidebarSectionDragArea>
 
-              {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}
-              {!rowsMounted || setScoped ? null : (
-                <div className="relative mt-auto shrink-0">
-                  <LazySetupScriptPromptCard />
-                  <SidebarUpdatePillGate />
+                {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}
+                {!rowsMounted || setScoped ? null : (
+                  <div className="relative mt-auto shrink-0">
+                    <LazySetupScriptPromptCard />
+                    <SidebarUpdatePillGate />
 
-                  <SidebarToolbar
-                    workspaceBoardAvailable={workspaceBoardAvailable}
-                    workspaceBoardOpen={workspaceBoardOpen}
-                    workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
-                    onWorkspaceBoardToggle={toggleWorkspaceBoard}
-                    projectScoped={false}
-                  />
-                </div>
-              )}
-            </>
+                    <SidebarToolbar
+                      workspaceBoardAvailable={workspaceBoardAvailable}
+                      workspaceBoardOpen={workspaceBoardOpen}
+                      workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
+                      onWorkspaceBoardToggle={toggleWorkspaceBoard}
+                      projectScoped={false}
+                    />
+                  </div>
+                )}
+              </>
+            )
           )}
 
-          {!setScoped && sidebarOpen && affordance.visible ? (
+          {!jeonbukUI && !setScoped && sidebarOpen && affordance.visible ? (
             <SidebarProjectDropOverlay affordance={affordance} />
           ) : null}
         </div>
@@ -381,7 +387,7 @@ function Sidebar({
         )}
       </div>
 
-      {!setScoped ? (
+      {!jeonbukUI && !setScoped ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}
           open={workspaceBoardRenderedOpen}

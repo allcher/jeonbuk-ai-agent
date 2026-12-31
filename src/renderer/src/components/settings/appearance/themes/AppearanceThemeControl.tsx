@@ -1,4 +1,5 @@
 import type React from 'react'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { Loader2, Store, Zap } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PluginThemeRegistration } from '../../../../../../shared/plugins/artifacts/plugin-theme-artifact'
@@ -127,7 +128,7 @@ export function AppearanceThemeControl({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {/* Why desktop only: the web client has no plugin catalog to open. */}
-      {isWebClientLocation() ? null : (
+      {isWebClientLocation() || jeonbukUI ? null : (
         <Button variant="outline" size="sm" onClick={() => requestPluginBrowse('themes')}>
           <Store />
           {browseThemesLabel(t)}

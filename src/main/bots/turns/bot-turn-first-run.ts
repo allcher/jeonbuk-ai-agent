@@ -1,5 +1,6 @@
 // A new bot's first run in a chat: which rules its turn carries, from SOUL.md as the turn starts.
 import { join } from 'node:path'
+import { isTeacherMode } from '../../jeonbuk/mode'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isStarterSoul } from '../../../shared/bot-soul'
 import { isProposalSoul } from '../../../shared/bots/create/bot-proposal'
@@ -12,6 +13,7 @@ export function carriesBotFirstRunRules(
   message: Pick<AgentJournalMessageItem, 'from' | 'memorySource' | 'origin'>
 ): boolean {
   return (
+    !isTeacherMode() &&
     !message.from &&
     !message.memorySource &&
     message.origin !== 'connector' &&

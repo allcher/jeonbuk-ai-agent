@@ -1,3 +1,4 @@
+import { schoolSettingsNavigation } from '@/jeonbuk-ui/settings-navigation'
 import {
   getRuntimeEnvironmentsSearchEntry,
   getWebRuntimeEnvironmentsSearchEntry
@@ -121,7 +122,7 @@ export function buildSettingsNavigationMetadata(
     projectGrouping
   }
 
-  return [
+  return schoolSettingsNavigation([
     ...buildCapabilitySettingsSections(options, t),
     ...buildSetupSettingsSections(options, t),
     ...buildBotsPageSettingsSections(options),
@@ -131,7 +132,7 @@ export function buildSettingsNavigationMetadata(
     // Directly above Projects, as bots sit above the projects in the sidebar.
     ...buildBotSettingsSections(options),
     ...buildProjectSettingsSections(options, reposById, t)
-  ].map((section) => {
+  ]).map((section) => {
     const page = getSettingsPageDefinition(section.id)
     const pageTitle =
       page &&

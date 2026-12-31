@@ -98,18 +98,23 @@ export function initializeMainProcessRuntime(
         ? { awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup }
         : {})
     },
-    pairedEnvironments: {
-      // Resolve per call: the RPC server/device registry is constructed later with this runtime.
-      getPairedDeviceName: (pairedDeviceId) =>
-        core.runtimeRpc?.pairedDeviceName(pairedDeviceId) ?? null,
-      getPairedDeviceAccount: (pairedDeviceId, connectionClaim) =>
-        core.runtimeRpc?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null,
-      orchestrationEnvironmentTransport: {
-        ...createOrchestrationEnvironmentTransport(),
-        onEnvironmentVerified: (listener) =>
-          onRuntimeEnvironmentStatusPublished(trackRuntimeEnvironmentVerifiedTransitions(listener))
-      }
-    },
+    pairedEnvironments:
+      process.env.JEONBUK_DESKTOP === '1'
+        ? undefined
+        : {
+            // Resolve per call: the RPC server/device registry is constructed later with this runtime.
+            getPairedDeviceName: (pairedDeviceId) =>
+              core.runtimeRpc?.pairedDeviceName(pairedDeviceId) ?? null,
+            getPairedDeviceAccount: (pairedDeviceId, connectionClaim) =>
+              core.runtimeRpc?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null,
+            orchestrationEnvironmentTransport: {
+              ...createOrchestrationEnvironmentTransport(),
+              onEnvironmentVerified: (listener) =>
+                onRuntimeEnvironmentStatusPublished(
+                  trackRuntimeEnvironmentVerifiedTransitions(listener)
+                )
+            }
+          },
     accounts: {
       prepareClaudeAuth: (target) => core.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
       // Provide managed Codex homes here for desktop and headless session discovery; core IPC registration is window-only.

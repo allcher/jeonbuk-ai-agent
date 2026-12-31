@@ -4,18 +4,60 @@ import {
   getMarkdownFenceRanges
 } from './markdown/markdown-fence-scanner'
 
-export function starterSoul(name: string): string {
-  return `# ${name}\n\nDescribe ${name} here: what it is for, how it talks, and what it must never do.\n`
+const SCHOOL_STARTER =
+  '작업실 밖의 것이 필요하면 뒤지지 말고, 그 파일을 이 폴더에 넣어 달라고 부탁한다.'
+
+export function schoolFolderGreeting(name: string) {
+  const topic = name.replace(/\s+/gu, ' ')
+  const lesson =
+    /^(?:([1-6]학년) ?)?(국어|수학|사회|과학|영어|도덕|체육|음악|미술|실과|통합교과)$/.exec(topic)
+  if (lesson) {
+    return {
+      title: `${[lesson[1], lesson[2]].filter(Boolean).join(' ')} 수업을 도와드릴게요.`,
+      subtitle: '단원을 알려 주시면 활동지나 평가 자료를 만들 수 있어요.'
+    }
+  }
+  if (/^[1-6]학년$/.test(topic)) {
+    return {
+      title: `${topic} 수업을 도와드릴게요.`,
+      subtitle: '어떤 과목의 어느 단원을 준비할까요?'
+    }
+  }
+  if (/^(?:공문 ?)?기안(?:문)?$/.test(topic)) {
+    return {
+      title: '기안문 작성을 도와드릴게요.',
+      subtitle: '목적과 일정을 알려 주시면 초안을 만들 수 있어요.'
+    }
+  }
+  if (/^(?:교육 ?)?연구 ?대회$/.test(topic)) {
+    return {
+      title: '연구대회 준비를 도와드릴게요.',
+      subtitle: '요강을 넣어 주시면 일정과 제출 서류를 정리할 수 있어요.'
+    }
+  }
+  return { title: `‘${name}’ 폴더를 맡았어요.`, subtitle: '어떤 일을 맡길까요?' }
+}
+
+export function starterSoul(name: string, school = false, folder = false): string {
+  if (school && folder) {
+    const { title, subtitle } = schoolFolderGreeting(name)
+    return `# ${name}\n\n${title} ${subtitle}\n\n${SCHOOL_STARTER}\n`
+  }
+  const line = school
+    ? SCHOOL_STARTER
+    : `Describe ${name} here: what it is for, how it talks, and what it must never do.`
+  return `# ${name}\n\n${line}\n`
 }
 
 const STARTER_LINE = /^Describe .+ here: what it is for, how it talks, and what it must never do\.$/
+const isStarterLine = (line: string) => line === SCHOOL_STARTER || STARTER_LINE.test(line)
 
 /** SOUL.md is empty, only its heading, or still the starter: its heading and the starter line. */
 export function isStarterSoul(soul: string): boolean {
   const [heading, line = '', ...rest] = soul.trim().split(/\r?\n\s*\r?\n/, 3)
   return (
     heading === '' ||
-    (/^# .+$/.test(heading) && (line === '' || STARTER_LINE.test(line)) && rest.length === 0)
+    (/^# .+$/.test(heading) && (line === '' || isStarterLine(line)) && rest.length === 0)
   )
 }
 
@@ -40,7 +82,6 @@ const HEADING_ENTRY = /^#(?![\p{Ll}\d]\S*\s.*[.!?\u3002\uff01\uff1f]$)/u
 export function soulDescription(soul: string): string | null {
   // The starter line keeps the name the bot was created with, so a renamed bot's is matched by shape.
   return (
-    paragraphsOf(soul).find((entry) => !HEADING_ENTRY.test(entry) && !STARTER_LINE.test(entry)) ??
-    null
+    paragraphsOf(soul).find((entry) => !HEADING_ENTRY.test(entry) && !isStarterLine(entry)) ?? null
   )
 }

@@ -1,3 +1,4 @@
+import { schoolBrand } from '../jeonbuk/desktop-brand'
 import { BrowserWindow, Notification, powerMonitor, webContents } from 'electron'
 import { isResourceWindowVisible } from '../window/visibility/resource-view-admission'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
@@ -62,6 +63,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     const show = ({ silent, play }: ChosenNotificationSound): void => {
       const itemPaneKey = botItemUidOfPaneKey(paneKey) ? paneKey : undefined
       const notification = new Notification({
+        ...(schoolBrand && { icon: schoolBrand.icon }),
         title,
         body,
         silent,

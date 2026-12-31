@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { useAppStore } from '../../../store/index'
 
 // Why: launch, the hosts menu and Settings → SSH can all ask within a second; one sync covers them.
@@ -10,6 +11,9 @@ let metadataRefreshPending = false
 
 /** Sync ~/.ssh/config without reAdopt so deleted hosts stay deleted; passive triggers keep menus fresh without opening SSH settings. */
 export function syncSshConfigTargetsPassively(): Promise<void> {
+  if (hideSchoolFeature('remote')) {
+    return Promise.resolve()
+  }
   if (inFlight) {
     return inFlight
   }

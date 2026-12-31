@@ -1,3 +1,4 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { Send } from 'lucide-react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
@@ -43,6 +44,13 @@ export function NativeChatSentSessionRequest({
 }): React.JSX.Element {
   useUiLanguageRevision()
   const { recipient, subject, purpose } = card
+  if (jeonbukUI && sentRequestHeading(purpose) === 'handedTo') {
+    return (
+      <NativeChatEventRow icon={REQUEST_ICON} timestamp={timestamp}>
+        <span className="truncate">{recipient}봇에게 부탁했어요</span>
+      </NativeChatEventRow>
+    )
+  }
   const heading = sentRequestCopy[sentRequestHeading(purpose)]()
   return (
     <NativeChatEventRow icon={REQUEST_ICON} timestamp={timestamp}>

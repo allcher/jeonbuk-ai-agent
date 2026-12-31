@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -94,6 +95,13 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
     }
   }
 
+  if (hideSchoolFeature('telemetry')) {
+    return (
+      <SettingsGroup id={PRIVACY_SETTING_ANCHORS.overview}>
+        <PrivacyDiagnosticsSection />
+      </SettingsGroup>
+    )
+  }
   return (
     <SettingsGroup id={PRIVACY_SETTING_ANCHORS.overview}>
       <div

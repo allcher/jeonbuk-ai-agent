@@ -1,0 +1,89 @@
+:root[data-jeonbuk] {
+  color-scheme: light;
+  --app-font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif !important;
+  --font-path: 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  --text-body: 0.84375rem;
+  --text-small: 0.78125rem;
+  --app-canvas: #ffffff;
+  --worktree-sidebar: #f4f6f8;
+  --shell-frame: #f4f6f8;
+  --background: #ffffff;
+  --card: #ffffff;
+  --muted: #f1f4f7;
+  --foreground: #1b242e;
+  --muted-foreground: #55606d;
+  --border: #dbe1e8;
+  --border-strong: #8793a1;
+  --accent: #e4ecf7;
+  --accent-foreground: #14315c;
+  --theme-accent: #1c5bbf;
+  --theme-accent-fill: #1c5bbf;
+  --theme-accent-foreground: #ffffff;
+  --chat-user-surface: #edf2f9;
+  --status-warning: #e3ac00;
+  --status-warning-ink: #2b2000;
+  --status-warning-text: #6a4b00;
+  --status-warning-background: #fff8e0;
+  --status-warning-border: #dcb544;
+  --radius: 6px;
+  --gap: 0px;
+  --row: 29px;
+  --tree-row: 24px;
+  --line: 1.6;
+}
+
+:root[data-jeonbuk].dark {
+  color-scheme: dark;
+  --app-font-family: 'Geist', 'Malgun Gothic', sans-serif !important;
+  --font-path: 'Cascadia Mono', 'Malgun Gothic', monospace;
+  --text-body: 0.8125rem;
+  --text-small: 0.75rem;
+  --app-canvas: #121315;
+  --worktree-sidebar: #1b1c1f;
+  --shell-frame: #121315;
+  --background: #1f2023;
+  --card: #27292d;
+  --muted: #2a2c31;
+  --foreground: #e8e9ec;
+  --muted-foreground: #aeb2ba;
+  --border: #34363c;
+  --border-strong: #7c818b;
+  --accent: #2b3a52;
+  --accent-foreground: #e6efff;
+  --theme-accent: #8ab8ff;
+  --theme-accent-fill: #8ab8ff;
+  --theme-accent-foreground: #0e1726;
+  --chat-user-surface: #2a2c31;
+  --status-warning: #f0c648;
+  --status-warning-ink: #211a00;
+  --status-warning-text: #f3d272;
+  --status-warning-background: #2f2a1b;
+  --status-warning-border: #7d6829;
+  --radius: 4px;
+  --gap: 6px;
+  --row: 28px;
+  --tree-row: 23px;
+  --line: 1.6;
+}
+
+:root[data-jeonbuk] {
+  --sidebar-border: var(--border);
+  --chat-pane: var(--background);
+  --chat-canvas: var(--background);
+  --chat-foreground: var(--foreground);
+  --chat-foreground-strong: var(--foreground);
+  --chat-foreground-faint: var(--muted-foreground);
+  --chat-foreground-muted: var(--muted-foreground);
+  --status-success: var(--theme-accent);
+  --status-success-text: var(--theme-accent);
+  --status-error: var(--status-warning-text);
+  --status-error-text: var(--status-warning-text);
+  --sidebar-accent: var(--accent);
+  --primary: var(--theme-accent);
+  --primary-foreground: var(--theme-accent-foreground);
+  --status-warning-foreground: var(--status-warning-text);
+  --text-link: var(--theme-accent);
+  --ring: var(--theme-accent);
+  --text-sm: var(--text-body);
+  --text-xs: var(--text-small);
+}

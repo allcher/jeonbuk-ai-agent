@@ -1,3 +1,4 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import type { ExplicitPaletteSelection } from '../selection/palette-enter-action'
 import type { PaletteSettingsState } from './palette-settings-load'
@@ -58,7 +59,7 @@ export function useWorktreeJumpPaletteLocalState({
   )
   const createWorktreeName = taskSourceUrl ? query.trim() : deferredCreateAction.createWorktreeName
   const showCreateAction =
-    !scoped && (deferredCreateAction.showCreateAction || taskSourceUrl !== null)
+    !jeonbukUI && !scoped && (deferredCreateAction.showCreateAction || taskSourceUrl !== null)
   const [selectedItemId, setSelectedItemId] = useState('')
   const latestQueryRef = useRef('')
   const autoSelectedItemIdRef = useRef<string | null>(null)

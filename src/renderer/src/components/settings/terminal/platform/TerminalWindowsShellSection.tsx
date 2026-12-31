@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { getTerminalWindowsShellSearchEntry } from './terminal-windows-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/windows-terminal-shell'
@@ -44,7 +45,7 @@ export function TerminalWindowsShellSection({
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
   const wslIsDefault = windowsShell === 'wsl.exe'
   // New WSL work goes through a WSL host; only an existing WSL default stays offered.
-  const showWslOption = wslIsDefault || offersWsl
+  const showWslOption = !hideSchoolFeature('wsl') && (wslIsDefault || offersWsl)
   const showWslHostNote = !wslIsDefault && hasLocalWslDistro && wslHostsAvailable()
 
   return (

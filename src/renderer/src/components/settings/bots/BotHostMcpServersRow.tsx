@@ -1,6 +1,7 @@
 // Bot settings › Tools: whether the bot's sessions also take its host's MCP servers (Settings › MCP
 // servers), above the tools only it has. Shown only by a host that serves them.
 import React, { useState } from 'react'
+import { useManageTools } from '@/jeonbuk-ui/manage-tools'
 import { Plug } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -106,6 +107,7 @@ export function BotHostMcpServersRow({
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
   const [saving, setSaving] = useState(false)
+  const manage = useManageTools()
   const title = t('settings.bots.tools.hostMcp', 'Your MCP servers')
   const set = (next: boolean): void => {
     setSaving(true)
@@ -128,7 +130,7 @@ export function BotHostMcpServersRow({
         variant="link-muted"
         size="inlineText"
         className="shrink-0"
-        onClick={() => openMcpServersSettings(target)}
+        onClick={manage ?? (() => openMcpServersSettings(target))}
       >
         {t('settings.bots.tools.hostMcpManage', 'Manage')}
       </Button>

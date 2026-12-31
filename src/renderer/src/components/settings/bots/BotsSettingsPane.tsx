@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { errorMessage } from '#shared/errors/error-message'
@@ -136,7 +137,7 @@ export function BotsSettingsPane({
           />
         </div>
       ) : null}
-      {enabled
+      {enabled && !hideSchoolFeature('orcaAccount')
         ? accounts.map((account) => <BotAccountGroup key={account.email ?? ''} account={account} />)
         : null}
       {enabled

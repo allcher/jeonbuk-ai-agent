@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -134,7 +135,7 @@ function TabBarItemRow({
     chatTabItem,
     liveTabLabel,
     isBotChat,
-    ownHome ? t('bots.tabs.homeTitle', 'Home') : undefined,
+    ownHome ? (jeonbukUI && bot ? bot.name : t('bots.tabs.homeTitle', 'Home')) : undefined,
     legacyOwner
   )
   const chatLabel = preWork?.label ?? liveTabLabel

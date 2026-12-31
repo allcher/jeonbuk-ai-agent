@@ -1,4 +1,5 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
+import { schoolToolWords } from '@/jeonbuk-ui/tool-words'
 import {
   continueNativeChatToolRunClause,
   nativeChatToolRunSentence as sharedRunSentence,
@@ -34,6 +35,10 @@ export function nativeChatRunCallWords(
   /** Whether the running call's clock stands here. */
   clock: boolean
 } {
+  const school = schoolToolWords(running?.name, header.latestCallLabel)
+  if (school) {
+    return school
+  }
   const line = running && nativeChatToolLineLabel({ ...running, state: 'running' })
   // A subagent has a row of its own below, so the header only counts it.
   if (!line || line.verb === 'subagent') {

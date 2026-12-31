@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, Globe, Plus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -89,7 +90,9 @@ export function AddProjectMenuOpenContent({
 
   // Why: sync ~/.ssh/config when the menu opens so the host submenu stays fresh.
   useEffect(() => {
-    void syncSshConfigTargetsPassively()
+    if (!hideSchoolFeature('remote')) {
+      void syncSshConfigTargetsPassively()
+    }
   }, [])
 
   const handleSelectAction = useCallback(
@@ -164,20 +167,22 @@ export function AddProjectMenuOpenContent({
         <span className="shrink-0 text-2xs font-semibold text-muted-foreground select-none">
           {t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')}
         </span>
-        <AddProjectHostSubmenu
-          hostSelection={hostSelection}
-          subOpen={hostSubOpen}
-          onSubOpenChange={setHostSubOpen}
-          onOpenRemoteHostDialog={(mode) => {
-            yieldCloseFocusRef.current = true
-            onBeforeLaunchAction?.()
-            onOpenRemoteHostDialog(mode)
-          }}
-          onHostPicked={() => {
-            requestAnimationFrame(() => browseItemRef.current?.focus())
-          }}
-          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-        />
+        {!hideSchoolFeature('remote') && (
+          <AddProjectHostSubmenu
+            hostSelection={hostSelection}
+            subOpen={hostSubOpen}
+            onSubOpenChange={setHostSubOpen}
+            onOpenRemoteHostDialog={(mode) => {
+              yieldCloseFocusRef.current = true
+              onBeforeLaunchAction?.()
+              onOpenRemoteHostDialog(mode)
+            }}
+            onHostPicked={() => {
+              requestAnimationFrame(() => browseItemRef.current?.focus())
+            }}
+            preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          />
+        )}
       </div>
       {ACTION_ITEMS.map(({ action, Icon, label, showShortcut }) => (
         <DropdownMenuItem

@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -97,22 +98,29 @@ export function AppearanceSidebarAdvancedSettings({
         />
       </SearchableSetting>
 
-      <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.d2b4ddbea0', 'Show Orca Mobile button')}
-        description={sidebarEntries[2]?.description}
-        keywords={sidebarEntries[2]?.keywords}
-      >
-        <SettingsSwitchRow
-          label={t('auto.components.settings.AppearancePane.d2b4ddbea0', 'Show Orca Mobile button')}
-          // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
-          description={t(
-            'auto.components.settings.AppearancePane.61d842eca0',
-            'Orca Mobile stays in Toolbox when hidden from the sidebar.'
-          )}
-          checked={settings.showMobileButton === true}
-          onChange={() => updateSettings({ showMobileButton: settings.showMobileButton !== true })}
-        />
-      </SearchableSetting>
+      {!hideSchoolFeature('mobile') && (
+        <SearchableSetting
+          title={t('auto.components.settings.AppearancePane.d2b4ddbea0', 'Show Orca Mobile button')}
+          description={sidebarEntries[2]?.description}
+          keywords={sidebarEntries[2]?.keywords}
+        >
+          <SettingsSwitchRow
+            label={t(
+              'auto.components.settings.AppearancePane.d2b4ddbea0',
+              'Show Orca Mobile button'
+            )}
+            // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
+            description={t(
+              'auto.components.settings.AppearancePane.61d842eca0',
+              'Orca Mobile stays in Toolbox when hidden from the sidebar.'
+            )}
+            checked={settings.showMobileButton === true}
+            onChange={() =>
+              updateSettings({ showMobileButton: settings.showMobileButton !== true })
+            }
+          />
+        </SearchableSetting>
+      )}
 
       <SearchableSetting
         title={pinnedInGroupsEntry.title}

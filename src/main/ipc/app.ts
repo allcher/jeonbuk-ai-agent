@@ -1,3 +1,4 @@
+import { registerSchool } from '../jeonbuk/register'
 import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
@@ -81,6 +82,9 @@ async function pickFloatingWorkspaceDirectory(
 }
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
+  if (process.env.JEONBUK_DESKTOP === '1') {
+    registerSchool(store)
+  }
   registerNativeAppHandlers(store, {
     onBeforeRelaunch: options.onBeforeRelaunch,
     onQuit: options.onQuit

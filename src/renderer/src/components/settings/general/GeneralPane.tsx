@@ -1,3 +1,5 @@
+import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
+import { SchoolModeSetting } from '@/jeonbuk-ui/SchoolModeSetting'
 import type React from 'react'
 import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -108,13 +110,15 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   )
   const refreshRemoteUpdates = appStoreActions.refreshRemoteServerUpdates
   const remoteUpdatesRequested = useRef(false)
-  const aboutMatches = matchesSettingsSearch(
-    query,
-    getGeneralUpdatesCardSearchEntries({
-      includeUpdateDelay,
-      includeRemoteServerUpdates
-    })
-  )
+  const aboutMatches =
+    !hideSchoolFeature('updates') &&
+    matchesSettingsSearch(
+      query,
+      getGeneralUpdatesCardSearchEntries({
+        includeUpdateDelay,
+        includeRemoteServerUpdates
+      })
+    )
   const showAbout = !props.subPage && aboutMatches
   useEffect(() => {
     if (showAbout && !remoteUpdatesRequested.current) {
@@ -145,7 +149,7 @@ function GeneralPaneView({
   const t = useTranslate()
   // This owner survives search presentation changes, but ends when its selected page is left.
   const openInDraft = useOpenInMenuDraft(props.settings.openInApplications)
-  if (query.trim() === '' && subPage) {
+  if (query.trim() === '' && subPage && (!jeonbukUI || subPage === 'editor')) {
     return subPage === 'editor' ? (
       <GeneralEditorSettingsSection {...props} />
     ) : (
@@ -194,9 +198,12 @@ function GeneralRootSettings({
   const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
-  const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
+  const showRuntime =
+    !hideSchoolFeature('wsl') &&
+    shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
   const showDefaultWorktreeHost =
+    !hideSchoolFeature('remote') &&
     hasDefaultWorktreeHostChoice &&
     matchesSettingsSearch(query, [getDefaultWorktreeHostSearchEntry()])
   const autoSaveEntries = getGeneralEditorSearchDescriptors()
@@ -220,10 +227,13 @@ function GeneralRootSettings({
   }
   return (
     <>
+      {showNavigation && !query.trim() && <SchoolModeSetting />}
       {aboutMatches ? (
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+        <GeneralUpdateSettingsSection
+          headerAction={hideSchoolFeature('star') ? null : <GeneralSupportStarAction />}
+        />
       ) : null}
-      {showNavigation || showRuntime || showDefaultWorktreeHost ? (
+      {!jeonbukUI && (showNavigation || showRuntime || showDefaultWorktreeHost) ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
             <>

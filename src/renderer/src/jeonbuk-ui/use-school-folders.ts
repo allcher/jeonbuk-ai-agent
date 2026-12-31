@@ -1,0 +1,194 @@
+import { mascotAvatar } from '#shared/bot-avatar'
+import { chooseMascot } from './choose-mascot'
+import { showRoomFiles } from './workroom-files'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import type { SchoolDesk, SchoolRequest, SchoolRow } from '#shared/jeonbuk-folders'
+import { jeonbuk } from '#shared/jeonbuk'
+import type { Bot } from '#shared/bot-types'
+import { createBot, deleteBot, updateBot } from '@/lib/bot-catalog'
+import { ownBotHost } from '@/lib/bot-hosts'
+
+export function messageOf(error: unknown): string {
+  return (
+    (error instanceof Error && error.message.split('Error: ').at(-1)) ||
+    '작업 폴더를 확인해 주세요.'
+  )
+}
+export async function school(request: SchoolRequest): Promise<SchoolDesk> {
+  const desk = await window.api.app.schoolDesk?.(request)
+  if (!desk) {
+    throw new Error('전북AI에서 다시 열어 주세요.')
+  }
+  showRoomFiles(desk)
+  return desk
+}
+export async function createSchoolBot(name: string) {
+  return createBot(ownBotHost().hostId, {
+    name,
+    agent: 'opencode',
+    avatar: mascotAvatar(chooseMascot()),
+    launch: { model: `jbai/${jeonbuk.models[0].id}` },
+    takingOver: true
+  })
+}
+let opening: Promise<SchoolDesk> | undefined
+async function startDesk() {
+  const current = await school({ action: 'list' })
+  if (current.rows.some((row) => row.role === 'assistant')) {
+    return current
+  }
+  const bot = await createSchoolBot('비서')
+  try {
+    return await school({ action: 'assistant', botId: bot.id })
+  } catch (error) {
+    await deleteBot(bot)
+    throw error
+  }
+}
+export function useSchoolFolders() {
+  const [desk, setDesk] = useState<SchoolDesk>({ rows: [] })
+  const [busy, setBusy] = useState(false)
+  const [warning, setWarning] = useState('')
+  const refresh = useCallback(async () => {
+    try {
+      opening ??= startDesk().finally(() => {
+        opening = undefined
+      })
+      const initial = await opening
+      setDesk(initial)
+      setWarning('')
+    } catch (error) {
+      setWarning(messageOf(error))
+    }
+  }, [])
+  useEffect(() => {
+    window.addEventListener('school-ready', refresh)
+    return () => window.removeEventListener('school-ready', refresh)
+  }, [refresh])
+  async function add(
+    setup?: Extract<SchoolRequest, { action: 'desktopFolders' | 'createFolder' }>
+  ) {
+    if (busy) {
+      return
+    }
+    setBusy(true)
+    setWarning('')
+    try {
+      const response = await school(setup ?? { action: 'pick' })
+      if (setup) {
+        setDesk(response)
+        if (response.partial) {
+          setWarning(
+            '정리할 파일은 준비했습니다. 작업 폴더 이름과 쓰기 권한을 확인한 뒤 다시 눌러 주세요.'
+          )
+        }
+      }
+      const { candidate } = response
+      if (!candidate) {
+        return
+      }
+      const bot = await createSchoolBot(candidate.name)
+      try {
+        setDesk(await school({ action: 'attach', root: candidate.root, botId: bot.id }))
+      } catch (error) {
+        await deleteBot(bot)
+        throw error
+      }
+      return bot
+    } catch (error) {
+      setWarning(messageOf(error))
+      return undefined
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function renameRoom(bot: Bot, row: SchoolRow, name: string) {
+    if (busy || row.outside || row.role !== 'folder' || row.botId !== bot.id) {
+      throw new Error('지금은 폴더 이름을 바꿀 수 없습니다.')
+    }
+    setBusy(true)
+    try {
+      await updateBot(bot, { name })
+      try {
+        setDesk(await school({ action: 'renameFolder', id: row.id, name }))
+      } catch (error) {
+        await updateBot(bot, { name: row.name })
+        throw error
+      }
+      setWarning('')
+    } catch (error) {
+      setWarning(messageOf(error))
+      throw new Error(messageOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function remove(bot: Bot) {
+    const row = desk.rows.find((item) => item.botId === bot.id)
+    if (busy || !row || row.role !== 'folder') {
+      return
+    }
+    setBusy(true)
+    setWarning('')
+    try {
+      setDesk(await school({ action: 'remove', id: row.id }))
+      await deleteBot(bot)
+      toast.success('목록에서 뺐습니다. 폴더와 파일은 그대로 있습니다.')
+    } catch (error) {
+      setWarning(messageOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function rename(bot: Bot, name: string) {
+    if (busy || bot.id !== desk.rows.find((row) => row.role === 'assistant')?.botId) {
+      return false
+    }
+    setBusy(true)
+    setWarning('')
+    try {
+      await school({ action: 'checkName', name })
+      if (name !== bot.name) {
+        await updateBot(bot, { name })
+      }
+      try {
+        setDesk(await school({ action: 'assistant', botId: bot.id }))
+      } catch (error) {
+        if (name !== bot.name) {
+          await updateBot(bot, { name: bot.name })
+        }
+        throw error
+      }
+      return true
+    } catch (error) {
+      setWarning(messageOf(error))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function intake(mode: 'start' | 'existing' | 'another' | 'recreate') {
+    setBusy(true)
+    try {
+      setDesk(await school({ action: 'intake', mode }))
+      setWarning('')
+    } catch (error) {
+      setWarning(messageOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function askChanges(enabled: boolean) {
+    setBusy(true)
+    try {
+      setDesk(await school({ action: 'askChanges', enabled }))
+      setWarning('')
+    } catch (error) {
+      setWarning(messageOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { desk, add, remove, rename, renameRoom, refresh, busy, warning, intake, askChanges }
+}

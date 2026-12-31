@@ -1,3 +1,4 @@
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 import React, { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { ImageUp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -83,7 +84,7 @@ export function BotPicturePicker({
   color = null,
   onColorChange,
   outfit = null,
-  onOutfitChange,
+  onOutfitChange: changeOutfit,
   intake: sharedIntake,
   footer,
   generate,
@@ -120,6 +121,7 @@ export function BotPicturePicker({
   onDone?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const onOutfitChange = schoolDesktop ? undefined : changeOutfit
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const generateRef = useRef<HTMLButtonElement>(null)

@@ -1,3 +1,5 @@
+import { mascotColors } from '@/jeonbuk-ui/mascot-colors'
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 // A mascot drawn from its bundled bitmap on a tile of its color, as mobile draws it. The SVG's blur
 // filters cost new GPU programs at each size drawn, which desktop tiles and carousels avoid here.
 import { useCallback, useState } from 'react'
@@ -232,13 +234,17 @@ export function BotMascotBitmapTile({
   /** A new picture is being made: a light veil with a spinner, the current face still showing. */
   generating?: boolean
 }): React.JSX.Element {
-  const tile = color ?? DEFAULT_BOT_AVATAR_COLOR
+  const tile = color ?? (schoolDesktop ? mascotColors[id] : DEFAULT_BOT_AVATAR_COLOR)
   const rim = isDarkBotAvatarColor(tile) ? bitmap(`${id}-rim`) : undefined
   const primaryTarget: BotMascotTileLook | null =
-    face || outfit ? { face: face ?? null, outfit: outfit ?? null, cacheKey } : null
+    !schoolDesktop && (face || outfit)
+      ? { face: face ?? null, outfit: outfit ?? null, cacheKey }
+      : null
   const primarySignature = primaryTarget ? mascotLookSignature(primaryTarget) : null
   const fallbackTarget: BotMascotTileLook | null =
-    fallbackLook && (fallbackLook.face || fallbackLook.outfit) ? fallbackLook : null
+    !schoolDesktop && fallbackLook && (fallbackLook.face || fallbackLook.outfit)
+      ? fallbackLook
+      : null
   const identityKey =
     outfitKey !== undefined ? `${id}|${outfitKey ?? ''}` : `${id}|${primarySignature ?? ''}`
 
@@ -298,7 +304,7 @@ export function BotMascotBitmapTile({
 export function DressedBotMascotTile({
   id,
   color,
-  outfit,
+  outfit: storedOutfit,
   size = 'small',
   className,
   style,
@@ -312,6 +318,7 @@ export function DressedBotMascotTile({
   style?: React.CSSProperties
   generating?: boolean
 }): React.JSX.Element {
+  const outfit = schoolDesktop ? null : storedOutfit
   const canMeasure = Boolean(outfit) && typeof ResizeObserver !== 'undefined'
   const [measuredCategory, setMeasuredCategory] = useState<MascotTileSizeCategory>(() => {
     if (!canMeasure || !outfit) {

@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import React from 'react'
 import { Globe, Loader2, LogIn, LogOut, MessageSquareText, Settings } from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
@@ -116,7 +117,7 @@ export function AppRailAccountMenuContent({
         refocusTriggerIfFocusLost(triggerRef.current)
       }}
     >
-      {account ? (
+      {hideSchoolFeature('orcaAccount') ? null : account ? (
         canOpenOrcaAccount ? (
           <DropdownMenuItem onSelect={openOrcaAccount}>{identityContent}</DropdownMenuItem>
         ) : (
@@ -150,7 +151,9 @@ export function AppRailAccountMenuContent({
           ) : null}
         </DropdownMenuItem>
       ) : null}
-      {milestones ? <MilestonesMenuItemContent milestones={milestones} progress="badge" /> : null}
+      {!hideSchoolFeature('onboarding') && milestones ? (
+        <MilestonesMenuItemContent milestones={milestones} progress="badge" />
+      ) : null}
       <DropdownMenuItem
         className={ACCOUNT_ACTION_ROW_CLASS}
         onSelect={onOpenSettings}
@@ -160,13 +163,15 @@ export function AppRailAccountMenuContent({
         {settingsLabel}
         {settingsShortcut ? <DropdownMenuShortcut>{settingsShortcut}</DropdownMenuShortcut> : null}
       </DropdownMenuItem>
-      <DropdownMenuItem
-        className={ACCOUNT_ACTION_ROW_CLASS}
-        onSelect={help.itemProps.onOpenFeedback}
-      >
-        <MessageSquareText className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
-      </DropdownMenuItem>
+      {!hideSchoolFeature('feedback') && (
+        <DropdownMenuItem
+          className={ACCOUNT_ACTION_ROW_CLASS}
+          onSelect={help.itemProps.onOpenFeedback}
+        >
+          <MessageSquareText className="size-3.5" />
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuSub>
         <DropdownMenuSubTrigger className={ACCOUNT_ACTION_ROW_CLASS}>
           <Globe className="size-3.5" />
@@ -176,7 +181,7 @@ export function AppRailAccountMenuContent({
           <HelpExternalMenuItems />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      {account ? (
+      {!hideSchoolFeature('orcaAccount') && account ? (
         <DropdownMenuItem className={ACCOUNT_ACTION_ROW_CLASS} onSelect={onRequestSignOut}>
           <LogOut className="size-3.5" />
           {t('auto.components.settings.orcaAccount.signOut', 'Sign out')}

@@ -6,7 +6,8 @@ import { stopQuitService } from '../quit/quit-service-stop'
 let sharedBotHosts: SharedBotHosts | null = null
 let cloudExitCommitted = false
 
-export const isMainProcessCloudFenced = (): boolean => cloudExitCommitted
+export const isMainProcessCloudFenced = (): boolean =>
+  process.env.JEONBUK_DESKTOP === '1' || cloudExitCommitted
 
 export function setMainProcessSharedBotHosts(hosts: SharedBotHosts): void {
   sharedBotHosts = hosts

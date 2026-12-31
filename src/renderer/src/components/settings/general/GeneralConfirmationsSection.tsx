@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -62,7 +63,12 @@ export function GeneralConfirmationsSection({
       checked: !settings.skipRemovePhoneConfirm,
       onChange: () => updateSettings({ skipRemovePhoneConfirm: !settings.skipRemovePhoneConfirm })
     }
-  ].filter((row) => matchesSettingsSearch(query, row))
+  ].filter(
+    (row) =>
+      !(hideSchoolFeature('mobile') && row.title === entries.phone.title) &&
+      !(hideSchoolFeature('sharing') && row.title === entries.artifact.title) &&
+      matchesSettingsSearch(query, row)
+  )
   if (rows.length === 0) {
     return null
   }

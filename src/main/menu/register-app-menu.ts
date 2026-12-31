@@ -1,3 +1,5 @@
+import { hiddenInOrca, type SchoolFeature } from '../../shared/jeonbuk-visibility'
+import { isTeacherMode, schoolMode } from '../jeonbuk/mode'
 import { BrowserWindow, Menu, app } from 'electron'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
@@ -58,6 +60,10 @@ type RegisterAppMenuOptions = AppMenuQuitHandlers & {
 }
 
 function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
+  if (isTeacherMode()) {
+    return Menu.setApplicationMenu(null)
+  }
+  const hide = (feature: SchoolFeature) => schoolMode() === 'orca' && hiddenInOrca(feature)
   const {
     onOpenSettings,
     onOpenWorktreePalette,
@@ -86,6 +92,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   const checkForUpdatesItem: Electron.MenuItemConstructorOptions = {
     id: CHECK_FOR_UPDATES_ID,
     enabled: !pendingUpdaterSetupRegistration(),
+    visible: !hide('updates'),
     label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
     click: (_menuItem, _window, event) => {
       const modifierClick = !event.triggeredByAccelerator
@@ -107,16 +114,19 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   }
 
   const featureTourItem: Electron.MenuItemConstructorOptions = {
+    visible: !hide('onboarding'),
     label: translateMain('menu.exploreOrca', 'Explore Orca'),
     click: (_menuItem, window) => onOpenFeatureTour(window)
   }
 
   const setupGuideItem: Electron.MenuItemConstructorOptions = {
+    visible: !hide('onboarding'),
     label: translateMain('menu.gettingStarted', 'Getting Started with Orca'),
     click: (_menuItem, window) => onOpenSetupGuide(window)
   }
 
   const crashReportItem: Electron.MenuItemConstructorOptions = {
+    visible: !hide('feedback'),
     label: translateMain('menu.reportCrash', 'Report Crash...'),
     click: (_menuItem, window) => onOpenCrashReport(window)
   }
@@ -223,6 +233,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
         click: () => onToggleAppearance('showAutomationsButton')
       },
       {
+        visible: !hide('mobile'),
         label: translateMain('menu.showMobileButton', 'Show Orca Mobile Button'),
         type: 'checkbox',
         checked: appearance.showMobileButton,

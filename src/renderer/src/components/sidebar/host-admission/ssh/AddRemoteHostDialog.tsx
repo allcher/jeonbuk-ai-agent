@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -13,7 +14,7 @@ const AddRemoteHostDialogSurface = lazy(() =>
 
 export function AddRemoteHostDialog(props: AddRemoteHostDialogProps): React.JSX.Element | null {
   const hasOpened = useLatchedOpen(props.mode !== null)
-  if (!hasOpened) {
+  if (!hasOpened || hideSchoolFeature(props.mode === 'wsl' ? 'wsl' : 'remote')) {
     return null
   }
   return (

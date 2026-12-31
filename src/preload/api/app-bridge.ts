@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { schoolApi } from './jeonbuk'
 import { subscribeToIpc } from './subscribe-to-ipc'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
@@ -30,6 +31,7 @@ import {
 import type { PreloadApi } from '../api-types'
 
 export const appApi = {
+  ...schoolApi,
   getSystemLanguageDetection: (browserPreferences?: readonly string[]) =>
     ipcRenderer.invoke('app:getSystemLanguageDetection', browserPreferences),
   isProfileStateSaveDelayed: (): Promise<boolean> =>

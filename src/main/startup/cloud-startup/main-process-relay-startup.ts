@@ -15,7 +15,7 @@ import { isMainProcessCloudFenced } from './cloud-lifecycle'
  * reach it without a direct path. Register before proxy readiness; the install waits for it.
  */
 export function startMainProcessRelayService(runtimeRpc: OrcaRuntimeRpcServer): void {
-  if (isMainProcessCloudFenced()) {
+  if (process.env.RENDERER_VITE_JEONBUK === '1' || isMainProcessCloudFenced()) {
     return
   }
   if (resolveObservabilityConsent().localFileEnabled) {

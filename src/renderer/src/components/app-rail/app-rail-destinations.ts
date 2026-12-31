@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
@@ -66,6 +67,12 @@ export function isRailDestinationShown(
   s: Pick<AppState, 'settings'> & Partial<Pick<AppState, 'appRailPreview'>>,
   id: AppRailDestinationId
 ): boolean {
+  if (
+    (id === 'mobile' && hideSchoolFeature('mobile')) ||
+    (id === 'artifacts' && hideSchoolFeature('sharing'))
+  ) {
+    return false
+  }
   if (id === 'skills' && !s.settings?.skillsPageAvailable) {
     return false
   }

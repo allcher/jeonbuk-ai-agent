@@ -1,3 +1,4 @@
+import { teacherSpoke } from '../../../jeonbuk/runtime'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -289,6 +290,7 @@ export async function admitStructuredAgentSessionSend(
     if (result.kind !== 'admitted') {
       throw new Error('send admission left mail custody unanswered')
     }
+    if (fromPerson) { teacherSpoke(ctx.sessionId, params.body.blocks) }
     return { ok: true as const, value: result.value }
   } catch (error) {
     if (refused) {

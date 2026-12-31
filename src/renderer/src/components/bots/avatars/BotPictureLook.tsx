@@ -1,3 +1,5 @@
+import { mascotColors } from '@/jeonbuk-ui/mascot-colors'
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 // A mascot's look under the picture carousel: its tile color and what it wears.
 import { Plus } from 'lucide-react'
 import { HangerIcon } from '@/components/icons/HangerIcon'
@@ -59,7 +61,9 @@ function BotPictureColors({
           aria-label={names[swatch]}
           aria-pressed={swatch === current}
           style={{ backgroundColor: swatch }}
-          onClick={() => onChange(swatch === DEFAULT_BOT_AVATAR_COLOR ? null : swatch)}
+          onClick={() =>
+            onChange(!schoolDesktop && swatch === DEFAULT_BOT_AVATAR_COLOR ? null : swatch)
+          }
           className={cn(
             'size-4 cursor-pointer rounded-full border border-black/10 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:border-white/15',
             swatch === current && 'ring-2 ring-foreground ring-offset-2 ring-offset-popover'
@@ -242,7 +246,12 @@ export function BotPictureLook({
   }
   return (
     <Collapsible open={outfitsOpen} className="@container flex flex-col items-center">
-      {onColorChange ? <BotPictureColors color={color} onChange={onColorChange} /> : null}
+      {onColorChange ? (
+        <BotPictureColors
+          color={color ?? (schoolDesktop ? mascotColors[id] : null)}
+          onChange={onColorChange}
+        />
+      ) : null}
       {onOutfitChange ? (
         <CollapsibleContent
           id={outfitsId}

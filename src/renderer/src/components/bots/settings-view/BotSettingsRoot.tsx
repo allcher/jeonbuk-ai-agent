@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 // The settings view's root: the bot's card, then Agent, how it works, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
@@ -189,20 +190,24 @@ function AccessGroup({
   )
   return (
     <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
-      <SettingsInsetRow
-        icon={<Plug />}
-        title={t('settings.bots.connectors', 'Connectors')}
-        value={values.connectors}
-        page="connectors"
-        onOpen={() => open('connectors')}
-      />
-      <SettingsInsetRow
-        icon={<Users />}
-        title={t('bots.settingsView.whoCanAsk', 'Who can ask')}
-        value={values.whoCanAsk}
-        page="who-can-ask"
-        onOpen={() => open('who-can-ask')}
-      />
+      {!hideSchoolFeature('connectors') && (
+        <>
+          <SettingsInsetRow
+            icon={<Plug />}
+            title={t('settings.bots.connectors', 'Connectors')}
+            value={values.connectors}
+            page="connectors"
+            onOpen={() => open('connectors')}
+          />
+          <SettingsInsetRow
+            icon={<Users />}
+            title={t('bots.settingsView.whoCanAsk', 'Who can ask')}
+            value={values.whoCanAsk}
+            page="who-can-ask"
+            onOpen={() => open('who-can-ask')}
+          />
+        </>
+      )}
       <SettingsInsetRow
         icon={<Wrench />}
         title={t('settings.bots.tools.title', 'Tools')}
@@ -322,26 +327,28 @@ export function BotSettingsRoot({
             </fieldset>
             <BotSharedFromLine bot={bot} />
           </div>
-          <div data-slot="bot-settings-actions" className="flex shrink-0 items-center gap-0.5">
-            <Tooltip>
-              {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <Button
-                    variant="muted-field-icon"
-                    size="icon-sm"
-                    className="size-7"
-                    aria-label={shareLabel}
-                    disabled={controlsOff}
-                    onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
-                  >
-                    <Share2 className="size-3.5" />
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{shareLabel}</TooltipContent>
-            </Tooltip>
-          </div>
+          {!hideSchoolFeature('sharing') && (
+            <div data-slot="bot-settings-actions" className="flex shrink-0 items-center gap-0.5">
+              <Tooltip>
+                {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
+                <TooltipTrigger asChild>
+                  <span className="inline-flex">
+                    <Button
+                      variant="muted-field-icon"
+                      size="icon-sm"
+                      className="size-7"
+                      aria-label={shareLabel}
+                      disabled={controlsOff}
+                      onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
+                    >
+                      <Share2 className="size-3.5" />
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{shareLabel}</TooltipContent>
+              </Tooltip>
+            </div>
+          )}
         </div>
       </div>
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
@@ -388,7 +395,7 @@ export function BotSettingsRoot({
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
-      <BotSharingGroup bot={bot} open={open} />
+      {!hideSchoolFeature('sharing') && <BotSharingGroup bot={bot} open={open} />}
       <NotificationsGroup bot={bot} update={update} />
       <div>
         <Button

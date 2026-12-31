@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { jeonbukUI, hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import { onOnboardingReopened } from '../../components/onboarding/show-onboarding-event'
 import { shouldShowOnboarding } from '../../components/onboarding/should-show-onboarding'
 import {
@@ -61,11 +62,17 @@ export function useOnboardingAndFeatureTips() {
   const actions = appStoreActions
 
   const applyStartupOnboardingState = useCallback((state: OnboardingState): void => {
+    if (jeonbukUI || hideSchoolFeature('onboarding')) {
+      return
+    }
     setOnboarding(state)
     setOnboardingLoaded(true)
   }, [])
 
   useEffect(() => {
+    if (hideSchoolFeature('onboarding')) {
+      return
+    }
     return onOnboardingReopened(setOnboarding)
   }, [])
 

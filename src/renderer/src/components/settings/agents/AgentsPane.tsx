@@ -1,3 +1,4 @@
+import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
@@ -97,57 +98,65 @@ export function AgentsPane({
         hostScope={hostScope}
         renderPermissions={renderAgentPermissions}
       />
-      <SettingsGroup>
-        <SearchableSetting
-          className="@container"
-          title={getAgentCliUpdateCheckTitle(t)}
-          description={getAgentCliUpdateCheckDescription(t)}
-          keywords={getAgentCliUpdateCheckSearchKeywords()}
-        >
-          {isPairedWebClientWindow() ? (
-            <AgentCliUpdateCheckSetting settings={settings} />
-          ) : (
-            <MachineUpdates settings={settings} hostScope={hostScope} />
-          )}
-        </SearchableSetting>
-      </SettingsGroup>
-      <SettingsGroup>
-        <CodexHistorySharingSetting
-          settings={settings}
-          updateSettings={updateSettings}
-          hostScope={hostScope}
-        />
-        {!isPairedWebClientWindow() ? (
-          <CodexTerminalServerIsolationSetting
+      {!hideSchoolFeature('agentUpdates') && (
+        <SettingsGroup>
+          <SearchableSetting
+            className="@container"
+            title={getAgentCliUpdateCheckTitle(t)}
+            description={getAgentCliUpdateCheckDescription(t)}
+            keywords={getAgentCliUpdateCheckSearchKeywords()}
+          >
+            {isPairedWebClientWindow() ? (
+              <AgentCliUpdateCheckSetting settings={settings} />
+            ) : (
+              <MachineUpdates settings={settings} hostScope={hostScope} />
+            )}
+          </SearchableSetting>
+        </SettingsGroup>
+      )}
+      {!hideSchoolFeature('otherAgents') && (
+        <SettingsGroup>
+          <CodexHistorySharingSetting
             settings={settings}
             updateSettings={updateSettings}
             hostScope={hostScope}
           />
-        ) : null}
-        {showDeleteAgentHistory && !isPairedWebClientWindow() ? (
-          <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
-        ) : null}
-      </SettingsGroup>
+          {!isPairedWebClientWindow() ? (
+            <CodexTerminalServerIsolationSetting
+              settings={settings}
+              updateSettings={updateSettings}
+              hostScope={hostScope}
+            />
+          ) : null}
+          {showDeleteAgentHistory && !isPairedWebClientWindow() ? (
+            <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
+          ) : null}
+        </SettingsGroup>
+      )}
       <SettingsGroup title={translateLocalExecutionHostLabel()}>
-        <AgentRuntimeSetting
-          settings={settings}
-          updateSettings={updateSettings}
-          refresh={() =>
-            useAppStore
-              .getState()
-              .refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
-          }
-          wslSupportedPlatform={wslSupportedPlatform}
-          wslAvailable={wslAvailable}
-          wslDistros={wslDistros}
-          wslCapabilitiesLoading={wslCapabilitiesLoading}
-        />
+        {!hideSchoolFeature('wsl') && (
+          <AgentRuntimeSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            refresh={() =>
+              useAppStore
+                .getState()
+                .refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
+            }
+            wslSupportedPlatform={wslSupportedPlatform}
+            wslAvailable={wslAvailable}
+            wslDistros={wslDistros}
+            wslCapabilitiesLoading={wslCapabilitiesLoading}
+          />
+        )}
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
-        <ClaudeSubagentNavigationSetting
-          settings={settings}
-          updateSettings={updateSettings}
-          hostScope={hostScope}
-        />
+        {!hideSchoolFeature('otherAgents') && (
+          <ClaudeSubagentNavigationSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+          />
+        )}
         {!isPairedWebClientWindow() ? (
           <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
         ) : null}

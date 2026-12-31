@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { RequestPermissionResponseSchema } from '../generated/acp-protocol.generated'
 import type { AcpPermissionHandler } from '../protocol/acp-permission-requests'
@@ -41,9 +42,15 @@ export function acpStructuredPermissionHandler(
       (dialectChecked ??= Boolean(
         child.spec.dialect.request?.('session/request_permission', request)
       ))
+    // OpenCode ACP names external_directory requests by their absolute path.
+    const schoolConfirmation =
+      child.spec.agent === 'opencode' &&
+      process.env.JEONBUK_DESKTOP === '1' &&
+      (request._meta?.['jeonbuk/confirm'] === true || isAbsolute(request.toolCall.title ?? ''))
     // Do not auto-approve questions or permissions outside a confirmed full-access mode.
     if (
       fullAccessConfirmed &&
+      !schoolConfirmation &&
       !isAgentFullAccessBlocked() &&
       acpAnswersRequests(child.spec) &&
       !isDialectRequest()

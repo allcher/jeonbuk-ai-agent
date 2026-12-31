@@ -1,0 +1,17 @@
+.jb-shell:has([data-todo-page]) .jb-main {
+  grid-column: 3 / 5;
+}
+.jb-shell:has([data-todo-page]) .jb-files {
+  display: none;
+}
+.jb-shell:has([data-todo-page]) .jb-top {
+  grid-column: 3 / 5;
+  z-index: 2;
+  justify-self: end;
+  padding-right: var(--window-controls-width);
+}
+.jb-page:has([data-todo-page]) .jb-page-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}

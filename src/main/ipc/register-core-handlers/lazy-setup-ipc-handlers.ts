@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { PREFLIGHT_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
@@ -66,6 +67,25 @@ export const OAUTH_LOOPBACK_IPC_CHANNELS = [
 ] as const
 
 export function registerLazyCliHandlers(): void {
+  if (process.env.JEONBUK_DESKTOP === '1') {
+    for (const channel of CLI_IPC_CHANNELS) {
+      ipcMain.handle(channel, (): CliInstallStatus => ({
+        platform: process.platform,
+        commandName: 'orca',
+        commandPath: null,
+        pathDirectory: null,
+        pathConfigured: null,
+        launcherPath: null,
+        installMethod: null,
+        supported: false,
+        state: 'unsupported',
+        currentTarget: null,
+        unsupportedReason: 'launch_mode_unavailable',
+        detail: '전북AI 안에서만 명령을 사용할 수 있습니다.'
+      }))
+    }
+    return
+  }
   registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
     const { registerCliHandlers } = await import('../cli')
     registerCliHandlers(ipc)

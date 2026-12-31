@@ -1,3 +1,4 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
 import { getSettingsFileSearchEntry } from './settings-file-search'
@@ -232,7 +233,7 @@ export function getGeneralPaneSearchEntries(
 }
 
 export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() =>
-  getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry)
+  jeonbukUI ? [] : getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry)
 )
 
 const getGeneralWorkspaceSearchKeywordsByAnchor = createLocalizedCatalog(
@@ -250,7 +251,10 @@ export function getGeneralWorkspaceSettingKeywords(sectionId: string): string[] 
 }
 
 export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
-  ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
+  ...(jeonbukUI
+    ? (['editor'] as const)
+    : (['folder', 'worktrees', 'open-in', 'editor'] as const)
+  ).map((page) => ({
     title: getGeneralSubPageTitle(page, translate)
   })),
   ...getGeneralUpdatesHeadingSearchEntries()

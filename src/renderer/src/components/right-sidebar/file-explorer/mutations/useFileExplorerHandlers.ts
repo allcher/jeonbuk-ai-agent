@@ -1,3 +1,4 @@
+import { openHangul } from '@/jeonbuk-ui/open-hangul'
 import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
 import { useCallback, useRef } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -125,6 +126,9 @@ export async function activateFileExplorerNode(args: {
     fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
   } catch {
     toast.error(getFileExplorerOwnerUnresolvedMessage())
+    return
+  }
+  if (!fileRuntimeEnvironmentId && openHangul(node)) {
     return
   }
   openFile(

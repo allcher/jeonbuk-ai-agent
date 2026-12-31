@@ -10,7 +10,12 @@ import type { NativeChatSession } from '../../../../../shared/native-chat/native
 import './native-chat-empty-state.css'
 
 /** Who an empty chat introduces in the agent's place, e.g. a bot. */
-export type NativeChatPersona = { icon: React.ReactNode; name: string; subtitle: string }
+export type NativeChatPersona = {
+  icon: React.ReactNode
+  name: string
+  title?: string
+  subtitle: string
+}
 
 export function NativeChatEmptyState({
   kind,
@@ -41,13 +46,11 @@ export function NativeChatEmptyState({
   const shownPersona = kind === 'empty' ? persona : null
   const copy = shownPersona
     ? {
-        title: t(
-          'components.native-chat.state.empty.title',
-          NATIVE_CHAT_EMPTY_STATE_COPY.empty.title,
-          {
+        title:
+          shownPersona.title ??
+          t('components.native-chat.state.empty.title', NATIVE_CHAT_EMPTY_STATE_COPY.empty.title, {
             value0: shownPersona.name
-          }
-        ),
+          }),
         subtitle: shownPersona.subtitle
       }
     : emptyStateCopy(kind, { message, headline }, agent, retrying, t)

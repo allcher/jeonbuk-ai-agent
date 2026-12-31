@@ -1,3 +1,4 @@
+import { isTeacherMode } from '../../jeonbuk/mode'
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import {
@@ -48,6 +49,9 @@ export function installMainWindowShortcutRouting(args: {
       keybindings?: KeybindingOverrides
     }
   ): boolean => {
+    if (isTeacherMode() && action.type !== 'zoom') {
+      return false
+    }
     const { focusedShortcutContext, isAutoRepeat } = options
     const dispatch = resolveWindowShortcutDispatch(action, {
       input: options.input,

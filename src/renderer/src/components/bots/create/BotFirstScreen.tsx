@@ -30,7 +30,8 @@ import {
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { StepIcon } from '../../worktree-creation/WorktreeSetupSteps'
+import { StepIcon } from '@/jeonbuk-ui/status'
+import { setupMessage } from '@/jeonbuk-ui/messages'
 import { NativeChatDetailsDisclosure } from '../../native-chat/messages/diagnostics/NativeChatProviderDetails'
 import { openAgentSettingsAction } from '../../settings/navigation/open-agent-settings'
 import { useStructuredAgentSessionHostExecutionPhase } from '../../native-chat/session/status/structured-agent-session-status-hooks'
@@ -240,7 +241,7 @@ function BotSetupSteps({
             {/* Install says what is missing; the host's sentence points at a chat this card covers. */}
             {step.detail && !((install || signIn) && id === 'start') ? (
               <p className="ml-5.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                {step.detail}
+                {setupMessage(step.detail)}
               </p>
             ) : null}
             {step.providerDetail ? <SetupFailureDetails detail={step.providerDetail} /> : null}

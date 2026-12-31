@@ -26,7 +26,8 @@ import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { steppedEffortLevel } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { useEffortLabel } from './NativeChatEffortLabel'
-import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import { NativeChatModelCombobox as StandardModels } from './NativeChatModelCombobox'
+import { SchoolModelPicker } from '@/jeonbuk-ui/SchoolModelPicker'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -43,6 +44,8 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../../../../share
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
 import { useNativeChatShownChat } from '../../../pane/ownership/use-native-chat-shown-chat'
 
+const schoolMode = import.meta.env.RENDERER_VITE_JEONBUK === '1'
+const NativeChatModelCombobox = schoolMode ? SchoolModelPicker : StandardModels
 export type NativeChatSessionOptionPickersProps = {
   stepEffortRef?: React.Ref<(direction: 1 | -1) => boolean>
   surface: SessionOptionsSurface | null
@@ -141,7 +144,8 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
   const t = useTranslate()
   const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
   // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
-  const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
+  const harnessSwitch =
+    !schoolMode && isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
     Boolean(harnessSwitch) ||
     [model, ...options].some(
@@ -186,11 +190,12 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
   const shownAgentLabel = shownAgent
     ? structuredAgentLabel(shownAgent)
     : fallbackAgent && formatAgentTypeLabel(fallbackAgent)
-  const modelLabel =
+  const label =
     harnessSwitch?.targetModelLabel ??
     harnessSwitch?.pickedTargetSelection?.options?.model ??
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel) : null) ??
     nativeChatModelPillLabel(model, say, shownAgentLabel)
+  const modelLabel = schoolMode ? label.replace(/^jbai(?:[- ]chat)?(?:\/|\s+)/i, '전북AI/') : label
   const agentOnly = !knownModel && !pendingSwitch && modelLabel === shownAgentLabel
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
   const optionsLabel = harnessSwitch

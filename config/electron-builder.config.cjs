@@ -965,6 +965,7 @@ module.exports = {
       ...commonExtraResources,
       { from: 'out/relay', to: 'relay' },
       ...createPlatformRustHelperResources('win32'),
+      ...require('./scripts/jeonbuk/resources.cjs'),
       ...windowsRuntimeResources,
       {
         from: 'resources/win32/bin/orca.cmd',

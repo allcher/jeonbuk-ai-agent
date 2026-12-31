@@ -1,3 +1,6 @@
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
+import { jeonbuk } from '#shared/jeonbuk'
+import appIcon from '../../../../../../resources/icon.png?url'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import logo from '../../../../../../resources/logo.svg'
@@ -14,6 +17,14 @@ export const LANDING_ACTION_BUTTON_CLASS =
 
 export function LandingBrand(): React.JSX.Element {
   const t = useTranslate()
+  if (schoolDesktop) {
+    return (
+      <>
+        <img src={appIcon} alt="" className="size-20 @max-xs:size-12" />
+        <h1 className="text-xl font-semibold text-foreground">{jeonbuk.name}</h1>
+      </>
+    )
+  }
   return (
     <>
       <div

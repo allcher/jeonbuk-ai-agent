@@ -88,7 +88,7 @@ export function resolveWorkerThreadEntryPath(
     return bundledAotPath
   }
   // Plain-Node orcad can be packaged without Electron resources; its workers live beside the module.
-  if (layout.isPackaged && layout.resourcesPath) {
+  if (layout.isPackaged && layout.resourcesPath && process.env.JEONBUK_DESKTOP !== '1') {
     return join(layout.resourcesPath, 'app.asar', 'out', 'main', entryFileName)
   }
   return join(layout.moduleDir, entryFileName)
