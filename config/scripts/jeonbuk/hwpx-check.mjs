@@ -6,7 +6,8 @@ import { unzipSync, strFromU8 } from 'fflate'
 import { FolderFiles } from '../../../src/main/jeonbuk/folder.mjs'
 import { loadReader } from '../../../src/main/jeonbuk/documents.mjs'
 import { makeHwpx, tableReport } from '../../../src/main/jeonbuk/hwpx.mjs'
-import { checkSources, sourceText } from '../../../src/main/jeonbuk/print-fields.mjs'
+import { checkDraft } from '../../../src/main/jeonbuk/hwpx-draft.mjs'
+import { sourceText } from '../../../src/main/jeonbuk/print-fields.mjs'
 import { openWorkspaceService } from '../../../src/main/jeonbuk/workspace-service.mjs'
 import { createWorkspaces } from '../../../src/main/jeonbuk/workspaces.mjs'
 import { locations } from '../../../src/main/jeonbuk/locations.mjs'
@@ -60,8 +61,8 @@ const proposed = {
   name: '통신문.hwpx',
   blocks: [text('도시락과 물병을 준비해 주세요.'), text('보험료 포함')]
 }
-assert.throws(() => checkSources(proposed, '박물관 견학'), /준비물/)
-checkSources(
+assert.throws(() => checkDraft(proposed, '박물관 견학'), /준비물/)
+checkDraft(
   proposed,
   sourceText([
     { role: 'user', content: '도시락과 물병' },

@@ -1,6 +1,7 @@
 const identity = '학년 ______    반 ______    번호 ______    이름 __________________'
+// “인원 확인 후 출발” is something people do; only a note about filling the page in is refused.
 const editorial =
-  /확정\s*후\s*(?:입력|기입|안내|확인|작성)|표시가\s*없는\s*내용은\s*확정|[[【]\s*확정\s*[\]】]|(?:인원|시각|장소|날짜|연도|요일|일정|인솔자|기한)\s*확인\s*(?:후|필요)|(?:입력|기입)(?:해\s*주세요|하세요|바랍니다)|[（(][^()\n]{0,32}(?:기입|입력|확인 필요)[）)]/
+  /확정\s*후\s*(?:입력|기입|안내|확인|작성)|표시가\s*없는\s*내용은\s*확정|[[【]\s*확정\s*[\]】]|(?:인원|시각|장소|날짜|연도|요일|일정|인솔자|기한)\s*확인\s*(?:필요|후\s*(?:$|[)）\]】.,·]|(?:추후\s*)?(?:입력|기입|기재|작성|적(?:기|어|을)|안내|공지|알림|알려|통보|통지|확정|결정|추가|수정|변경)))|(?:입력|기입)(?:해\s*주세요|하세요|바랍니다)|[（(][^()\n]{0,32}(?:기입|입력|확인 필요)[）)]/g
 const personal = (s) =>
   /이름|성명/.test(s) &&
   !s.replace(/학년|학급|반|번호|이름|성명|번|학생|[0-9\s_·:：()[\]□（）]/gu, '')
@@ -8,24 +9,40 @@ const wire = (line) =>
   line
     .replace(/(?<!\d)[:：]\s*[~∼～]\s*[:：](?!\d)/gu, '____:____ ~ ____:____')
     .replace(/[（(]\s*[）)]/gu, '(__________)')
-function field(value) {
-  if (editorial.test(value)) {
-    throw new Error(
-      '인쇄물에 작성용 안내가 남았습니다. 확정·기입·확인 필요 같은 표현을 빼고 밑줄을 넣으세요. 미정 항목은 마지막 답 한 줄에만 적어 주세요.'
-    )
+const field = (value) => value.split(/\r?\n/).map(wire).join('\n')
+
+function checkEditorial(block, report) {
+  const cells =
+    block.type === 'table'
+      ? [block.headers, ...block.rows].flatMap((row, index) =>
+          row.map((value, col) => [
+            value,
+            `${index ? `rows ${index}번째 행` : 'headers'} ${col + 1}번째 칸의 `
+          ])
+        )
+      : [[block.text ?? '', '']]
+  for (const [value, place] of cells) {
+    for (const [found] of value.matchAll(editorial)) {
+      report(
+        block,
+        `${place}“${found}”라는 말은 작성용 안내로 보입니다. 미정이면 빼거나 ____로 바꾸고, 읽는 사람이 실제로 할 일이면 “확인하고”, “적어 주세요”처럼 바꿔 쓰세요.`
+      )
+    }
   }
-  return value.split(/\r?\n/).map(wire).join('\n')
 }
-export function printable(blocks, worksheet, name) {
+
+export function printable(blocks, worksheet, name, report) {
   const title = blocks.find((b) => b.type === 'title')?.text ?? ''
   const notice = /통신문|안내문|동의서|회신서/.test(title + name)
   const result = []
   let needsReply = false
   let reply
   for (const block of blocks) {
+    checkEditorial(block, report)
     if (block.type === 'reply') {
       if (reply || block !== blocks.at(-1) || block.text.length > 40) {
-        throw new Error(
+        report(
+          block,
           '회신란은 문서 마지막에 reply 한 개만 두고 기한 또는 밑줄만 40자 안으로 적어 주세요.'
         )
       }
@@ -61,7 +78,8 @@ export function printable(blocks, worksheet, name) {
     result.splice(result[0]?.type === 'title' ? 1 : 0, 0, { type: 'paragraph', text: identity })
   }
   if (needsReply && !reply) {
-    throw new Error(
+    report(
+      undefined,
       '통신문에 회신란이 필요합니다. 직접 만든 절취선·신청란·보호자 서명 대신 맨 끝에 reply 조각을 넣고 text에 회신 기한이나 밑줄만 쓰세요.'
     )
   }
@@ -73,7 +91,8 @@ export function printable(blocks, worksheet, name) {
           (b.type === 'signature' && /부모|보호자/.test(b.text))
       )
     ) {
-      throw new Error(
+      report(
+        undefined,
         'reply가 자르는 선과 보호자 서명을 넣습니다. 중복된 선과 보호자 서명을 빼 주세요.'
       )
     }
@@ -125,27 +144,18 @@ export function sourceText(messages) {
   return parts.join(' ')
 }
 
-export function checkSources(args, source) {
-  if (!Array.isArray(args.blocks)) {
-    return
-  }
-  const title = args.blocks.find((b) => b?.type === 'title')?.text
-  if (!/계획서|통신문|안내문|동의서/.test(String(title) + args.name)) {
+export function sourceIssues(blocks, name, source, report) {
+  const title = blocks.find((b) => b.type === 'title')?.text
+  if (!/계획서|통신문|안내문|동의서/.test(String(title) + name)) {
     return
   }
   const known = source.replace(/\s+/g, '')
   let list = false
-  for (const b of args.blocks) {
-    if (!b) {
-      continue
-    }
+  for (const b of blocks) {
     if (b.type === 'heading') {
       list = /준비물|지참물|비용\s*포함/.test(b.text)
     }
-    const lines =
-      b.type === 'table' && Array.isArray(b.rows)
-        ? b.rows.map((r) => (Array.isArray(r) ? r.join(' ') : ''))
-        : [b.text]
+    const lines = b.type === 'table' ? b.rows.map((r) => r.join(' ')) : [b.text]
     for (const line of lines) {
       if (typeof line !== 'string') {
         continue
@@ -157,9 +167,11 @@ export function checkSources(args, source) {
         line.match(
           /도시락|물병|생수|필기도구|필기구|우산|우비|운동화|모자|간식|입장료|교통비|차량비|버스비|보험료|식비|식사비|체험비|보험\s*서류/g
         ) ?? []
-      if (items.some((item) => !known.includes(item.replace(/\s+/g, '')))) {
-        throw new Error(
-          '부탁이나 읽은 원문에서 확인되지 않는 준비물 또는 비용 내역이 있습니다. 임의로 추가한 항목은 생략하고 원문과 대조해 주세요.'
+      const added = items.filter((item) => !known.includes(item.replace(/\s+/g, '')))
+      if (added.length) {
+        report(
+          b,
+          `부탁이나 읽은 원문에서 확인되지 않는 준비물 또는 비용 내역이 있습니다(${[...new Set(added)].join(', ')}). 임의로 추가한 항목은 빼고 원문과 대조해 주세요.`
         )
       }
     }

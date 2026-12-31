@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
+import { DraftError } from './hwpx-draft.mjs'
 
 export const localOnly =
   '네트워크나 연결 드라이브는 고를 수 없습니다. 이 PC나 USB의 폴더를 골라 주세요.'
@@ -112,6 +113,9 @@ export function safeRoot(raw, profile, places = locations(), { allowMissingLeaf 
   return current
 }
 export function explain(error) {
+  if (error instanceof DraftError) {
+    return error.message
+  }
   if (error?.code === 'EACCES' || error?.code === 'EPERM' || error?.code === 'EROFS') {
     return '이 위치에 접근할 수 없습니다. 쓰기 권한이 있는 폴더를 골라 주세요.'
   }
