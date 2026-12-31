@@ -6,6 +6,7 @@
 import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
 import { Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useListedUpdateLine } from '@/jeonbuk-ui/bot-update-line'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { nativeChatBotFoldDisclosureKey } from '../disclosure/native-chat-disclosure-keys'
@@ -146,12 +147,13 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
     ),
     [renderUpdate]
   )
-  const { sender, line } = nativeChatBotUpdateLine(head.newest, t)
+  const wordUpdate = useListedUpdateLine(updates, t)
+  const { sender, line } = wordUpdate(head.newest)
   const countText = t('components.native-chat.botFold.count', '{{count}} updates', {
     count: head.count
   })
   const lineText = arriving ? '' : sender ? `${sender}: ${line}` : line
-  const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
+  const previous = head.previous && wordUpdate(head.previous)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
   const stackItems = useMemo(

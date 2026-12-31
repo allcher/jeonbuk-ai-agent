@@ -16,6 +16,8 @@ import { jeonbukUI } from './mode'
 
 const changed = 'school-room-paths'
 let folderNames = new Map<string, string>()
+/** The left list's names by bot id. A chat keeps the name a bot had then; this is its name now. */
+let listNames: ReadonlyMap<string, string> = new Map()
 let paths = new Map<string, string>()
 export function showRoomFiles({ rows, intake }: SchoolDesk) {
   if (!jeonbukUI) {
@@ -32,6 +34,14 @@ export function showRoomFiles({ rows, intake }: SchoolDesk) {
     rows.filter((row) => row.role === 'folder' && !row.outside).map((row) => [row.botId, row.name])
   )
   paths = next
+  const names = new Map(rows.map((row) => [row.botId, row.name]))
+  // The desk is read every few seconds; the same names keep their map, so no chat row redraws.
+  if (
+    names.size !== listNames.size ||
+    [...names].some(([id, name]) => listNames.get(id) !== name)
+  ) {
+    listNames = names
+  }
   window.dispatchEvent(new Event(changed))
 }
 function subscribe(callback: () => void) {
@@ -40,6 +50,10 @@ function subscribe(callback: () => void) {
 }
 export function useRoomFolderName(id: string | undefined) {
   return useSyncExternalStore(subscribe, () => (jeonbukUI && id ? folderNames.get(id) : undefined))
+}
+/** What the left list calls each bot; empty in the original Orca app. */
+export function useListNames() {
+  return useSyncExternalStore(subscribe, () => listNames)
 }
 const shownChanged = 'school-room-shown'
 const shownRooms = new Map<string, number>()

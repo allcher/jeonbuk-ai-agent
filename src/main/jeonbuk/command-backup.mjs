@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, readdirSync } from 'node:fs'
 import { check, digest, keepOriginal, read, requireSafe, restoreOriginal, save } from './folder.mjs'
 import { inside } from './locations.mjs'
 
-const journal = (profile) => join(profile, 'school-command-originals.json')
+export const journal = (profile) => join(profile, 'school-command-originals.json')
 const tooBig = '파일이 300개나 200MB를 넘어 보관하지 못합니다. 지우면 되돌릴 수 없습니다.'
 const outside = '작업 폴더 밖이나 연결된 곳은 보관하지 못합니다. 지우면 되돌릴 수 없습니다.'
 const current = (profile) => read(journal(profile)) ?? []

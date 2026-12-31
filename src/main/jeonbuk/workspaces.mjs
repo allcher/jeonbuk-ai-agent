@@ -1,11 +1,11 @@
-import { onTeam } from './workroom.mjs'
+import { onTeam, settleRecords } from './workroom.mjs'
 import { describe } from './team.mjs'
 import { join } from 'node:path'
 import { sortingRoot } from './arrange.mjs'
 import { createSorting } from './intake.mjs'
 import { scenes } from './scenes.mjs'
 import { commandRoot } from './command-backup.mjs'
-import { runHwpxTool, undoHwpxEdit } from './hwpx-tools.mjs'
+import { hwpxEditState, runHwpxTool, undoHwpxEdit } from './hwpx-tools.mjs'
 import { schoolWorkroom } from './workroom-root.mjs'
 import { createDelegations } from './delegation.mjs'
 import { createPictureStudio } from './picture-studio.mjs'
@@ -113,6 +113,11 @@ export function createWorkspaces({
     teacher && scenes.sort
       ? createSorting(catalog, folders, activity, filesChanged, () => membership.signal)
       : undefined
+  if (teacher) {
+    settleRecords(catalog, folders).catch((error) =>
+      console.warn('[school] undo records of renamed folders are checked again later', error)
+    )
+  }
   const tickets = new EngineTickets(catalog, sessionBot, teacher ? undefined : lookup)
   function binding(id) {
     const row = catalog.rows().find((r) => r.id === id)
@@ -149,6 +154,12 @@ export function createWorkspaces({
     tickets.remove(row.botId)
     shop?.remove(row)
     return row
+  }
+  function hwpxState(id) {
+    if (!teacher) {
+      throw new Error('이 대화에서는 한글 문서를 고칠 수 없습니다.')
+    }
+    return hwpxEditState({ id, profile, catalog, folders, signal: membership.signal })
   }
   async function undo(id) {
     if (teacher && typeof id === 'string' && id.startsWith('hwpx:')) {
@@ -431,8 +442,12 @@ export function createWorkspaces({
         if (!standards) {
           throw new Error('평가 자료 만들기는 아직 쓸 수 없어요.')
         }
-        return standards.make(lease, current, args, () => run('status', []), (file) =>
-          operate(ticket, 'school_hwpx', file, alive, requestSignal)
+        return standards.make(
+          lease,
+          current,
+          args,
+          () => run('status', []),
+          (file) => operate(ticket, 'school_hwpx', file, alive, requestSignal)
         )
       case 'school_list':
         return (await run('status', parts)).files
@@ -635,6 +650,7 @@ export function createWorkspaces({
       current.release()
       return true
     },
+    hwpxState,
     undo
   }
 }

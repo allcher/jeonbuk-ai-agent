@@ -16,6 +16,8 @@ vi.mock('./mode', () => ({
   hideSchoolFeature: () => false
 }))
 
+// The preload's own calls; the card asks there how the document stands.
+Object.assign(window, { api: { app: {} } })
 afterEach(cleanup)
 
 const at = Date.parse('2027-01-01T00:00:00Z')

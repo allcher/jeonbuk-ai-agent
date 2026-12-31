@@ -25,6 +25,8 @@ vi.mock('./use-school-folders', () => ({
   messageOf: (error: Error) => error.message
 }))
 
+// The preload's own calls; the card listens there for changed files.
+Object.assign(window, { api: { app: {} } })
 const undoId = (n: number) => `hwpx:00000000-0000-4000-8000-00000000000${n}`
 const at = Date.parse('2027-01-01T00:00:00Z')
 let count = 0
@@ -116,9 +118,15 @@ it('holds one card with the answer whether the work is folded or open', () => {
 })
 
 it('keeps the undone state after the conversation opens again', async () => {
-  school.mockResolvedValue({ sorting: { files: [{ restored: true }] } })
+  let hwpx = 'kept'
+  school.mockImplementation(async ({ action }) => {
+    if (action === 'undo') {
+      hwpx = 'restored'
+    }
+    return { hwpx, sorting: { files: [{ restored: true }] } }
+  })
   const messages = [ask(), edit('fix', 2), answer()]
-  show(input(messages))
+  await act(async () => show(input(messages)))
   await act(async () => {
     fireEvent.click(screen.getByText('되돌리기'))
   })
@@ -126,17 +134,19 @@ it('keeps the undone state after the conversation opens again', async () => {
   expect(screen.getByText('처음 문서로 되돌렸습니다.')).toBeTruthy()
   cleanup()
   vi.resetModules()
-  // A fresh module stands for the app opened again: only what was saved remains.
+  // A fresh module stands for the app opened again: only the main process still knows.
   const { HwpxEditCard: Reopened } = await import('./HwpxEditCard')
   const [change] = slotsOf(input(messages)).flatMap((slot) => slot.hwpxEdits ?? [])
-  render(<Reopened change={change!} />)
+  await act(async () => {
+    render(<Reopened change={change!} />)
+  })
   expect(screen.queryByText('되돌리기')).toBeNull()
   expect(screen.getByText('처음 문서로 되돌렸습니다.')).toBeTruthy()
 })
 
 it('keeps the undo offer when the undo fails', async () => {
   school.mockRejectedValue(new Error('파일이 열려 있습니다.'))
-  show(input([ask(), edit('fix', 3), answer()]))
+  await act(async () => show(input([ask(), edit('fix', 3), answer()])))
   await act(async () => {
     fireEvent.click(screen.getByText('되돌리기'))
   })

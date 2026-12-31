@@ -35,6 +35,52 @@ export async function createSchoolBot(
     takingOver: true
   })
 }
+async function renameFolderBot(bot: Bot, row: SchoolRow, name: string) {
+  if (row.outside || row.role !== 'folder' || row.botId !== bot.id) {
+    throw new Error('지금은 폴더 이름을 바꿀 수 없습니다.')
+  }
+  await updateBot(bot, { name })
+  try {
+    return await school({ action: 'renameFolder', id: row.id, name })
+  } catch (error) {
+    await updateBot(bot, { name: row.name })
+    throw error
+  }
+}
+async function renameAssistant(bot: Bot, name: string) {
+  await school({ action: 'checkName', name })
+  if (name !== bot.name) {
+    await updateBot(bot, { name })
+  }
+  try {
+    return await school({ action: 'assistant', botId: bot.id })
+  } catch (error) {
+    if (name !== bot.name) {
+      await updateBot(bot, { name: bot.name })
+    }
+    throw error
+  }
+}
+/** Renames from the bot's settings what the left list renames: the bot and its folder together. */
+export async function renameListed(bot: Bot, name: string) {
+  const { rows } = await school({ action: 'list' })
+  const row = rows.find((item) => item.botId === bot.id)
+  if (!row) {
+    return false
+  }
+  await (row.role === 'assistant' ? renameAssistant(bot, name) : renameFolderBot(bot, row, name))
+  window.dispatchEvent(new Event('school-ready'))
+  return true
+}
+/** The left list names a bot. A rename cut off halfway leaves the bot's own name behind it. */
+export async function matchListNames(bots: readonly Bot[], rows: readonly SchoolRow[]) {
+  for (const row of rows) {
+    const bot = bots.find((item) => item.id === row.botId)
+    if (bot && bot.name !== row.name) {
+      await updateBot(bot, { name: row.name })
+    }
+  }
+}
 let opening: Promise<SchoolDesk> | undefined
 async function startDesk() {
   const current = await school({ action: 'list' })
@@ -107,18 +153,12 @@ export function useSchoolFolders() {
     }
   }
   async function renameRoom(bot: Bot, row: SchoolRow, name: string) {
-    if (busy || row.outside || row.role !== 'folder' || row.botId !== bot.id) {
+    if (busy) {
       throw new Error('지금은 폴더 이름을 바꿀 수 없습니다.')
     }
     setBusy(true)
     try {
-      await updateBot(bot, { name })
-      try {
-        setDesk(await school({ action: 'renameFolder', id: row.id, name }))
-      } catch (error) {
-        await updateBot(bot, { name: row.name })
-        throw error
-      }
+      setDesk(await renameFolderBot(bot, row, name))
       setWarning('')
     } catch (error) {
       setWarning(messageOf(error))
@@ -151,18 +191,7 @@ export function useSchoolFolders() {
     setBusy(true)
     setWarning('')
     try {
-      await school({ action: 'checkName', name })
-      if (name !== bot.name) {
-        await updateBot(bot, { name })
-      }
-      try {
-        setDesk(await school({ action: 'assistant', botId: bot.id }))
-      } catch (error) {
-        if (name !== bot.name) {
-          await updateBot(bot, { name: bot.name })
-        }
-        throw error
-      }
+      setDesk(await renameAssistant(bot, name))
       return true
     } catch (error) {
       setWarning(messageOf(error))

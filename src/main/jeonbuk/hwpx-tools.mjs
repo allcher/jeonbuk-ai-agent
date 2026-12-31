@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { savedState } from './edit-state.mjs'
 import { activeEdits, documentPath } from './folder.mjs'
 import { inside } from './locations.mjs'
 import { schoolWorkroom } from './workroom-root.mjs'
@@ -79,6 +80,22 @@ export async function runHwpxTool({
   return result
 }
 
+function editKey(id) {
+  const key = typeof id === 'string' && id.startsWith('hwpx:') ? id.slice('hwpx:'.length) : ''
+  if (!/^[0-9a-f-]{36}$/.test(key)) {
+    throw new Error('되돌릴 문서를 확인해 주세요.')
+  }
+  return key
+}
+
+export async function hwpxEditState({ id, profile, catalog, folders, signal }) {
+  const key = editKey(id)
+  const row = catalog.data.folders.find((item) =>
+    activeEdits(profile, item.root).some((entry) => entry.id === key)
+  )
+  return row ? folders.run(row.root, 'editState', [key], signal) : savedState(profile, key)
+}
+
 export async function undoHwpxEdit({
   id,
   profile,
@@ -88,10 +105,7 @@ export async function undoHwpxEdit({
   activity,
   filesChanged
 }) {
-  const key = id.slice('hwpx:'.length)
-  if (!/^[0-9a-f-]{36}$/.test(key)) {
-    throw new Error('되돌릴 문서를 확인해 주세요.')
-  }
+  const key = editKey(id)
   for (const row of catalog.data.folders) {
     const latest = activeEdits(profile, row.root).at(-1)
     if (latest?.id !== key || latest.action !== 'replace' || !/\.hwpx$/i.test(latest.name)) {
@@ -115,6 +129,14 @@ export async function undoHwpxEdit({
         }
       ]
     }
+  }
+  const listed = catalog.data.folders.some((row) =>
+    activeEdits(profile, row.root).some((entry) => entry.id === key)
+  )
+  if (!listed && savedState(profile, key) === 'kept') {
+    throw new Error(
+      '이 문서가 있던 폴더를 목록에서 찾지 못해 되돌리지 못했습니다. 고치기 전 문서는 보관되어 있습니다.'
+    )
   }
   throw new Error(
     '가장 최근에 고친 문서부터 되돌려 주세요. 이미 되돌렸다면 처음 문서가 남아 있습니다.'

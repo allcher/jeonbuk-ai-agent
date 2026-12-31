@@ -35,8 +35,8 @@ two.finish()
 assert.equal(latest.active, 1)
 one.finish()
 assert.deepEqual(latest.bots, [
-  { name: '과학', amount: 0.112, estimated: true, unknown: false },
-  { name: '수학', amount: 2.4517, estimated: false, unknown: false }
+  { id: 'a', name: '과학', amount: 0.112, estimated: true, unknown: false },
+  { id: 'b', name: '수학', amount: 2.4517, estimated: false, unknown: false }
 ])
 meter.balance({ status: 'offline' })
 assert.equal(latest.last.remaining, 700)
@@ -62,7 +62,13 @@ noBill.write(
 assert.equal(reduced.bots[0].amount, 0.81)
 noBill.finish()
 await new Promise((resolve) => setImmediate(resolve))
-assert.deepEqual(reduced.bots[0], { name: '과학', amount: 1.32, estimated: true, unknown: false })
+assert.deepEqual(reduced.bots[0], {
+  id: 'g',
+  name: '과학',
+  amount: 1.32,
+  estimated: true,
+  unknown: false
+})
 stream.balance({ status: 'ready', remaining: 680 })
 assert.equal(reduced.bots[0].amount, 1.32)
 const old = meter.start({ botId: 'a', name: '과학' }, 'claude-haiku-5-5', 2)

@@ -24,7 +24,7 @@ export type CreditReading = {
   last?: { remaining: number; at: number }
   failed: boolean
   active: number
-  bots: { name: string; amount: number; estimated: boolean; unknown: boolean }[]
+  bots: { id: string; name: string; amount: number; estimated: boolean; unknown: boolean }[]
 }
 
 export const accountMessages = {

@@ -42,6 +42,8 @@ export type SchoolDesk = {
   picture?: { count: number; index: number; image: string }
   missing?: boolean
   sorting?: Sorting
+  /** One Hangul edit: undoable, undone, or its kept original is no longer there. */
+  hwpx?: 'kept' | 'restored' | 'gone'
   needsName?: boolean
   existing?: boolean
   conflict?: { names: string[]; blocked: boolean }
@@ -84,7 +86,7 @@ export type SchoolRequest =
   | { action: 'intake'; mode: 'start' | 'existing' | 'another' | 'recreate' }
   | { action: 'desktopFolders'; name: string; mode: 'start' | 'existing' | 'another' }
   | { action: 'report' }
-  | { action: 'undo'; id: string }
+  | { action: 'undo' | 'hwpxState'; id: string }
   | { action: 'standardChoices' }
   | { action: 'standardAnswer'; id: string; codes: string[] }
   | { action: 'sortAnswer'; id: string; answers: { name: string; folderId?: string }[] }

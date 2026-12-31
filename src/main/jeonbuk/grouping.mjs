@@ -1,14 +1,11 @@
 import { lstatSync, rmdirSync } from 'node:fs'
+import { identity } from './workroom.mjs'
 import { join } from 'node:path'
 import { folder, read, requireSafe, save, segment } from './folder.mjs'
 import * as sorting from './arrange.mjs'
 import { sortingDetails } from './intake.mjs'
 
 const journal = (files) => join(files.profile, 'school-groups.json')
-function identity(dir) {
-  const stat = lstatSync(dir, { bigint: true })
-  return [stat.dev, stat.ino, stat.birthtimeNs].join(':')
-}
 function current(files, group) {
   try {
     const path = folder(files.root(), [group.label])

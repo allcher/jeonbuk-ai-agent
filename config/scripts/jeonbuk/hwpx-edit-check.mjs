@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import { startBridge } from '../../../src/main/jeonbuk/bridge.mjs'
@@ -136,19 +144,21 @@ for (const dir of [profile, home, root]) {
 }
 process.env.JBAI_WORKROOM = room
 const bot = { id: 'sample', name: '모임', folder: 'sample', agent: 'opencode' }
-const bridge = await startBridge({
-  repo: resolve('.'),
-  profile,
-  home,
-  places: { homes: [], known: [], reserved: [] },
-  models: [{ id: 'claude-haiku-5-5', label: '모의' }],
-  sessionBot: () => bot.id,
-  lookup: () => bot,
-  requireKey() {},
-  forward() {
-    throw new Error('외부 요청은 허용하지 않습니다.')
-  }
-})
+const open = () =>
+  startBridge({
+    repo: resolve('.'),
+    profile,
+    home,
+    places: { homes: [], known: [], reserved: [] },
+    models: [{ id: 'claude-haiku-5-5', label: '모의' }],
+    sessionBot: () => bot.id,
+    lookup: () => bot,
+    requireKey() {},
+    forward() {
+      throw new Error('외부 요청은 허용하지 않습니다.')
+    }
+  })
+let bridge = await open()
 try {
   bridge.rooms.catalog.attach(root, bot)
   const ticket = bridge.tickets.issue('sample', root)
@@ -174,6 +184,64 @@ try {
     assert.equal(key(readFileSync(file)), key(input))
     console.log(kind, '고친 곳과 원본 복원 확인')
   }
+  // 되돌린 카드는 앱을 다시 켜도, 어느 단계에서 끊겨도, 그 뒤 문서를 또 고쳐도 되돌린 채여야 한다.
+  const state = async (id) => (await bridge.desk.handle({ action: 'hwpxState', id })).hwpx
+  const name = '되돌림.hwpx'
+  const file = join(root, name)
+  const input = sample('본문')
+  const list = join(profile, 'school-restored.json')
+  const saved = () => {
+    const history = join(
+      profile,
+      readdirSync(profile).find((item) => item.endsWith('.edits'))
+    )
+    return [history, list]
+  }
+  async function reopen() {
+    bridge.close()
+    bridge = await open()
+  }
+  writeFileSync(file, input, { flag: 'wx' })
+  for (const stop of ['다 마친 뒤', '문서만 되돌린 뒤', '번호까지 적은 뒤']) {
+    const token = bridge.tickets.issue('sample', root)
+    bridge.tickets.started(token, { onExit() {} })
+    const edit = () =>
+      bridge.rooms.operate(token, 'school_hwpx_edit', { name, before, after }, () => true)
+    const { undoId } = await edit()
+    const id = undoId.slice('hwpx:'.length)
+    assert.equal(await state(undoId), 'kept')
+    const [history] = saved()
+    const backup = join(profile, 'school-originals', `${id}.bak`)
+    const keep = [history, list, backup].map((path, index) => [path, `${base}/${index}`])
+    keep.forEach(([path, copy]) => copyFileSync(path, copy))
+    await bridge.desk.handle({ action: 'undo', id: undoId })
+    assert.equal(key(readFileSync(file)), key(input))
+    if (stop !== '다 마친 뒤') {
+      const back = stop === '문서만 되돌린 뒤' ? keep : [keep[0], keep[2]]
+      back.forEach(([path, copy]) => copyFileSync(copy, path))
+    }
+    await reopen()
+    if (stop === '번호까지 적은 뒤') {
+      writeFileSync(file, sample('표'))
+    }
+    assert.equal(await state(undoId), 'restored', stop)
+    assert.deepEqual(JSON.parse(readFileSync(history, 'utf8')), [])
+    writeFileSync(file, input)
+    const next = bridge.tickets.issue('sample', root)
+    bridge.tickets.started(next, { onExit() {} })
+    const again = await bridge.rooms.operate(
+      next,
+      'school_hwpx_edit',
+      { name, before, after },
+      () => true
+    )
+    assert.equal(await state(undoId), 'restored', `${stop} 또 고침`)
+    assert.equal(await state(again.undoId), 'kept')
+    await bridge.desk.handle({ action: 'undo', id: again.undoId })
+    console.log(`되돌림: ${stop} 끊겨도 다시 켠 뒤 맞음`)
+  }
+  assert.equal(await state('hwpx:00000000-0000-4000-8000-000000000000'), 'gone')
+  await assert.rejects(state('hwpx:../x'), /확인/)
   const sheet = makeHwpx([
     heading,
     {

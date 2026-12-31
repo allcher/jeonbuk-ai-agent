@@ -3,6 +3,8 @@ import { isNativeHome, nativeHomeRoot, NativeHomeFiles } from './native-home.mjs
 import { createRequire } from 'node:module'
 import { desktopFolders } from './desktop.mjs'
 import { prepareIntake } from './intake.mjs'
+import { editState } from './edit-state.mjs'
+import { adoptRecords, moveRecords, setAside } from './folder-records.mjs'
 import { relocate, restore, scanFiles } from './arrange.mjs'
 import { arrange, recover, undo } from './grouping.mjs'
 import {
@@ -143,6 +145,18 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
         break
       case 'restore':
         result = restore(files, args[0])
+        break
+      case 'moveRecords':
+        result = moveRecords(profile, ...args)
+        break
+      case 'setAside':
+        result = setAside(profile, args[0])
+        break
+      case 'adoptRecords':
+        result = adoptRecords(profile, path, args[0])
+        break
+      case 'editState':
+        result = editState(files, args[0])
         break
       case 'undo':
         result = await undo(files, ...args, target, stopped)

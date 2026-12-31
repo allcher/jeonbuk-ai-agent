@@ -1,6 +1,9 @@
 // The row Orca leaves in the chat that asked or handed work to a bot: who it went
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { shownSubject } from '@/jeonbuk-ui/bot-update-line'
+import { useListNames } from '@/jeonbuk-ui/workroom-files'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useEffect, useState } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -19,6 +22,7 @@ import { foldBotRequestMail } from './bot-request-folded-mail'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
+  sentRequestHeading,
   type BotRequestCardSay
 } from '../../../../shared/bots/requests/bot-request-card-view'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
@@ -112,7 +116,9 @@ export function NativeChatBotRequestCard({
         badge={card.messageId ? null : 'failed'}
         timestamp={timestamp}
       >
-        {fallback}
+        {jeonbukUI && card.messageId
+          ? `${sentRequestCopy[sentRequestHeading(card.purpose)]()} ${card.toBotName}`
+          : fallback}
       </NativeChatEventRow>
     )
   }
@@ -130,19 +136,25 @@ function KnownBotRequestCard({
   cardId: string
   timestamp: number | null
 }): React.JSX.Element {
+  const name = useListNames().get(bot.id) ?? bot.name
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
   const reading = useOutcome(bot, card.messageId, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
   const { chatId } = reading
   const openChat = () =>
     chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
-  const view = botRequestCardView(card, reading, status, say)
-  const subject = view.sent ? card.subject : ''
+  const view = botRequestCardView(
+    jeonbukUI ? { ...card, toBotName: name } : card,
+    reading,
+    status,
+    say
+  )
+  const subject = view.sent ? shownSubject(card.subject) : ''
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
       badge={view.badge}
-      label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
+      label={[`${view.heading} ${name}`, subject].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       details={
@@ -153,7 +165,9 @@ function KnownBotRequestCard({
         ) : (
           <>
             <p>{view.line}</p>
-            {card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null}
+            {shownSubject(card.subject) ? (
+              <p className="text-chat-foreground-faint">{card.subject}</p>
+            ) : null}
           </>
         )
       }
@@ -163,17 +177,17 @@ function KnownBotRequestCard({
         <button
           type="button"
           onClick={openChat}
-          title={bot.name}
+          title={name}
           className={cn(
             NATIVE_CHAT_INLINE_NAME,
             'rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
           )}
         >
-          {bot.name}
+          {name}
         </button>
       ) : (
-        <span className={NATIVE_CHAT_INLINE_NAME} title={bot.name}>
-          {bot.name}
+        <span className={NATIVE_CHAT_INLINE_NAME} title={name}>
+          {name}
         </span>
       )}
       <NativeChatRequestSubject subject={subject} />

@@ -269,6 +269,13 @@ export function activeEdits(profile, root) {
     (entry) => entry.at >= Date.now() - keepFor || fs.existsSync(backupFile(profile, entry.id))
   )
 }
+// 되돌리면 보관 기록과 원본이 함께 지워져 기간이 끝난 것과 가릴 수 없으므로, 되돌린 번호만 따로 적어 둔다.
+function restoredFile(profile) {
+  return path.join(profile, 'school-restored.json')
+}
+export function wasRestored(profile, id) {
+  return (read(restoredFile(profile)) ?? []).includes(id)
+}
 export function restoreOriginal(profile, id, hash, dest) {
   const backup = backupFile(profile, id)
   requireSafe(check(backup, false, true), '보관 기간이 끝났거나 사본이 없어 복원할 수 없습니다.')
@@ -538,10 +545,21 @@ export class FolderFiles {
       }
       restoreOriginal(this.profile, id, last.hash, dest)
     }
-    save(file, entries.slice(0, -1))
-    check(backup, false)
-    fs.unlinkSync(backup)
+    this.closeRestored(file, entries)
     return { ...this.status(last.category), restored: [...last.category, last.name].join(' / ') }
+  }
+  // The document is back first, so a stop at any step below is finished by the next editState.
+  closeRestored(file, entries) {
+    const { id, action, name } = entries.at(-1)
+    if (action === 'replace' && /\.hwpx$/i.test(name) && !wasRestored(this.profile, id)) {
+      const list = restoredFile(this.profile)
+      save(list, [...(read(list) ?? []).slice(-999), id])
+    }
+    save(file, entries.slice(0, -1))
+    const backup = backupFile(this.profile, id)
+    if (check(backup, false, true)) {
+      fs.unlinkSync(backup)
+    }
   }
   inspect(parts = [], sorting = false, seen = []) {
     const root = this.root()

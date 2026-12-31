@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input'
 import { useBots, useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useSchoolFolders, school, messageOf } from './use-school-folders'
+import { useSchoolFolders, matchListNames, school, messageOf } from './use-school-folders'
 
 const groups: never[] = []
 type SchoolFolders = ReturnType<typeof useSchoolFolders>
@@ -171,11 +171,12 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
       return
     }
     started.current = true
+    void matchListNames(bots, desk.rows).catch((err) => setNotice(messageOf(err)))
     void school({ action: 'workroom' }).catch((err) => setNotice(messageOf(err)))
     if (!active || !bots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === active)) {
       openRoom(assistant, true, onOpen)
     }
-  }, [active, assistant, assistantReady, bots, onOpen])
+  }, [active, assistant, assistantReady, bots, desk.rows, onOpen])
   useEffect(() => {
     const handle = (event: Event) => {
       if ((event as CustomEvent).detail === 'create') {

@@ -1,4 +1,5 @@
 import { schoolWorkroom as workroomRoot } from './workroom-root.mjs'
+import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, renameSync, rmdirSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { intakeName } from './catalog.mjs'
@@ -54,6 +55,63 @@ function create(path) {
   }
 }
 
+/** The folder itself, whatever it is called now. */
+export function identity(dir) {
+  const stat = lstatSync(dir, { bigint: true, throwIfNoEntry: false })
+  return stat && [stat.dev, stat.ino, stat.birthtimeNs].join(':')
+}
+
+// A rename is written in the list before it starts and stays there until its records have followed.
+function keepMove(catalog, move, rest = {}) {
+  const others = (catalog.data.moving ?? []).filter((item) => item.key !== move.key)
+  catalog.save({ ...catalog.data, ...rest, moving: [...others, move] })
+}
+function endMove(catalog, move) {
+  const others = (catalog.data.moving ?? []).filter((item) => item.key !== move.key)
+  catalog.save({ ...catalog.data, moving: others.length ? others : undefined })
+}
+function followFolder(catalog, move) {
+  keepMove(
+    catalog,
+    { ...move, moved: true },
+    {
+      folders: catalog.data.folders.map((item) =>
+        item.id === move.id && item.root === move.from
+          ? { ...item, name: move.name, root: move.to }
+          : item
+      )
+    }
+  )
+}
+async function followRecords(catalog, folders, room, move) {
+  await folders.run(room, 'moveRecords', [move.from, move.to, move.name])
+  endMove(catalog, move)
+}
+
+/** Finishes renames the app was closed in the middle of, then links what older versions left. */
+export async function settleRecords(catalog, folders) {
+  const room = workroomRoot()
+  if (!room || !catalog.data.folders.length) {
+    return
+  }
+  for (const move of catalog.data.moving ?? []) {
+    if (!move.moved) {
+      if (identity(move.to) === move.identity) {
+        followFolder(catalog, move)
+      } else {
+        // Not renamed yet. A folder that is nowhere now is asked about again at the next start.
+        if (identity(move.from) === move.identity) {
+          endMove(catalog, move)
+        }
+        continue
+      }
+    }
+    await followRecords(catalog, folders, room, move)
+  }
+  const rows = catalog.data.folders.filter((row) => roomMember(row.root, room))
+  await folders.run(room, 'adoptRecords', [rows])
+}
+
 export async function prepareRoom(workspaces, folders) {
   const room = workroomRoot()
   if (!room || workspaces.nativeWorkspace) {
@@ -84,6 +142,10 @@ export async function changeRoom(workspaces, folders, input) {
   }
   if (input.action === 'createFolder') {
     catalog.candidate(path)
+    if (!occupied(path)) {
+      await folders.run(room, 'setAside', [path])
+      catalog.candidate(path)
+    }
     create(path)
     try {
       return await workspaces.candidate(path)
@@ -103,35 +165,52 @@ export async function changeRoom(workspaces, folders, input) {
   if (row.name === input.name) {
     return
   }
+  function checkFree() {
+    if (
+      workspaces.binding(input.id) !== row ||
+      tickets.busy(row.botId) ||
+      tickets.busy(catalog.data.assistant?.botId)
+    ) {
+      throw new Error('봇의 일이 끝나면 다시 시도해 주세요.')
+    }
+    catalog.checkName(input.name, row.botId)
+    catalog.checkRoot(path)
+    if (occupied(path)) {
+      throw new Error('같은 이름의 폴더나 파일이 있어요. 다른 이름을 적어 주세요.')
+    }
+  }
   await folders.verify(row.root)
-  if (
-    workspaces.binding(input.id) !== row ||
-    tickets.busy(row.botId) ||
-    tickets.busy(catalog.data.assistant?.botId)
-  ) {
-    throw new Error('봇의 일이 끝나면 다시 시도해 주세요.')
+  checkFree()
+  await folders.run(room, 'setAside', [path])
+  checkFree()
+  const move = {
+    key: randomUUID(),
+    id: row.id,
+    from: row.root,
+    to: path,
+    name: input.name,
+    identity: identity(row.root)
   }
-  catalog.checkName(input.name, row.botId)
-  catalog.checkRoot(path)
-  if (occupied(path)) {
-    throw new Error('같은 이름의 폴더나 파일이 있어요. 다른 이름을 적어 주세요.')
-  }
+  keepMove(catalog, move)
   try {
     renameSync(row.root, path)
   } catch {
+    endMove(catalog, move)
     throw new Error('폴더 이름을 바꾸지 못했습니다. 사용 중인 파일을 닫아 주세요.')
   }
   try {
-    catalog.save({
-      ...catalog.data,
-      folders: catalog.data.folders.map((item) =>
-        item === row ? { ...row, name: input.name, root: path } : item
-      )
-    })
+    followFolder(catalog, move)
   } catch {
     if (!occupied(row.root)) {
       renameSync(path, row.root)
+      endMove(catalog, move)
     }
     throw new Error('새 폴더 이름을 기록하지 못했습니다. 작업실의 폴더를 확인해 주세요.')
+  }
+  try {
+    await followRecords(catalog, folders, room, move)
+  } catch (error) {
+    // The folder is renamed; the list keeps this move, so the next start brings the records along.
+    console.warn('[school] undo records will follow the renamed folder later', error)
   }
 }

@@ -147,6 +147,8 @@ export function createDesk(workspaces, folders, lookup, desktop) {
       }
       case 'undo':
         return { ...snapshot(), sorting: await workspaces.undo(input.id) }
+      case 'hwpxState':
+        return { ...snapshot(), hwpx: await workspaces.hwpxState(input.id) }
       case 'verifyCitations':
         return { ...snapshot(), verified: await workspaces.verifyCitations(input.text) }
       case 'delegations':
@@ -156,9 +158,11 @@ export function createDesk(workspaces, folders, lookup, desktop) {
             input.notify === true && !workspaces.tickets.busy(catalog.data.assistant?.botId)
               ? workspaces.delegations.notifications()
               : [],
-          delegations: workspaces.delegations
-            .items()
-            .filter((item) => catalog.rows().some((r) => r.id === item.folder))
+          delegations: workspaces.delegations.items().flatMap((item) => {
+            // The folder may have been renamed since it was asked.
+            const row = catalog.rows().find((r) => r.id === item.folder)
+            return row ? [{ ...item, name: row.name }] : []
+          })
         }
       case 'history':
         return { ...snapshot(), history: workspaces.activity.recent() }

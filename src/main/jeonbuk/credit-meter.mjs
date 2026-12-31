@@ -47,6 +47,7 @@ export function creditMeter(publish, refresh) {
     let active = 0
     for (const item of requests) {
       const entry = totals.get(item.id) ?? {
+        id: item.id,
         name: item.name,
         amount: 0,
         estimated: false,

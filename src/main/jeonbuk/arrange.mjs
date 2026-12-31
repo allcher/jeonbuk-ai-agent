@@ -19,7 +19,7 @@ import {
 import { explain } from './locations.mjs'
 import { roomMember } from './workroom.mjs'
 
-function journal(profile) {
+export function journal(profile) {
   return join(profile, 'school-sorting.json')
 }
 function summarize(batch) {

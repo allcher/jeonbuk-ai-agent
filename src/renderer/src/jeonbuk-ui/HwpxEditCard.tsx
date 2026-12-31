@@ -1,46 +1,50 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import type { SchoolDesk } from '#shared/jeonbuk-folders'
 import type { HwpxEdit } from './hwpx-edits'
 import { messageOf, school } from './use-school-folders'
 
-const restoredHere = new Set<string>()
-function subscribe(onChange: () => void) {
-  window.addEventListener('school-hwpx-restored', onChange)
-  window.addEventListener('storage', onChange)
-  return () => {
-    window.removeEventListener('school-hwpx-restored', onChange)
-    window.removeEventListener('storage', onChange)
-  }
+type EditState = SchoolDesk['hwpx']
+// The last answer, so a card scrolled back into view doesn't blink.
+const answers = new Map<string, EditState>()
+
+const notes = {
+  kept: '고치기 전 문서를 보관했습니다.',
+  restored: '처음 문서로 되돌렸습니다.',
+  gone: '보관한 고치기 전 문서가 없습니다.'
 }
 
-function wasRestored(id: string) {
-  if (restoredHere.has(id)) {
-    return true
-  }
-  try {
-    return localStorage.getItem(`jeonbuk:restored:${id}`) === '1'
-  } catch {
-    return false
-  }
-}
-
-function markRestored(id: string) {
-  restoredHere.add(id)
-  try {
-    localStorage.setItem(`jeonbuk:restored:${id}`, '1')
-  } catch {
-    // Keep the confirmed undo visible for this session when storage is unavailable.
-  }
-  window.dispatchEvent(new Event('school-hwpx-restored'))
+/** What the document and its kept original say now; the card keeps no mark of its own. */
+function useEditState(id: string) {
+  const [state, setState] = useState(() => answers.get(id))
+  const [checked, setChecked] = useState(false)
+  const read = useCallback(async () => {
+    try {
+      const { hwpx } = await school({ action: 'hwpxState', id })
+      answers.set(id, hwpx)
+      setState(hwpx)
+      return hwpx
+    } catch {
+      // Unknown: the button stays, and pressing it says why.
+      return undefined
+    } finally {
+      setChecked(true)
+    }
+  }, [id])
+  useEffect(() => {
+    void read()
+    return window.api.app.onSchoolFilesChanged?.(() => void read())
+  }, [read])
+  return { state, checked: checked || state !== undefined, read }
 }
 
 export function HwpxEditCard({ change }: { change: HwpxEdit }) {
   const [busy, setBusy] = useState(false)
-  const restored = useSyncExternalStore(subscribe, () => wasRestored(change.undoId))
+  const { state = 'kept', checked, read } = useEditState(change.undoId)
   const [error, setError] = useState('')
   async function undo() {
-    if (busy || restored) {
+    if (busy || !checked || state !== 'kept') {
       return
     }
     setBusy(true)
@@ -50,9 +54,11 @@ export function HwpxEditCard({ change }: { change: HwpxEdit }) {
       if (!sorting?.files[0]?.restored) {
         throw new Error(sorting?.files[0]?.issue || '파일을 되돌리지 못했습니다.')
       }
-      markRestored(change.undoId)
+      await read()
     } catch (reason) {
-      setError(messageOf(reason))
+      if ((await read()) !== 'restored') {
+        setError(messageOf(reason))
+      }
     } finally {
       setBusy(false)
     }
@@ -83,7 +89,7 @@ export function HwpxEditCard({ change }: { change: HwpxEdit }) {
           </dd>
         </div>
       </dl>
-      {change.notice && !restored && <p className="mb-2 text-xs">{change.notice}</p>}
+      {change.notice && state === 'kept' && <p className="mb-2 text-xs">{change.notice}</p>}
       {error && (
         <p role="alert" className="mb-2 text-xs text-destructive">
           {error}
@@ -91,10 +97,15 @@ export function HwpxEditCard({ change }: { change: HwpxEdit }) {
       )}
       <div className="flex items-center justify-between gap-2">
         <span role="status" className="text-xs text-muted-foreground">
-          {restored ? '처음 문서로 되돌렸습니다.' : '고치기 전 문서를 보관했습니다.'}
+          {notes[state]}
         </span>
-        {!restored && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void undo()}>
+        {state === 'kept' && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || !checked}
+            onClick={() => void undo()}
+          >
             <Undo2 />
             {busy ? '되돌리는 중' : '되돌리기'}
           </Button>
