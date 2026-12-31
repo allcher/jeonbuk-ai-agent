@@ -59,8 +59,10 @@ async function placeAt(path, wild) {
   const info = await lstat(path).catch((error) =>
     ['ENOENT', 'EINVAL'].includes(error.code) ? undefined : error
   )
-  if (info) {
-    return info instanceof Error || !info.isDirectory() ? 'file' : 'folder'
+  // In the shell '[가]' matches '가', while -LiteralPath takes the name as it is.
+  const either = wild && basename(path).includes('[')
+  if (info && !either) {
+    return { folder: !(info instanceof Error) && info.isDirectory(), paths: [path] }
   }
   const name = wild ? basename(path).replace(/\[[^\]]*\]/g, '?') : basename(path)
   if (!/[*?]/.test(name)) {
@@ -70,11 +72,13 @@ async function placeAt(path, wild) {
     .replace(/[.+^${}()|\\[\]]/g, '\\$&')
     .replace(/\*/g, '.*')
     .replace(/\?/g, '.')
-  const names = await readdir(dirname(path)).catch((error) =>
-    error.code === 'ENOENT' ? [] : ['*']
-  )
   const matches = new RegExp(`^${shape}$`, 'i')
-  return names.some((one) => one === '*' || matches.test(one)) ? 'file' : undefined
+  const parent = dirname(path)
+  const names = await readdir(parent).catch((error) => (error.code === 'ENOENT' ? [] : undefined))
+  const paths = names
+    ?.filter((one) => matches.test(one) || (info && one === basename(path)))
+    .map((one) => join(parent, one))
+  return !paths || paths.length ? { wide: true, paths } : undefined
 }
 
 function nativePaths(tool, args, scopeCwd) {
@@ -109,6 +113,7 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
   let deny = false
   let deletion = false
   let overwrites
+  const overwrite = { targets: new Set(), wide: false, outside: false, loose: false }
   let action =
     {
       read: '읽기',
@@ -122,6 +127,7 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
   const seen = new Map()
   const scripts = new Set()
   function ask(why, path) {
+    overwrite.loose ||= /^(?:실행할 (?:때|명령|파일|프로그램|코드)|코드가 쓸|불러올)/.test(why)
     reason ??= why
     where ??= path
   }
@@ -151,14 +157,17 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     }
     return check
   }
-  function changes(why, path) {
+  function changes(why, paths) {
     if (!reason) {
       action = '파일 내용 바꾸기'
-      overwrites = path
+      overwrites = paths && overwrite.targets
     }
-    ask(why, path)
+    ask(why, paths?.[0])
   }
-  const unclearWrite = () => changes('어느 파일의 내용을 바꿀지 미리 알 수 없습니다')
+  const unclearWrite = () => {
+    overwrite.loose = true
+    changes('어느 파일의 내용을 바꿀지 미리 알 수 없습니다')
+  }
   // Making a new file is fine. Replacing what a file already holds needs a yes.
   async function writeTo(text, { from, wild } = {}) {
     // Windows drops spaces and dots at the end of a name.
@@ -172,16 +181,24 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     }
     const check = await pathOf(value)
     if (!check || check.reason || check.deny) {
+      overwrite.outside ||= !!check?.reason
       return
     }
-    let path = check.path
-    let place = await placeAt(path, wild)
-    if (place === 'folder' && from) {
-      path = join(path, from)
-      place = await placeAt(path, wild)
+    let place = await placeAt(check.path, wild)
+    if (place?.folder && from) {
+      place = await placeAt(join(check.path, from), wild)
+      if (place?.folder) {
+        place.wide = true
+      }
+    } else if (place?.folder) {
+      place = { wide: true }
     }
-    if (place) {
-      changes('이미 있는 파일의 내용이 없어지거나 바뀔 수 있습니다', path)
+    if (place && !place.paths) {
+      unclearWrite()
+    } else if (place) {
+      overwrite.wide ||= !!place.wide
+      place.paths.forEach((path) => overwrite.targets.add(path))
+      changes('이미 있는 파일의 내용이 없어지거나 바뀔 수 있습니다', place.paths)
     }
   }
   async function reviewScript(name) {
@@ -535,12 +552,13 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     decision: 'ask',
     deletion,
     outside,
+    overwrite: { ...overwrite, targets: [...overwrite.targets] },
     ...schoolCommandCopy({ tool, args }, scope, {
       action,
       reason,
       where,
       deletion,
-      overwrites,
+      overwrites: overwrites && [...overwrites],
       checked: [...seen.keys()]
     })
   }

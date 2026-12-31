@@ -5,6 +5,7 @@ import { sortingRoot } from './arrange.mjs'
 import { createSorting } from './intake.mjs'
 import { scenes } from './scenes.mjs'
 import { commandRoot } from './command-backup.mjs'
+import { createCommandKeeper } from './command-keeper.mjs'
 import { hwpxEditState, runHwpxTool, undoHwpxEdit } from './hwpx-tools.mjs'
 import { schoolWorkroom } from './workroom-root.mjs'
 import { createDelegations } from './delegation.mjs'
@@ -113,11 +114,13 @@ export function createWorkspaces({
     teacher && scenes.sort
       ? createSorting(catalog, folders, activity, filesChanged, () => membership.signal)
       : undefined
-  if (teacher) {
-    settleRecords(catalog, folders).catch((error) =>
+  const keeper = createCommandKeeper({ profile: sortingProfile, folders, filesChanged })
+  const settled = teacher ? settleRecords(catalog, folders) : Promise.resolve()
+  void settled
+    .catch((error) =>
       console.warn('[school] undo records of renamed folders are checked again later', error)
     )
-  }
+    .then(keeper.settleLeft)
   const tickets = new EngineTickets(catalog, sessionBot, teacher ? undefined : lookup)
   function binding(id) {
     const row = catalog.rows().find((r) => r.id === id)
@@ -195,7 +198,7 @@ export function createWorkspaces({
       filesChanged()
       activity.record(
         '선생님',
-        '지우기 되돌림',
+        `${result.work} 되돌림`,
         `${result.files.filter((f) => f.restored).length}개 확인`
       )
       return result
@@ -634,6 +637,7 @@ export function createWorkspaces({
     binding,
     nativeWorkspace: teacher ? undefined : nativeWorkspace,
     sortingProfile,
+    keeper,
     sorting,
     standards,
     rootOf,

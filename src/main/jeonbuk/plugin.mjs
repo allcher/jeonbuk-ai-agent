@@ -20,7 +20,20 @@ function limitedScript(command, runtime) {
     setup + command.replace(/^\s*(?:node|python)(?:\.exe)?\s+/i, () => `& ${quote(runtime.exe)} `)
   )
 }
-async function afterTool({ tool }, output) {
+// Commands whose originals the app kept. It needs to know when they are over.
+const kept = new Set()
+async function afterTool({ tool, callID }, output) {
+  if (kept.delete(callID)) {
+    await fetch(`${process.env.JBAI_BRIDGE}/done`, {
+      method: 'POST',
+      headers: { 'x-jbai': process.env.JBAI_TICKET },
+      body: JSON.stringify({ callID }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30000)
+    })
+      .then((res) => res.body?.cancel())
+      .catch(() => {})
+  }
   if (
     tool === 'bash' &&
     typeof output.output === 'string' &&
@@ -62,7 +75,10 @@ async function beforeTool({ tool: name, callID }, { args }) {
     const message = await response.json().catch(() => null)
     throw new Error(typeof message?.error === 'string' ? message.error : denied)
   }
-  const { runtime } = await response.json()
+  const { runtime, keeps } = await response.json()
+  if (keeps) {
+    kept.add(callID)
+  }
   if (name === 'bash' && process.platform === 'win32') {
     args.command = utf8 + (runtime ? limitedScript(args.command, runtime) : args.command)
   }

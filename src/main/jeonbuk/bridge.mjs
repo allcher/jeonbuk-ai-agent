@@ -173,6 +173,27 @@ export async function startBridge({
     }
     let plan
     let title = review.title
+    const { keeper } = rooms
+    const overwrite = body.tool === 'bash' && !review.deletion ? review.overwrite : undefined
+    if (overwrite) {
+      let wanted
+      try {
+        wanted = await keeper.plan(overwrite, scope, turn)
+      } catch {
+        wanted = { refusal: '덮어쓰기 전에 원본을 확인할 수 없어 멈췄습니다.' }
+      }
+      if (turn.aborted) {
+        return stopMessage
+      }
+      if (wanted.refusal) {
+        permission.refuse(wanted.refusal)
+        return `${wanted.refusal} 다른 방법으로 시도하지 말고 멈춘 까닭을 알려 주세요.`
+      }
+      ;({ plan } = wanted)
+      if (wanted.note) {
+        title = title.replace('허락할까요?', `${wanted.note} 허락할까요?`)
+      }
+    }
     if (review.deletion) {
       try {
         plan = await planCommandBackup(body, scope, folders, turn)
@@ -191,7 +212,20 @@ export async function startBridge({
       return stopMessage
     }
     tickets.require(ticket)
-    if (plan && !plan.warning && !turn.aborted && !permission.refused) {
+    const key = `${lease.sessionId} ${body.callID}`
+    let keeps = false
+    if (overwrite && plan && !turn.aborted && !permission.refused) {
+      try {
+        keeps = await keeper.keep(key, plan, permission.signal, turn)
+      } catch (error) {
+        if (turn.aborted) {
+          return stopMessage
+        }
+        const why = `${error.message} 덮어쓰기는 하지 않았습니다.`
+        permission.refuse(why)
+        return `${why} 다른 방법으로 시도하지 말고 멈춘 까닭을 알려 주세요.`
+      }
+    } else if (plan && !plan.warning && !turn.aborted && !permission.refused) {
       try {
         await folders.run(plan.root, 'commandStore', [plan], turn)
         filesChanged()
@@ -203,10 +237,11 @@ export async function startBridge({
       }
     }
     if (turn.aborted || permission.refused) {
+      await keeper.finished(key)
       return stopMessage
     }
     permission.reviewed(body.callID, scope.inspect)
-    return review.decision === 'allow' ? runtime : undefined
+    return { runtime: review.decision === 'allow' ? runtime : undefined, keeps }
   }
   const currentModels = () => {
     const entries = media?.models?.known?.() ?? []
@@ -231,7 +266,8 @@ export async function startBridge({
       }
       const idle = req.url === '/idle'
       const check = req.url === '/check'
-      const tools = req.url === '/tool' || idle || check
+      const done = req.url === '/done'
+      const tools = req.url === '/tool' || idle || check || done
       const chat = /^\/(?:v1\/)?chat\/completions\/?(?:\?.*)?$/.test(req.url)
       if (
         (!teacher && (idle || (req.url === '/tool' && !nativeWorkspace))) ||
@@ -267,8 +303,13 @@ export async function startBridge({
           if (teacher && ['bash', 'edit', 'write', 'apply_patch'].includes(body.tool)) {
             engineWrote.add(tickets.require(ticket).signal)
           }
-          res.end(JSON.stringify({ runtime: result }))
+          res.end(JSON.stringify(result))
         }
+        return
+      }
+      if (done) {
+        await rooms.keeper.finished(`${tickets.require(ticket).sessionId} ${body.callID}`)
+        res.end('{}')
         return
       }
       if (idle) {

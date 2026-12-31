@@ -49,7 +49,7 @@ export function schoolCommandCopy(
   const paths = deletion
     ? deletionTargets({ tool, args }, cwd)
     : overwrites
-      ? [overwrites]
+      ? overwrites
       : simple
         ? [resolve(cwd, simple.path)]
         : shell

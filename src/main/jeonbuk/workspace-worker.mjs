@@ -10,7 +10,8 @@ import { arrange, recover, undo } from './grouping.mjs'
 import {
   commandInventory,
   storeCommandOriginals,
-  restoreCommandOriginals
+  restoreCommandOriginals,
+  settleCommand
 } from './command-backup.mjs'
 import { lstatSync, mkdirSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -57,7 +58,9 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
       parentPort.postMessage({ result: prepareIntake(root, profile, places, args[0]) })
       return
     }
-    const command = ['commandPlan', 'commandStore', 'commandRestore'].includes(method)
+    const command = ['commandPlan', 'commandStore', 'commandSettle', 'commandRestore'].includes(
+      method
+    )
     const sorting =
       workerData.nativeMode === true &&
       (command || ['scan', 'arrange', 'recover', 'undo'].includes(method))
@@ -107,6 +110,9 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
         break
       case 'commandStore':
         result = storeCommandOriginals(files, args[0], stopped)
+        break
+      case 'commandSettle':
+        result = settleCommand(files, ...args)
         break
       case 'commandRestore':
         result = restoreCommandOriginals(files, args[0], stopped)
