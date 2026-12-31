@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { citesPages } from './citation-text'
 import { jeonbukUI } from './mode'
 
 export function CitationNotice({ text }: { text: string }) {
-  if (!jeonbukUI || !/(?:파일|종이|[（(][^（）()\n]{1,150})\s*\d+\s*쪽/.test(text)) {
+  if (!jeonbukUI || !citesPages(text)) {
     return null
   }
   return <Verification key={text} text={text} />

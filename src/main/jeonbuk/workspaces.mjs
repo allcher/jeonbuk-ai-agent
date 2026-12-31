@@ -491,7 +491,8 @@ export function createWorkspaces({
           return run('read', parts, args.name, args.offset)
         }
         const pages = await run('pages', parts, args.name)
-        const reply = pageAnswer(args.name, pages, args)
+        const others = Array.from(references.values(), (x) => x.name)
+        const reply = pageAnswer(args.name, pages, args, others)
         const key = JSON.stringify([row.id, parts, args.name])
         references.set(key, { id: row.id, parts, name: args.name })
         if (references.size > 12) {

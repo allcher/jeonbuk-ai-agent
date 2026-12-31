@@ -17,7 +17,8 @@ const operations = {
   edit: ['고치기', '고치려고 합니다'],
   multiedit: ['고치기', '고치려고 합니다'],
   apply_patch: ['변경', '변경하려고 합니다'],
-  remove: ['지우기', '지우려고 합니다']
+  remove: ['지우기', '지우려고 합니다'],
+  overwrite: ['내용 바꾸기', '비우거나 새 내용으로 덮어쓰려고 합니다']
 }
 
 function simpleShell(command) {
@@ -39,7 +40,7 @@ function simpleShell(command) {
 export function schoolCommandCopy(
   { tool, args },
   scope,
-  { action, reason, where, deletion, checked = [] }
+  { action, reason, where, deletion, overwrites, checked = [] }
 ) {
   const shell = tool === 'bash'
   const command = shell ? args.command : ''
@@ -47,11 +48,13 @@ export function schoolCommandCopy(
   const simple = shell && !deletion ? simpleShell(command) : undefined
   const paths = deletion
     ? deletionTargets({ tool, args }, cwd)
-    : simple
-      ? [resolve(cwd, simple.path)]
-      : shell
-        ? []
-        : checked
+    : overwrites
+      ? [overwrites]
+      : simple
+        ? [resolve(cwd, simple.path)]
+        : shell
+          ? []
+          : checked
   const addresses = [
     ...new Set([
       ...paths,
@@ -76,10 +79,9 @@ export function schoolCommandCopy(
   let summary
   let label
   if (what) {
-    const [noun, verb] = operations[deletion ? 'remove' : (simple?.tool ?? tool)] ?? [
-      '작업 실행',
-      '대상으로 작업을 실행하려고 합니다'
-    ]
+    const [noun, verb] = operations[
+      deletion ? 'remove' : overwrites ? 'overwrite' : (simple?.tool ?? tool)
+    ] ?? ['작업 실행', '대상으로 작업을 실행하려고 합니다']
     label = `${what} ${noun}`
     summary = `${what}${paths.length > 1 ? '를' : objectParticle(name)} ${verb}.${known ? '' : ` ${area} 안인지 밖인지 확인하지 못했습니다.`}`
   } else if (!shell) {
@@ -103,7 +105,8 @@ export function schoolCommandCopy(
     (reason === '작업 폴더 밖에 닿습니다' && known && outside) ||
     (what &&
       deletion &&
-      ['파일이 지워집니다', '파일이나 폴더가 지워질 수 있습니다'].includes(reason))
+      ['파일이 지워집니다', '파일이나 폴더가 지워질 수 있습니다'].includes(reason)) ||
+    (what && overwrites)
       ? ''
       : ` ${clean(reason).replace('작업 폴더 밖에 닿습니다', `${area} 밖에 접근합니다`)}.`
   const detail = [

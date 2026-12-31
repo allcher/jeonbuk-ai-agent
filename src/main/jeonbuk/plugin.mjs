@@ -283,7 +283,7 @@ export const Classroom = async () => ({
     ),
     school_read: tool(
       'school_read',
-      '한글(HWP, HWPX), PDF, 엑셀, 워드, 일반 글을 읽습니다. 한글과 PDF는 먼저 terms에 핵심 낱말을 여러 개 넣으면 분과·쪽 번호·문맥을 줍니다. page에 파일 기준 번호를 하나 넣어 필요한 쪽만 읽으세요. next는 같은 조건에서 이어 찾을 offset입니다.',
+      '한글(HWP, HWPX), PDF, 엑셀, 워드, 일반 글을 읽습니다. 한글과 PDF는 먼저 terms에 핵심 낱말을 여러 개 넣으면 분과·쪽 번호·문맥을 줍니다. page에 그 쪽 번호를 하나 넣어 필요한 쪽만 읽으세요. 답의 첫 줄에는 top을, 줄 끝에는 cite를 그대로 씁니다. 근거 파일이 둘 이상이면 cite 대신 citeWithName을 씁니다. next는 같은 조건에서 이어 찾을 offset입니다.',
       {
         ...file,
         offset: z.number().int().nonnegative().optional(),

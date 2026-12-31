@@ -1,8 +1,10 @@
-import { open } from 'node:fs/promises'
-import { basename, extname, resolve } from 'node:path'
+import { lstat, open, readdir } from 'node:fs/promises'
+import { basename, dirname, extname, join, resolve } from 'node:path'
+import { codeWrites } from './command-code-writes.mjs'
 import { reviewCode } from './command-language.mjs'
 import { schoolCommandCopy } from './command-copy.mjs'
 import { protectedPlace } from './command-scope.mjs'
+import { shellWrites } from './command-shell-writes.mjs'
 
 const remove =
   /\b(?:Remove-Item|Clear-Content|del|erase|rd|rmdir|rm|ri|clc|rmtree|rmSync|rmdirSync|unlinkSync|unlink|Delete|DeleteFile|DeleteFolder)\b|\brobocopy\b[^\r\n]*\/(?:MIR|PURGE)\b/i
@@ -52,6 +54,29 @@ async function readScript(path) {
   }
 }
 
+// '*' in the last part stands for a value that is only known when the command runs.
+async function placeAt(path, wild) {
+  const info = await lstat(path).catch((error) =>
+    ['ENOENT', 'EINVAL'].includes(error.code) ? undefined : error
+  )
+  if (info) {
+    return info instanceof Error || !info.isDirectory() ? 'file' : 'folder'
+  }
+  const name = wild ? basename(path).replace(/\[[^\]]*\]/g, '?') : basename(path)
+  if (!/[*?]/.test(name)) {
+    return
+  }
+  const shape = name
+    .replace(/[.+^${}()|\\[\]]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.')
+  const names = await readdir(dirname(path)).catch((error) =>
+    error.code === 'ENOENT' ? [] : ['*']
+  )
+  const matches = new RegExp(`^${shape}$`, 'i')
+  return names.some((one) => one === '*' || matches.test(one)) ? 'file' : undefined
+}
+
 function nativePaths(tool, args, scopeCwd) {
   if (tool === 'apply_patch') {
     return Array.from(
@@ -83,6 +108,7 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
   let where
   let deny = false
   let deletion = false
+  let overwrites
   let action =
     {
       read: '읽기',
@@ -124,6 +150,39 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
       ask('바로가기의 목적지를 확인해야 합니다', path)
     }
     return check
+  }
+  function changes(why, path) {
+    if (!reason) {
+      action = '파일 내용 바꾸기'
+      overwrites = path
+    }
+    ask(why, path)
+  }
+  const unclearWrite = () => changes('어느 파일의 내용을 바꿀지 미리 알 수 없습니다')
+  // Making a new file is fine. Replacing what a file already holds needs a yes.
+  async function writeTo(text, { from, wild } = {}) {
+    // Windows drops spaces and dots at the end of a name.
+    const value = text.replace(/(?<=[^\\/. ])[. ]+(?=[\\/]|$)/g, '')
+    if (
+      (wild ? /[*?[]/ : /[*?]/).test(dirname(value)) ||
+      value.replace(/^[a-z]:/i, '').includes(':')
+    ) {
+      unclearWrite()
+      return
+    }
+    const check = await pathOf(value)
+    if (!check || check.reason || check.deny) {
+      return
+    }
+    let path = check.path
+    let place = await placeAt(path, wild)
+    if (place === 'folder' && from) {
+      path = join(path, from)
+      place = await placeAt(path, wild)
+    }
+    if (place) {
+      changes('이미 있는 파일의 내용이 없어지거나 바뀔 수 있습니다', path)
+    }
   }
   async function reviewScript(name) {
     const target = await pathOf(name)
@@ -175,7 +234,9 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
       action = '자료 보내기'
       ask('자료가 인터넷이나 다른 컴퓨터로 나갈 수 있습니다')
     }
-    const checkedText = restricted ? text.replace(/\b(?:os\.)?path\.join\b/gi, '') : text
+    // '%Y-%m-%d' is a date shape, not a variable of the computer.
+    const undated = text.replace(/\bstrftime\(\s*'[^'"]*'/g, 'strftime(')
+    const checkedText = restricted ? undated.replace(/\b(?:os\.)?path\.join\b/gi, '') : undated
     if (dynamic.test(code ? checkedText : checkedText.replace(/\[string\]::Join\s*(?=\()/gi, ''))) {
       ask('실행할 때 파일 위치나 명령을 만듭니다')
     }
@@ -204,6 +265,13 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
         )
       ) {
         ask('코드가 작업 폴더 밖이나 다른 프로그램에 닿습니다')
+      }
+      const { targets, unknown } = codeWrites(text, code === 'python')
+      if (unknown) {
+        unclearWrite()
+      }
+      for (const target of targets) {
+        await writeTo(target)
       }
       await reviewCode(text, { python: code === 'python', pathOf, reviewScript, ask, restricted })
       return
@@ -291,6 +359,19 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
         await pathOf(value)
       }
     }
+    const start = cwd
+    await shellWrites(shell, {
+      vars,
+      write: (value, more) => writeTo(value, { from: more?.from, wild: true }),
+      cd: (value) => {
+        if (value) {
+          cwd = resolve(cwd, value)
+        }
+      },
+      unclear: (kind) =>
+        kind === 'read' ? ask('어느 파일을 열지 미리 알 수 없습니다') : unclearWrite()
+    })
+    cwd = start
     let first = true
     let interpreter
     let inline = false
@@ -459,6 +540,7 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
       reason,
       where,
       deletion,
+      overwrites,
       checked: [...seen.keys()]
     })
   }

@@ -232,7 +232,35 @@ function snippet(text, needle) {
   }
   return body.slice(Math.max(0, map[idx] - 52), map[idx + needle.length - 1] + 80)
 }
-export function pageAnswer(name, pages, { page, terms, offset = 0 } = {}) {
+const bare = (name) => name.replace(/\.(pdf|hwpx?)$/i, '').trim()
+
+// Pages are counted as the file opens. A steady gap to the printed numbers is told once, at the top.
+export function printedGap(pages) {
+  const gaps = new Set(pages.filter((p) => p.paper).map((p) => p.page - p.paper))
+  return gaps.size > 1 ? undefined : ([...gaps][0] ?? 0)
+}
+export function sourceLine(name, pages) {
+  const gap = printedGap(pages)
+  const printed =
+    gap === undefined
+      ? '종이에 찍힌 쪽 번호는 이와 다릅니다.'
+      : `종이에 찍힌 쪽 번호는 이보다 ${Math.abs(gap)} ${gap > 0 ? '작습니다' : '큽니다'}.`
+  return `근거: ${name}${gap === 0 ? '' : ` (쪽은 파일을 열었을 때의 순서입니다. ${printed})`}`
+}
+// The fewest last words of the file name that no other file shares.
+export function shortName(name, others = []) {
+  const parts = bare(name).split(/[\s_]+/)
+  const rest = others.filter((other) => other !== name).map((other) => compact(bare(other)))
+  for (let n = 1; n < parts.length; n++) {
+    const label = parts.slice(-n).join(' ')
+    const plain = compact(label)
+    if (/[가-힣a-z]{2}/.test(plain) && !rest.some((other) => other.includes(plain))) {
+      return label
+    }
+  }
+  return bare(name)
+}
+export function pageAnswer(name, pages, { page, terms, offset = 0 } = {}, others = []) {
   if (!Number.isSafeInteger(offset) || offset < 0) {
     throw new Error('이어 읽을 위치를 확인해 주세요.')
   }
@@ -245,6 +273,8 @@ export function pageAnswer(name, pages, { page, terms, offset = 0 } = {}) {
     throw new Error('찾을 낱말을 짧게 적어 주세요.')
   }
   const count = pages.length
+  const top = sourceLine(name, pages)
+  const uneven = printedGap(pages) === undefined
   if (page == null) {
     const words = (terms ?? []).map(compact).filter(Boolean)
     const hits = []
@@ -256,7 +286,7 @@ export function pageAnswer(name, pages, { page, terms, offset = 0 } = {}) {
       }
       hits.push({
         page: p.page,
-        paper: p.paper,
+        ...(uneven && p.paper ? { printed: p.paper } : {}),
         section: p.section,
         words: found.length,
         excerpt: snippet(p.text, found[0])
@@ -266,18 +296,19 @@ export function pageAnswer(name, pages, { page, terms, offset = 0 } = {}) {
     return {
       name,
       count,
+      top,
       total: hits.length,
       hits: hits.slice(offset, offset + 12),
       ...(hits.length > offset + 12 ? { next: offset + 12 } : {}),
       notice: hits.length
-        ? '관련 분과를 확인한 뒤 page에 필요한 파일 쪽 번호 하나를 넣으세요.'
+        ? '관련 분과를 확인한 뒤 page에 필요한 쪽 번호 하나를 넣어 읽으세요. 여기 보인 앞뒤 글만으로 답하지 않습니다.'
         : '해당 낱말이 없습니다. 다른 낱말도 확인하세요.'
     }
   }
   if (!Number.isInteger(page) || page < 1 || page > count) {
     throw new Error('파일의 쪽 번호를 다시 확인해 주세요.')
   }
-  const { text, paper, section } = pages[page - 1]
+  const { text, section } = pages[page - 1]
   if (!text) {
     throw new Error(noText)
   }
@@ -291,9 +322,12 @@ export function pageAnswer(name, pages, { page, terms, offset = 0 } = {}) {
   return {
     name,
     count,
+    page,
     section,
-    source: `(${name} 파일 ${page}쪽${paper ? `, 종이 ${paper}쪽` : ''})`,
-    text: text.slice(offset, end),
+    top,
+    cite: `(${page}쪽)`,
+    citeWithName: `(${shortName(name, others)} ${page}쪽)`,
+    text: `[${page}쪽 시작]\n${text.slice(offset, end)}\n[${page}쪽 ${end < text.length ? '다음에 이어짐' : '끝'}]`,
     ...(end < text.length ? { next: end } : {})
   }
 }
