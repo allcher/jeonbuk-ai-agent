@@ -1,4 +1,4 @@
-# 전북AI 에이전트
+# 전북AI에이전트(가제)
 
 > **이 프로젝트는 [Orca](https://github.com/stablyai/orca)를 포크해서 만들고 있습니다.**
 > Orca는 Lovecast Inc.가 MIT 라이선스로 공개한 오픈소스입니다. 원본의 저작권 표시와 라이선스는 [LICENSE](LICENSE)에 그대로 있고, 원본 소개글은 [README.orca.md](README.orca.md)에 있습니다.
