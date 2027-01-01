@@ -9,6 +9,7 @@ import { joinScraps, misplacedPointers, resultRow } from '../../../src/main/jeon
 import { documentFonts } from '../../../src/main/jeonbuk/hwpx-fonts.mjs'
 import { linesOf } from '../../../src/main/jeonbuk/hwpx-pages.mjs'
 import { checkRewrites, groupNotes } from './hwpx-polish-rewrites.mjs'
+import { checkFollowUps } from './hwpx-polish-followup.mjs'
 import { makeHwpx, tableReport } from '../../../src/main/jeonbuk/hwpx.mjs'
 import { explain, locations } from '../../../src/main/jeonbuk/locations.mjs'
 import { openWorkspaceService } from '../../../src/main/jeonbuk/workspace-service.mjs'
@@ -589,6 +590,7 @@ await check('앞에서 보던 문서의 모양은 그대로임', async () => {
   assert.equal(tableReport(makeHwpx([{ type: 'title', text: '통신문' }])), '')
 })
 await checkRewrites({ check, open, pages, images, base, change, says })
+await checkFollowUps({ base, service, check, original: request.original })
 service.close?.()
 console.log(`${count - failures.length}/${count} 통과. 쪽 그림 ${images}`)
 process.exit(failures.length ? 1 : 0)

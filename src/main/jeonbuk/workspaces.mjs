@@ -571,6 +571,7 @@ export function createWorkspaces({
     catalog,
     mailLimit,
     sources: documents.sources,
+    rememberMessages: documents.rememberMessages,
     delegations,
     activity,
     tickets,

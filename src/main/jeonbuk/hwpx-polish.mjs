@@ -9,7 +9,7 @@ const units =
   '학년도|차시|학년|학급|교시|시간|가지|모둠|문항|문제|학기|명|개|번|회|반|점|권|쪽|분|초|시|일|월|년|주|%|℃|도|cm|mm|km|kg|mL|m|g|L|원|건|팀|곳|차|위|배|세|살|대|장|호'
 const amounts = new RegExp(`(?<![\\d.,])(\\d[\\d,]*(?:\\.\\d+)?)\\s*(${units})?`, 'gu')
 const mark = /^\s*[（(]\s*(예시|가상|추정|잠정|모의|예정)\s*[)）]/u
-const listNumber = /^\s*(?:\d{1,2}[.)]|[①-⑳])\s*/u
+const listNumber = /^\s*(?:\d{1,3}[.)](?!\d)|[①-⑳])\s*/u
 
 function amountsIn(text) {
   const line = text.replace(listNumber, (found) => ' '.repeat(found.length))
@@ -65,7 +65,28 @@ export function readOriginal(text) {
       order.push({ line: line.trim() })
     }
   }
-  return { lines, tables, order }
+  const lead = order[1]?.rows
+  const polished = lead?.length === 1 && lead[0].length === 2 && !lead[0][0] && !!lead[0][1]
+  return { lines, tables, order, polished }
+}
+
+// drawNumbers writes one or two merged heading rows, then a blank spacer before each bar.
+function barTable(rows) {
+  const width = rows[0].length
+  const head = rows.length % 2 ? 1 : 2
+  return (
+    width >= 3 &&
+    rows.length >= 3 &&
+    rows.every((row, i) => {
+      if (row.length !== width || row.slice(1, -1).some(Boolean)) {
+        return false
+      }
+      if (i < head) {
+        return row[0] && !row.at(-1)
+      }
+      return (i - head) % 2 ? row[0] && /^\d/u.test(row.at(-1)) : !row[0] && !row.at(-1)
+    })
+  )
 }
 
 function blockTable(block) {
@@ -109,7 +130,44 @@ function rowKept(row, written) {
   return Math.min(...kept) >= 0.25 && kept.reduce((sum, part) => sum + part, 0) >= row.length * 0.5
 }
 
-function missingRows(original, blocks) {
+function singleMentions(request, original, blocks) {
+  const once = new Set()
+  for (const { key, end } of amountsIn(request)) {
+    if (
+      !/^(?:\(예시\))?[’”'"]?[은는을를]?\s*(?:딱\s*)?(?:한|1)\s*번만(?![^.\n]{0,10}지\s*마)/u.test(
+        request.slice(end)
+      )
+    ) {
+      continue
+    }
+    const count = (lines) => lines.flatMap(amountsIn).filter((item) => item.key === key).length
+    if (
+      count([...original.lines, ...original.tables.flat(2)]) > 1 &&
+      count(wordsOf(blocks)) === 1
+    ) {
+      once.add(key)
+    }
+  }
+  return once
+}
+
+// Only an emptied cell can be a removed repetition. Its row still has to be there.
+function omittedRepeat(row, cells, once) {
+  if (!once.size || cells.length !== 2 * row.length) {
+    return false
+  }
+  const written = cells.slice(row.length)
+  const rest = row.filter((cell, i) => {
+    const [value] = amountsIn(cell)
+    const numberOnly =
+      value && cell.startsWith(value.text) && /^(?:\(예시\))?$/u.test(cell.slice(value.end).trim())
+    return written[i].text || !numberOnly || !once.has(value.key)
+  })
+  return rest.length > 0 && rest.length < row.length && rowKept(rest, written)
+}
+
+function missingRows(original, blocks, request) {
+  const once = singleMentions(request, original, blocks)
   const describe = (text) => ({ text, numbers: amountKeys(text), pairs: pairsOf(text) })
   // The bars repeat a table's numbers; they do not stand in for the table.
   const tables = blocks
@@ -119,10 +177,20 @@ function missingRows(original, blocks) {
       return block.rows.map((row) => [...headers, ...row.map(describe)])
     })
   const missing = []
-  for (const [headers, ...rows] of original.tables) {
+  const bars = blocks.filter(isNumbers).map((block) =>
+    blockTable(block)
+      .slice(2)
+      .map((row) => row.map(describe))
+  )
+  for (const table of original.tables) {
+    const [headers, ...rows] = table
     const full = rows.map((row) => row.filter(Boolean)).filter((row) => row.length > 1)
-    const lostIn = (written) => full.filter((row) => !written.some((cells) => rowKept(row, cells)))
-    const [lost] = [full, ...tables.map(lostIn)].sort((x, y) => x.length - y.length)
+    const lostIn = (written) =>
+      full.filter(
+        (row) => !written.some((cells) => rowKept(row, cells) || omittedRepeat(row, cells, once))
+      )
+    const candidates = barTable(table) ? [...tables, ...bars] : tables
+    const [lost] = [full, ...candidates.map(lostIn)].sort((x, y) => x.length - y.length)
     if (lost.length > 1 && lost.length === full.length) {
       const text = headers.filter(Boolean).join(', ')
       missing.push({ kind: '표', text, detail: `${lost.length}줄짜리 표가 통째로 빠졌습니다.` })
@@ -135,8 +203,23 @@ function missingRows(original, blocks) {
   return missing
 }
 
-const missingRules = (original, blocks) =>
-  lostFacts(original.lines, blocks).map(({ kind, text }) => ({
+// A quoted correction is evidence only for the exact words replaced in this turn.
+function requestedLines(lines, request, blocks) {
+  const changes =
+    /[‘“"']([^’”"'\n]+)[’”"']\s*(?:[은는을를]|대신|에서|이?라는\s*(?:문장|말|부분)[은는을를]?)?\s*[‘“"']([^’”"'\n]+)[’”"']\s*(?:으?로\s*)?(?:바꿔|바꾸어|고쳐|수정해|교체해|써|적어)(?![^.\n]{0,8}지\s*마)/gu
+  for (const [, old, replacement] of request.matchAll(changes)) {
+    if (
+      lines.filter((line) => line.includes(old)).length === 1 &&
+      wordsOf(blocks).some((text) => text.includes(replacement))
+    ) {
+      lines = lines.map((line) => line.replace(old, () => replacement))
+    }
+  }
+  return lines
+}
+
+const missingRules = (original, blocks, request) =>
+  lostFacts(requestedLines(original.lines, request, blocks), blocks).map(({ kind, text }) => ({
     kind,
     text,
     detail: '이 뜻을 담은 문장이 새 글에 없습니다.'
@@ -265,10 +348,10 @@ const program = /프로그램|소프트웨어|웹\s?앱|누리집|게임을 만/
 export function comparePolished(
   blocks,
   { text, pictures },
-  { moved, asked, refused, report, unread = [] }
+  { moved, asked, refused, report, followUp, request = '', unread = [] }
 ) {
   const original = readOriginal(text)
-  const first = !refused.has('style')
+  const first = !followUp && !refused.has('style')
   // A number block that was refused for its shape still shows its numbers.
   const unnamed = unread.filter((block) => block.type === 'numbers')
   const shownAnyway = unnamed.flatMap(({ bars, unit = '', total }) =>
@@ -277,9 +360,10 @@ export function comparePolished(
     )
   )
   const known = amountKeys(asked)
+  const instruction = followUp ? request : ''
   const found = [
-    ...missingRows(original, blocks),
-    ...missingRules(original, blocks),
+    ...missingRows(original, blocks, instruction),
+    ...missingRules(original, blocks, instruction),
     ...missingAmounts(original, blocks, known).filter(
       (item) => item.kind !== '수' || !shownAnyway.includes(squeeze(item.text))
     )
@@ -302,13 +386,13 @@ export function comparePolished(
   }
   const notes = []
   const lead = blocks.find((block) => block.type === 'lead')
-  const unclear = lead && leadProblem(lead.text, original)
+  const unclear = !followUp && lead && leadProblem(lead.text, original)
   if (unclear && first) {
     report(lead, unclear)
   } else if (unclear) {
     notes.push('첫 줄에 무엇을 만들었는지 잘 드러나는지 확인해 주세요.')
   }
-  for (const wrong of misplacedPointers(original, blocks)) {
+  for (const wrong of followUp ? [] : misplacedPointers(original, blocks)) {
     if (!first) {
       notes.push(
         `‘${short(wrong.sentence)}’에서 ‘${wrong.said}’라는 말이 맞는 자리를 가리키는지 봐 주세요.`
@@ -356,7 +440,12 @@ export function comparePolished(
       )
     }
   }
-  if (!blocks.some((block) => block.type === 'photo') && program.test(text) && !shown.length) {
+  if (
+    !followUp &&
+    !blocks.some((block) => block.type === 'photo') &&
+    program.test(text) &&
+    !shown.length
+  ) {
     notes.push('프로그램 화면 사진을 이 폴더에 넣어 주시면 보고서에 넣겠습니다.')
   }
   return notes

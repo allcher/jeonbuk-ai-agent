@@ -231,7 +231,9 @@ const amounts = (text) =>
 function clausesOf(lines) {
   const clauses = []
   for (const line of lines) {
-    for (const sentence of line.split(sentenceEnd)) {
+    // A saved list or heading contains its marker. A submitted block only carries the words.
+    const content = line.replace(/^\s*(?:\d{1,3}[.)](?!\d)|[①-⑳•□])\s*/u, '')
+    for (const sentence of content.split(sentenceEnd)) {
       let open
       for (const part of sentence.replace(/\.$/u, '').split(ending)) {
         const words = wordsIn(part)
@@ -274,7 +276,7 @@ function sentencesOf(blocks) {
     if (block.type === 'table') {
       found.push(...block.rows.map((row) => row.join(' ')))
     } else if (typeof block.text === 'string' && /^(?:number|bullet)$/.test(block.type)) {
-      found.push(`${above} ${block.text}`)
+      found.push(block.text, `${above} ${block.text}`)
     } else if (typeof block.text === 'string') {
       above = block.text
       const parts = block.text.split(sentenceEnd)

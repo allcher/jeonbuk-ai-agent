@@ -7,6 +7,7 @@ import { makeHwpx } from './hwpx.mjs'
 import { shortLastPage } from './hwpx-pages.mjs'
 import { readOriginal } from './hwpx-polish.mjs'
 import { rewrites } from './hwpx-rewrite.mjs'
+import { draftHistory } from './hwpx-history.mjs'
 
 /** The font most of the text is written in, when it is one we can write with. */
 function bodyFont(bytes) {
@@ -46,7 +47,11 @@ const polishing = /다듬|매만|손봐|손질|보기 좋게|한눈에|읽기 �
 
 export function hwpxHints(root, parts, name) {
   const text = excerpt(documentPath(root, parts, name))
-  return rewrites(readOriginal(text))
+  const original = readOriginal(text)
+  if (original.polished) {
+    return ''
+  }
+  return rewrites(original)
     .slice(0, 8)
     .map(({ hint }) => hint)
     .join('\n')
@@ -68,28 +73,37 @@ export function createDrafts() {
   const memories = new WeakMap()
   function memory(signal) {
     if (!memories.has(signal)) {
-      memories.set(signal, { originals: new Map(), reviews: new Map(), read: new Set() })
+      memories.set(signal, { history: draftHistory(), reviews: new Map(), read: new Set() })
     }
     return memories.get(signal)
   }
   return {
-    async advise(reply, source, signal, key, load) {
-      if (!polishing.test(source) || memory(signal).read.has(key)) {
+    replay(signal, messages) {
+      memory(signal).history.replay(messages ?? [])
+    },
+    async advise(reply, source, signal, folders, load) {
+      const { history, read } = memory(signal)
+      const key = JSON.stringify([folders, reply.name])
+      if (
+        !polishing.test(source) ||
+        read.has(key) ||
+        history.resolve({ original: reply.name, folders }).followUp
+      ) {
         return
       }
       const hints = await load()
-      memory(signal).read.add(key)
+      read.add(key)
       if (hints) {
         reply['고쳐 쓸 문장'] = hints
       }
     },
     async check(args, source, signal, load, preview) {
-      const { originals, reviews } = memory(signal)
-      const title = Array.isArray(args.blocks)
-        ? args.blocks.find((block) => block?.type === 'title')?.text
-        : undefined
-      const original = args.original ?? originals.get(title)
-      if (original === undefined && polishing.test(source) && /\.hwpx?\b/i.test(source)) {
+      const { history, reviews } = memory(signal)
+      const { original, followUp, request, ambiguous } = history.resolve(args)
+      if (
+        original === undefined &&
+        (ambiguous || (polishing.test(source) && /\.hwpx?\b/i.test(source)))
+      ) {
         throw new DraftError(
           '문서를 저장하지 않았습니다. 있던 문서를 다듬는 일이면 original에 그 파일 이름을 적고, 새로 쓰는 문서면 original을 빈 글자로 두어 다시 보내 주세요.'
         )
@@ -99,7 +113,8 @@ export function createDrafts() {
       const polish = original ? found : undefined
       const key = JSON.stringify([args.folders ?? [], original])
       const refused = reviews.get(key) ?? new Map()
-      const pending = polish && !refused.has('style') ? [] : undefined
+      const continuing = polish && (followUp || readOriginal(polish.text).polished)
+      const pending = polish && !continuing && !refused.has('style') ? [] : undefined
       if (polish) {
         reviews.set(key, refused)
       }
@@ -115,11 +130,10 @@ export function createDrafts() {
         pictures: found.pictures,
         refused,
         pending,
+        followUp: continuing,
+        request,
         asked: source
       })
-      if (original && title) {
-        originals.set(title, original)
-      }
       const kept = documentFonts.includes(found.font) ? found.font : undefined
       const font = args.font ?? kept ?? defaultFont
       if (pending) {
@@ -143,6 +157,10 @@ export function createDrafts() {
       return {
         blocks,
         font,
+        saved() {
+          history.remember(args, original)
+          reviews.delete(key)
+        },
         tell: lines.length ? lines.join('\n') : undefined
       }
     }

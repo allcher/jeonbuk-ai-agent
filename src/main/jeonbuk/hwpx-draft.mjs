@@ -308,7 +308,7 @@ function inspect(input, worksheet, name, source, options = {}) {
   const invalid = issues.length
   let notes = []
   if (options.polish) {
-    const first = !options.refused.has('style')
+    const first = !options.followUp && !options.refused.has('style')
     if (first && !blocks.some((block) => block.type === 'lead')) {
       report(undefined, leadProblem(undefined, readOriginal(options.polish.text)))
     }
@@ -385,8 +385,10 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
   let written = blocks
   let restored = 0
   let kept = []
+  let followUp = found.followUp
   if (polish && Array.isArray(blocks)) {
     const original = readOriginal(polish.text)
+    followUp ??= original.polished
     ;({ blocks: written, count: restored } = restoreMarks(nameNumbers(blocks, original), original))
     kept = droppedLines(original, written)
   }
@@ -401,6 +403,8 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
       pictures,
       refused,
       pending: found.pending,
+      followUp,
+      request: found.request,
       kept,
       asked: found.asked ?? '',
       moved: (Array.isArray(moved) ? moved : []).filter(
@@ -412,6 +416,12 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
       )
     }
   )
-  const arranged = polish && arrange(splitParagraphs(written), kept)
-  return { blocks: polish ? joinScraps(arranged) : written, notes, restored, kept }
+  if (polish) {
+    const parts = splitParagraphs(written)
+    written = followUp && !kept.length ? parts : arrange(parts, kept)
+    if (!followUp) {
+      written = joinScraps(written)
+    }
+  }
+  return { blocks: written, notes, restored, kept }
 }

@@ -23,7 +23,6 @@ import { planCommandBackup } from './command-backup.mjs'
 import { scriptRuntime } from './script-runtime.mjs'
 import { schoolWorkroom } from './workroom-root.mjs'
 
-import { sourceText } from './print-fields.mjs'
 import { secretary } from './activity.mjs'
 function selfCheck(profile) {
   const dir = mkdtempSync(join(profile, 'check-'))
@@ -402,7 +401,7 @@ export async function startBridge({
       const { row, signal: session } = lease
       engineFinished(session)
       if (!teacher) {
-        rooms.sources.set(session, sourceText(body.messages))
+        rooms.rememberMessages(session, body.messages)
       }
       const turn = teacher ? rooms.turn(session, req.headers['x-jbai-turn']) : undefined
       if (chat && ['image', 'video'].includes(selected.kind)) {
@@ -413,7 +412,7 @@ export async function startBridge({
       }
       if (turn) {
         tickets.mark(ticket, turn)
-        rooms.sources.set(session, sourceText(body.messages))
+        rooms.rememberMessages(session, body.messages)
         if (row.role === 'assistant') {
           body.system = secretary(catalog)
         } else {

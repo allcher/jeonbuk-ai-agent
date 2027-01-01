@@ -25,6 +25,7 @@ export function readChat(wire) {
       const parts = message.tool_calls.map((call) => ({
         type: 'tool_use',
         name: call.function.name,
+        ...(call.function.name === 'school_hwpx' ? { input: call.function.arguments } : {}),
         id: call.id
       }))
       messages.push({ role, content: parts })

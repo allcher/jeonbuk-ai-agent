@@ -1,6 +1,7 @@
 import { isPaged, pageAnswer } from './page-reader.mjs'
 import { checkCitations } from './citations.mjs'
 import { createDrafts } from './hwpx-source.mjs'
+import { sourceText } from './print-fields.mjs'
 
 export function createDocumentTools(
   { folders, catalog, binding, rootOf },
@@ -8,6 +9,10 @@ export function createDocumentTools(
 ) {
   const sources = new WeakMap()
   const drafts = createDrafts()
+  function rememberMessages(signal, messages) {
+    sources.set(signal, sourceText(messages))
+    drafts.replay(signal, messages)
+  }
   const references = new Map()
   async function verifyCitations(text) {
     const documents = []
@@ -42,7 +47,7 @@ export function createDocumentTools(
     const reply = pageAnswer(args.name, pages, args, others)
     const key = JSON.stringify([row.id, parts, args.name])
     if (/\.hwpx?$/i.test(args.name)) {
-      await drafts.advise(reply, sources.get(signal) ?? '', signal, key, () =>
+      await drafts.advise(reply, sources.get(signal) ?? '', signal, parts, () =>
         run('hwpxHints', parts, args.name)
       )
     }
@@ -58,7 +63,7 @@ export function createDocumentTools(
     }
     standards?.check(args)
     const { name, worksheet } = args
-    const { blocks, font, tell } = await drafts.check(
+    const { blocks, font, tell, saved } = await drafts.check(
       args,
       sources.get(signal) ?? '',
       signal,
@@ -67,6 +72,7 @@ export function createDocumentTools(
     )
     if (args.replace !== true) {
       const result = await record('hwpx', '만듦', parts, name, blocks, false, worksheet, font)
+      saved()
       filesChanged()
       return { result, name, folders: parts, tell }
     }
@@ -75,7 +81,8 @@ export function createDocumentTools(
       return declined
     }
     const result = await record('apply', '고침', change)
+    saved()
     return [`${result}${change.tables}`, tell].filter(Boolean).join('\n')
   }
-  return { sources, verifyCitations, read, search, write }
+  return { sources, rememberMessages, verifyCitations, read, search, write }
 }
