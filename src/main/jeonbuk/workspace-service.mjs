@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { DraftError } from './hwpx-draft.mjs'
 
 // Sorting, assessment documents and batch undo already notify through the workspace controller.
 const fileWrites = new Set([
@@ -30,9 +31,9 @@ export function openWorkspaceService(
   }
   worker.on('error', stop)
   worker.on('exit', stop)
-  worker.on('message', ({ result, error }) => {
+  worker.on('message', ({ result, error, draft }) => {
     if (error) {
-      pending?.reject(new Error(error))
+      pending?.reject(draft ? new DraftError(error) : new Error(error))
     } else {
       pending?.resolve(result)
     }

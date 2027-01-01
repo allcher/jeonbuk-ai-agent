@@ -1,4 +1,6 @@
 import { hwpxHints, hwpxPreview, hwpxSource } from './hwpx-source.mjs'
+import { saveApproval } from './hwpx-approval.mjs'
+import { DraftError } from './hwpx-draft.mjs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { isNativeHome, nativeHomeRoot, NativeHomeFiles } from './native-home.mjs'
 import { createRequire } from 'node:module'
@@ -77,6 +79,7 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
           'read',
           'pages',
           'showHangul',
+          'approval',
           'hwpx'
         ].includes(method)) &&
       isNativeHome(profile, root)
@@ -162,6 +165,9 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
       case 'adoptRecords':
         result = adoptRecords(profile, path, args[0])
         break
+      case 'approval':
+        result = await saveApproval(files, ...args)
+        break
       case 'hwpxSource':
         result = hwpxSource(files.root(), ...args)
         break
@@ -216,6 +222,6 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
     }
     parentPort.postMessage({ result })
   } catch (error) {
-    parentPort.postMessage({ error: explain(error) })
+    parentPort.postMessage({ error: explain(error), draft: error instanceof DraftError })
   }
 })

@@ -1,6 +1,7 @@
 import { isPaged, pageAnswer } from './page-reader.mjs'
 import { checkCitations } from './citations.mjs'
 import { createDrafts } from './hwpx-source.mjs'
+import { DraftError } from './hwpx-draft.mjs'
 import { sourceText } from './print-fields.mjs'
 
 export function createDocumentTools(
@@ -63,6 +64,26 @@ export function createDocumentTools(
     }
     standards?.check(args)
     const { name, worksheet } = args
+    if (args.approval !== undefined) {
+      const { result, tell } = await record(
+        'approval',
+        '만듦',
+        parts,
+        args,
+        args.approval?.plan ? '' : (sources.get(signal) ?? '')
+      )
+      filesChanged()
+      return { result, name, folders: parts, tell }
+    }
+    const namedDraft = /기안(?:문|서)?(?:[ _-]*\(?초안\)?)?\.hwpx$/i.test(name)
+    const internal =
+      Array.isArray(args.blocks) &&
+      args.blocks.some((b) => /^수신\s*[:：]?\s*내부결재\s*$/.test(b?.text))
+    if (!args.original && !args.replace && (namedDraft || internal)) {
+      throw new DraftError(
+        '기안은 approval에 plan(근거 파일명, 없으면 빈 글자)을 넣고 title과 본문만 보내세요. 관련·부호·붙임·끝은 자동입니다.'
+      )
+    }
     const { blocks, font, tell, saved } = await drafts.check(
       args,
       sources.get(signal) ?? '',

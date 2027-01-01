@@ -3,7 +3,14 @@ import { accent, paleAccent, drawLead, drawNumbers, drawPhoto } from './hwpx-car
 import { columnFloors, emptyCell, pageLayout, prepareDraft } from './hwpx-draft.mjs'
 import { resultRow } from './hwpx-flow.mjs'
 import { defaultFont } from './hwpx-fonts.mjs'
-import { bodyBox, keepTogether, standardRow, tableCells, unitsPerPixel } from './hwpx-pages.mjs'
+import {
+  bodyBox,
+  keepTogether,
+  linesOf,
+  standardRow,
+  tableCells,
+  unitsPerPixel
+} from './hwpx-pages.mjs'
 const kinds = new Set(['title', 'heading', 'paragraph', 'number', 'bullet', 'check', 'signature'])
 function requireBlock(ok, message) {
   if (!ok) {
@@ -373,7 +380,21 @@ export function makeHwpx(blocks, worksheet = false, name = '', options = {}) {
   const doc = Reader.createEmpty()
   try {
     const { pairs, polished } = compose(doc, formatted, sheet, options)
-    const bytes = keepTogether(Reader, doc.exportHwpx(), pairs, polished)
+    let bytes = keepTogether(Reader, doc.exportHwpx(), pairs, polished)
+    if (options.approval) {
+      // After export a line can wrap one character earlier. Keep both spaces with 끝.
+      const saved = new Reader(bytes)
+      try {
+        const last = formatted.findLastIndex((block) => block.text?.endsWith('  끝.'))
+        const at = saved.getParagraphLength(0, last) - '  끝.'.length
+        if (linesOf(saved, last).at(-1).from >= at) {
+          saved.splitParagraph(0, last, at)
+          bytes = saved.exportHwpx()
+        }
+      } finally {
+        saved.free()
+      }
+    }
     if (bytes.length <= 4 * 1024 * 1024) {
       return Buffer.from(bytes)
     }

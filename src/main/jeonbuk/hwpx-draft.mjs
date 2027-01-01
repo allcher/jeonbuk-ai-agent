@@ -286,7 +286,7 @@ function inspect(input, worksheet, name, source, options = {}) {
   if (!Array.isArray(input) || !input.length) {
     throw new DraftError('문서 조각은 1개부터 120개까지 넣어 주세요.')
   }
-  const issues = []
+  const issues = options.issues ?? []
   const report = (block, message) => {
     const line =
       block?.at === undefined
@@ -350,7 +350,7 @@ function inspect(input, worksheet, name, source, options = {}) {
   if (options.pending && !invalid && issues.length === reviewed) {
     options.pending.push(...issues)
   } else {
-    requireReady(issues, options.polish ? issues.length : maxIssues)
+    requireReady(issues, options.polish || options.issues ? issues.length : maxIssues)
   }
   return { blocks: formatted, sheet, notes }
 }
@@ -373,7 +373,8 @@ export function requireReady(issues, limit = issues.length) {
   }
 }
 
-export const prepareDraft = (blocks, worksheet, name) => inspect(blocks, worksheet, name)
+export const prepareDraft = (blocks, worksheet, name, options) =>
+  inspect(blocks, worksheet, name, undefined, options)
 
 /**
  * Checks what the bot sent and returns what to save. `polish` holds the text and pictures of the

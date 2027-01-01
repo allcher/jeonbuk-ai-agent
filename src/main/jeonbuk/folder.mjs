@@ -434,15 +434,15 @@ export class FolderFiles {
     requireSafe(typeof name === 'string' && /\.hwpx?$/i.test(name), '한글 파일을 골라 주세요.')
     return renderHangul(contents(documentPath(this.root(), parts, name)), index)
   }
-  hwpx(category, name, blocks, replace = false, worksheet = false, font = undefined) {
+  hwpx(category, name, blocks, replace = false, worksheet = false, font, approval = false) {
     requireSafe(
       typeof name === 'string' && /\.hwpx$/i.test(name),
       '한글 파일 이름은 .hwpx로 끝나야 합니다.'
     )
     const dest = documentPath(this.root(), category, name)
-    const sheet = worksheet === true || /활동지|학습지|문제지/.test(name)
+    const sheet = !approval && (worksheet === true || /활동지|학습지|문제지/.test(name))
     const photo = (picture) => readPicture(this.root(), category, picture)
-    const make = () => makeHwpx(blocks, sheet, name, { font, photo })
+    const make = () => makeHwpx(blocks, sheet, approval ? '' : name, { font, photo, approval })
     if (!replace) {
       requireSafe(
         !check(dest, false, true),
