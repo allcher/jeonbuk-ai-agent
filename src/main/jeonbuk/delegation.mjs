@@ -1,7 +1,13 @@
 import { join } from 'node:path'
 import { read, save } from './folder.mjs'
 
-export function createDelegations(activity, profile, waitMs = 300_000, onLateReply = () => {}) {
+export function createDelegations(
+  activity,
+  profile,
+  waitMs = 300_000,
+  onLateReply = () => {},
+  checkForms
+) {
   const path = profile && join(profile, 'school-delegations.json')
   const waiting = new Map()
   const workers = new Map()
@@ -30,7 +36,7 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
   if (items.length) {
     persist()
   }
-  function waitForReply(id, owner, target, turn, signal) {
+  function waitForReply(id, owner, target, turn, signal, sources = []) {
     if (items.some((item) => item.id === id)) {
       throw new Error('이미 받은 부탁입니다.')
     }
@@ -53,7 +59,7 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
         })
       }, waitMs)
       timer.unref()
-      function finish(state, message) {
+      function finish(state, message, confirmed = []) {
         if (!waiting.delete(id)) {
           return
         }
@@ -75,6 +81,9 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
         if (missing.length) {
           message = [message, ...missing].join('\n')
         }
+        if (confirmed.length) {
+          message = [message, ...confirmed].join('\n')
+        }
         if (item.late) {
           item.pending = true
           if (state !== 'stopped') {
@@ -85,6 +94,7 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
           bot: target.name,
           state,
           message,
+          ...(confirmed.length ? { confirmed } : {}),
           file: item.file,
           files,
           ...(changes.length ? { tell: changes.join('\n') } : {})
@@ -94,7 +104,14 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
           onLateReply()
         }
       }
-      const task = { item, finish, target: target.botId, owner: owner.botId, files: new Set() }
+      const task = {
+        item,
+        sources,
+        finish,
+        target: target.botId,
+        owner: owner.botId,
+        files: new Set()
+      }
       waiting.set(id, task)
       for (const [active, worker] of workers) {
         if (worker.bot === task.target && worker.ids.has(id)) {
@@ -107,14 +124,18 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
       }
     })
   }
-  function reply(id, from, message) {
+  async function reply(id, from, message) {
     const task = waiting.get(id)
     if (!task || task.target !== from.botId) {
       throw new Error('이미 답했거나 끝난 요청입니다. 새 답을 보내지 마세요.')
     }
+    const confirmed = await checkForms?.(from, task.turn)
+    if (waiting.get(id) !== task) {
+      throw new Error('이미 답했거나 끝난 요청입니다. 새 답을 보내지 마세요.')
+    }
     const failed = /^(?:실패|처리 불가|오류)[:： ]/.test(message)
-    activity.record(from.name, failed ? '실패' : '답', '비서')
-    task.finish(failed ? 'failed' : 'done', message)
+    activity.record(from.name, failed ? '실패' : '답', '만능봇')
+    task.finish(failed ? 'failed' : 'done', message, confirmed)
     return { received: true }
   }
   function saved(row, parts, file, turn) {
@@ -132,7 +153,14 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
       }
     }
   }
-  function started(row, turn, text) {
+  function started(row, turn, text, last) {
+    const content = last?.role === 'user' ? last.content : ''
+    turn.request = Array.isArray(content)
+      ? content
+          .filter((p) => p.type === 'text')
+          .map((p) => p.text)
+          .join('\n')
+      : (content ?? '')
     const ids = new Set(text.match(/msg_[0-9a-f]{12}/g) ?? [])
     workers.set(turn, { bot: row.botId, ids })
     const assigned = []
@@ -174,6 +202,11 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
   }
   return {
     waitForReply,
+    sources(row, turn) {
+      return [...waiting.values()].flatMap((task) =>
+        turn && task.turn === turn && task.target === row.botId ? task.sources : []
+      )
+    },
     reply,
     saved,
     started,

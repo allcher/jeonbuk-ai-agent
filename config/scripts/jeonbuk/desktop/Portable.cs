@@ -21,7 +21,7 @@ internal static class Portable
     const string Title = "@PRODUCT@";
     const string Edition = "@EDITION@";
     const string ProgramFile = "@SHORT@.exe";
-    const string ExtractNotice = "압축을 먼저 풀어 주세요. 압축을 푼 폴더에서 " + Title + " 실행 파일을 다시 열어 주세요.";
+    const string ExtractNotice = "압축을 먼저 풀어 주세요. 압축을 푼 폴더에서 실행 파일을 다시 열어 주세요.";
     const string MoveNotice = "이 파일을 바탕 화면이나 쓰기 가능한 새 폴더로 옮긴 뒤 다시 켜 주세요.";
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -325,7 +325,7 @@ internal static class Portable
         }
     }
 
-    static void AfterStart(Process child, string active, string nonce)
+    static bool AfterStart(Process child, string active, string nonce)
     {
         try
         {
@@ -335,20 +335,21 @@ internal static class Portable
                 if (File.Exists(ack))
                 {
                     CheckDirectory(ack);
-                    if (File.ReadAllText(ack) != child.Id.ToString()) return;
+                    if (File.ReadAllText(ack) != child.Id.ToString()) return false;
                     File.Delete(ack);
                     using (var guard = new Mutex(false, @"Local\JeonbukClassroom02-runtime"))
                     {
-                        try { if (!guard.WaitOne(0)) return; } catch (AbandonedMutexException) { }
+                        try { if (!guard.WaitOne(0)) return true; } catch (AbandonedMutexException) { }
                         try { if (!child.HasExited) Collect(active); }
                         finally { guard.ReleaseMutex(); }
                     }
-                    return;
+                    return true;
                 }
                 Thread.Sleep(100);
             }
         }
         catch (Exception) { }
+        return child != null && !child.HasExited;
     }
 
     static void Unpack(string dest)
@@ -597,7 +598,7 @@ internal static class Portable
 #if SINGLE
             Application.EnableVisualStyles();
             string dir = CachedProgram();
-            if (dir == null) return 0;
+            if (dir == null) return 2;
 #endif
             var start = new ProcessStartInfo(Path.Combine(dir, ProgramFile));
             start.WorkingDirectory = dir;
@@ -609,15 +610,16 @@ internal static class Portable
                 start.Arguments = "--remote-debugging-port=0";
             }
 #if SINGLE
+            start.EnvironmentVariables["JBAI_PORTABLE"] = Assembly.GetExecutingAssembly().Location;
             string nonce = Guid.NewGuid().ToString("N");
             start.Arguments = (start.Arguments + " --jbai-launch=" + nonce).TrimStart();
-            using (var child = Process.Start(start)) AfterStart(child, dir, nonce);
+            using (var child = Process.Start(start)) return AfterStart(child, dir, nonce) ? 0 : 2;
 #else
             Process.Start(start);
-#endif
             return 0;
+#endif
         }
-        catch (OperationCanceledException) { return 0; }
+        catch (OperationCanceledException) { return 2; }
 #if SINGLE
         catch (SpaceError e) { return Fail(e.Message); }
 #endif

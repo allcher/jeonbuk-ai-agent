@@ -10,15 +10,35 @@ export class EngineTickets {
   }
   person(sessionId, text) {
     if (!this.nativeBot) {
-      return
+      const row = this.row(sessionId)
+      if (row?.role === 'folder') this.catalog.noteContact(row.botId, 'teacher')
+      if (row?.role !== 'assistant' || !/\bastra\b|아스트라/iu.test(text)) {
+        this.#prompts.delete(sessionId)
+        return
+      }
     }
     this.#prompts.delete(sessionId)
-    if (text && text.length <= 2000) {
+    if (text && (!this.nativeBot || text.length <= 2000)) {
       this.#prompts.set(sessionId, text.trim())
       if (this.#prompts.size > 32) {
         this.#prompts.delete(this.#prompts.keys().next().value)
       }
     }
+  }
+  // Mail and tool results may also appear as user messages. Only match a freshly admitted teacher request.
+  requestedAstra(sessionId, messages) {
+    const prompt = this.#prompts.get(sessionId)
+    this.#prompts.delete(sessionId)
+    const last = messages.at(-1)
+    if (!prompt || last?.role !== 'user') return false
+    const text =
+      typeof last.content === 'string'
+        ? last.content
+        : last.content
+            .filter((p) => p.type === 'text')
+            .map((p) => p.text)
+            .join('\n')
+    return text.includes(prompt)
   }
   row(sessionId) {
     const botId = this.sessionBot(sessionId)
@@ -35,7 +55,7 @@ export class EngineTickets {
   issue(sessionId, workspace) {
     const row = this.row(sessionId)
     if (!row) {
-      throw new Error('폴더에 연결된 봇이나 비서의 대화에서 시작해 주세요.')
+      throw new Error('폴더에 연결된 봇이나 만능봇의 대화에서 시작해 주세요.')
     }
     const ticket = randomUUID()
     const lease = {

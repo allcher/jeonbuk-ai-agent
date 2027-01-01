@@ -6,6 +6,9 @@ import { roomActionEvent } from './room-actions'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FolderPlus, Pencil, TriangleAlert } from 'lucide-react'
+import { schoolAssistant } from '#shared/jeonbuk'
+import { useBotHomeWorkers } from '@/components/bots/sidebar/ordering/use-bot-sidebar-arrangement'
+import { FolderBotGroup } from './FolderBotGroup'
 import type { Bot } from '#shared/bot-types'
 import type { SchoolRow } from '#shared/jeonbuk-folders'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
@@ -61,6 +64,13 @@ function RoomRow({
       entryKey={botRefKey(bot)}
       avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
       name={row.name}
+      displayTitle={
+        assistant
+          ? row.name === schoolAssistant.name
+            ? schoolAssistant.title
+            : row.name
+          : undefined
+      }
       nameMark={row.outside ? <TriangleAlert className="size-4" aria-label="작업실 밖" /> : null}
       workspaceId={workspaceId}
       hostId={bot.hostId}
@@ -80,7 +90,7 @@ function RoomRow({
         }
         if (assistant) {
           if (!(await folders.rename(bot, name))) {
-            throw new Error('비서 이름을 바꾸지 못했습니다.')
+            throw new Error('만능봇 이름을 바꾸지 못했습니다.')
           }
         } else {
           await folders.renameRoom(bot, row, name)
@@ -108,12 +118,14 @@ function RoomRow({
       line={
         row.outside ? (
           <span className="text-xs text-muted-foreground">작업실 밖</span>
+        ) : assistant && !home.isUnread && status !== 'working' && status !== 'permission' ? (
+          <span className="text-xs leading-4 text-muted-foreground">{schoolAssistant.hint}</span>
         ) : (
           <BotRowLineView
             line={line}
             unread={home.isUnread}
             now={now}
-            fallback={assistant && row.name !== '비서' ? '비서' : null}
+            fallback={assistant ? schoolAssistant.hint : null}
           />
         )
       }
@@ -128,6 +140,7 @@ function RoomRow({
 
 export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
   const ready = useAppStoreKey('persistedUIReady')
+  const sessionReady = useAppStoreKey('workspaceSessionReady')
   const active = useAppStoreKey('activeWorktreeId')
   const catalog = useBots(ready)
   const folders = useSchoolFolders()
@@ -142,6 +155,21 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
     [desk.rows, catalog]
   )
   const homes = useBotHomeWorkspaces(bots, groups)
+  const listed = useMemo(
+    () =>
+      desk.rows.flatMap((row) => {
+        const bot = bots.find((entry) => entry.id === row.botId)
+        const home =
+          bot &&
+          homes.find(
+            (h) => h.id === bot.folderWorkspaceId && (h.executionHostId ?? 'local') === bot.hostId
+          )
+        return bot && home ? [{ row, bot, home }] : []
+      }),
+    [bots, desk.rows, homes]
+  )
+  const folderRows = useMemo(() => listed.filter(({ row }) => row.role === 'folder'), [listed])
+  const workers = useBotHomeWorkers(folderRows)
   const [name, setName] = useState<string>()
   const [notice, setNotice] = useState('')
   const started = useRef(false)
@@ -149,25 +177,14 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
     if (!ready) {
       return
     }
-    let live = true
-    void school({ action: 'list' }).then(
-      () => {
-        if (live) {
-          void refresh()
-        }
-      },
-      () => {}
-    )
-    return () => {
-      live = false
-    }
+    void refresh()
   }, [ready, refresh])
   const assistant = bots.find((bot) =>
     desk.rows.some((row) => row.botId === bot.id && row.role === 'assistant')
   )
   const assistantReady = !!assistant && homes.some((h) => h.id === assistant.folderWorkspaceId)
   useEffect(() => {
-    if (!assistant || !assistantReady || started.current) {
+    if (!assistant || !assistantReady || !sessionReady || started.current) {
       return
     }
     started.current = true
@@ -176,7 +193,7 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
     if (!active || !bots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === active)) {
       openRoom(assistant, true, onOpen)
     }
-  }, [active, assistant, assistantReady, bots, desk.rows, onOpen])
+  }, [active, assistant, assistantReady, bots, desk.rows, onOpen, sessionReady])
   useEffect(() => {
     const handle = (event: Event) => {
       if ((event as CustomEvent).detail === 'create') {
@@ -189,27 +206,28 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
     window.addEventListener(roomActionEvent, handle)
     return () => window.removeEventListener(roomActionEvent, handle)
   }, [assistant, assistantReady, onOpen])
+  const room = ({ row, bot, home }: (typeof listed)[number]) => (
+    <RoomRow key={row.id} bot={bot} home={home} row={row} folders={folders} onOpen={onOpen} />
+  )
   return (
     <div className="min-h-0 flex-1 overflow-auto px-2 py-3 scrollbar-sleek">
+      {listed.filter(({ row }) => row.role === 'assistant').map(room)}
+      {desk.roomNotice && (
+        <p
+          className="mb-2 truncate px-2 text-xs text-muted-foreground"
+          title={desk.roomNotice.path}
+        >
+          {desk.roomNotice.text}
+        </p>
+      )}
       {scenes.standards && <StandardsCard />}
       {scenes.sort && <SortingCard folders={folders} />}
-      {desk.rows.map((row) => {
-        const bot = bots.find((b) => b.id === row.botId)
-        const home =
-          bot &&
-          homes.find(
-            (h) => h.id === bot.folderWorkspaceId && (h.executionHostId ?? 'local') === bot.hostId
-          )
-        return bot && home ? (
-          <RoomRow key={row.id} bot={bot} home={home} row={row} folders={folders} onOpen={onOpen} />
-        ) : null
-      })}
       {name === undefined ? (
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          className="mt-1 w-full justify-start"
+          className="mt-1 h-auto w-full justify-start py-2 text-left whitespace-normal break-keep"
           disabled={folders.busy || !assistant}
           onClick={() => {
             setNotice('')
@@ -217,7 +235,11 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
           }}
         >
           <FolderPlus className="size-4" />
-          폴더 만들기
+          <span>
+            할일 추가하기
+            <wbr />
+            (프로젝트 만들기)
+          </span>
         </Button>
       ) : (
         <form
@@ -237,8 +259,8 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
         >
           <Input
             autoFocus
-            aria-label="폴더 이름"
-            placeholder="폴더 이름"
+            aria-label="무슨 일인가요?"
+            placeholder="무슨 일인가요?"
             maxLength={60}
             value={name}
             disabled={folders.busy}
@@ -250,6 +272,9 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
               }
             }}
           />
+          <p className="text-xs break-keep text-muted-foreground">
+            만능봇에게 말해도 알아서 만들어요
+          </p>
           <div className="flex justify-end gap-1">
             <Button
               type="button"
@@ -261,7 +286,7 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
               취소
             </Button>
             <Button type="submit" size="sm" disabled={!name.trim() || folders.busy}>
-              만들기
+              할일 추가하기
             </Button>
           </div>
         </form>
@@ -271,6 +296,15 @@ export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
           {folders.warning || notice}
         </p>
       )}
+      <FolderBotGroup
+        entries={folderRows.map(({ home, bot }, i) => ({
+          unread: home.isUnread,
+          paused: bot.paused,
+          activity: workers[i]!
+        }))}
+      >
+        {folderRows.map(room)}
+      </FolderBotGroup>
     </div>
   )
 }

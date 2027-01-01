@@ -157,7 +157,7 @@ try {
     assert.equal(events[1].actor, leader.name)
     assert.equal(events[2].folder, row.name)
     assert.deepEqual(new Activity(profile).recent(), events)
-    assert.ok(!JSON.stringify(events).includes('2:30'))
+    assert.ok(!JSON.stringify(events.map(({ at: _at, ...event }) => event)).includes('2:30'))
     console.log(
       '비서 이름 변경과 중복 거절, 대화와 파일 기록 4개 재시작 후 보존, 잘못된 답장과 수신자 거절 통과'
     )

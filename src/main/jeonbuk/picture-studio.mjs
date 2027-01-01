@@ -54,6 +54,7 @@ function pictureText(args) {
 export function createPictureStudio({
   teacher = true,
   profile,
+  appProfile = profile,
   folders,
   binding,
   session,
@@ -237,7 +238,7 @@ export function createPictureStudio({
   async function request(row, args, stop, round, selected, sessionId) {
     let destination
     if (!teacher && row.role === 'orca') {
-      const name = isNativeHome(profile, row.root) ? `‘${row.name}’ 봇` : basename(row.root)
+      const name = isNativeHome(appProfile, row.root) ? `‘${row.name}’ 봇` : basename(row.root)
       destination = { root: row.root, name }
     }
     const prompt = await mask(pictureText(args))
@@ -367,7 +368,7 @@ export function createPictureStudio({
         return snapshot()
       }
       const root = item.destination?.root ?? folderFor(item.rowId).root
-      if (teacher && item.destination && !isNativeHome(profile, root) && !roomMember(root)) {
+      if (teacher && item.destination && !isNativeHome(appProfile, root) && !roomMember(root)) {
         return snapshot()
       }
       const image = await folders.run(root, 'inlinePicture', [item], signal)

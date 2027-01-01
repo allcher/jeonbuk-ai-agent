@@ -3,6 +3,7 @@ import React, { Suspense } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { classifyAppKind } from './sidebar-update-pill-model'
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 
 const SidebarUpdatePill = lazy(() =>
   import('./SidebarUpdatePill').then((m) => ({ default: m.SidebarUpdatePill }))
@@ -17,6 +18,7 @@ export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate()
       updateUserInitiatedCycle: initiated,
       updateSettingsRun: settingsRun
     }) =>
+      (schoolDesktop && status.state === 'downloaded') ||
       !!classifyAppKind(
         status,
         dismissed,

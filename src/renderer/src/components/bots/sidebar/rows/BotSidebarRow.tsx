@@ -35,6 +35,7 @@ export type BotSidebarRowProps = {
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
+  displayTitle?: string
   /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
   /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
@@ -121,6 +122,7 @@ export function BotSidebarRowPicture({
 export function BotSidebarRow({
   avatar,
   name,
+  displayTitle,
   nameMark = null,
   windowBadge = null,
   entryKey,
@@ -275,7 +277,9 @@ export function BotSidebarRow({
                       })}
                 >
                   <WorktreeTitleInlineRename
-                    displayName={name}
+                    displayName={displayTitle ?? name}
+                    renameFrom={name}
+                    wrapTitle={!!displayTitle}
                     showUnreadEmphasis={isUnread}
                     dimReadTitle={!isWindowMarker}
                     className="text-[13px] leading-5"

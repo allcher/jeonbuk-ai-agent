@@ -18,7 +18,8 @@ import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGr
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
-import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
+import { BotAccountGroup, BotComputerGroup, ComputerBots } from './BotSettingsGroups'
 import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 
 /** The bots switch and this computer's bot settings, then each Orca account and each computer with bots. */
@@ -42,6 +43,17 @@ export function BotsSettingsPane({
   const enabled = !blocked && settings.botsEnabled !== false
   const sharingOffered = useTeamSharingOffered()
   const query = useAppStoreKey('settingsSearchQuery')
+  if (simpleSettings) {
+    return (
+      <>
+        {computers
+          .filter((computer) => computer.local)
+          .map((computer) => (
+            <ComputerBots key={computer.hostId} computer={computer} />
+          ))}
+      </>
+    )
+  }
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
   ])

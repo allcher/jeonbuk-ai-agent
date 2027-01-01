@@ -170,7 +170,7 @@ export function createDrafts() {
         ...(restored ? [`원문처럼 ‘(예시)’ 같은 표시를 ${restored}곳에 다시 붙였습니다.`] : []),
         ...(notes.length || changes.length
           ? [
-              '선생님께 드리는 답과 비서 답장에 아래 줄을 빠짐없이 그대로 넣으세요.',
+              '선생님께 드리는 답과 만능봇 답장에 아래 줄을 빠짐없이 그대로 넣으세요.',
               ...[...notes, ...changes].map((note) => `- ${note}`)
             ]
           : [])

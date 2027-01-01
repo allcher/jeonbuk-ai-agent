@@ -153,7 +153,7 @@ export default function TodoPage() {
       <TodoFeedback view={view} />
       <TodoList view={view} edit={preview || working || editing ? undefined : setEditing} />
       <p className="text-xs text-muted-foreground">
-        비서에게 “내일까지 준비물 확인 넣어 줘” 또는 “오늘 할 일 뭐야”라고 말해 보세요. 목록은 이
+        만능봇에게 “내일까지 준비물 확인 넣어 줘” 또는 “오늘 할 일 뭐야”라고 말해 보세요. 목록은 이
         컴퓨터의 Windows 계정으로 암호화해 저장합니다.
       </p>
     </section>

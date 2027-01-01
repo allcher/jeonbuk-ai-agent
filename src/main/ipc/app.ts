@@ -20,6 +20,7 @@ import { registerNativeAppHandlers } from './native-app-handlers'
 
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
+  renameRoomBot?: (id: string, name: string) => Promise<unknown>
   onBeforeRelaunch?: () => void | Promise<void>
   onRelaunchCommitted?: () => void
   /** Only for app:relaunch, whose app.exit(0) is committed and skips will-quit. */
@@ -83,7 +84,7 @@ async function pickFloatingWorkspaceDirectory(
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
   if (process.env.JEONBUK_DESKTOP === '1') {
-    registerSchool(store)
+    registerSchool(store, options.renameRoomBot)
   }
   registerNativeAppHandlers(store, {
     onBeforeRelaunch: options.onBeforeRelaunch,

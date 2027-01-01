@@ -44,6 +44,12 @@ import type {
 } from './updater-state'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 
+type SchoolUpdate = {
+  connect(publish: (status: UpdateStatus) => void, working: () => boolean): Promise<void>
+  download(): Promise<void>
+  install(): QuitAndInstallAdmission
+}
+
 export type UpdaterSetupOptions = UpdateNudgeStore &
   UpdaterSettingsSource & {
     getMainWindow?: () => BrowserWindow | null
@@ -55,6 +61,8 @@ export type UpdaterSetupOptions = UpdateNudgeStore &
 
 /** The app updater: connects its parts to the app and electron-updater, and answers the app's calls. */
 export class UpdaterSetup {
+  private readonly school = process.env.RENDERER_VITE_JEONBUK === '1'
+  private readonly portable = (app as typeof app & { schoolUpdate?: SchoolUpdate }).schoolUpdate
   private isInitialized = false
   private readonly updater = createUpdaterCollaborators()
   private readonly remote = new RemoteServerUpdates({
@@ -67,18 +75,33 @@ export class UpdaterSetup {
   })
 
   checkForUpdates(): void {
+    if (this.school) {
+      return
+    }
     this.updater.checks.checkInBackground()
   }
 
   checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+    if (this.school) {
+      return
+    }
     this.updater.checks.checkFromMenu(options)
   }
 
   downloadUpdate(automatic = false): void {
+    if (this.school) {
+      if (!automatic) {
+        void this.portable?.download()
+      }
+      return
+    }
     this.updater.downloads.download(automatic)
   }
 
   applyAutomaticUpdatesSetting(): void {
+    if (this.school) {
+      return
+    }
     const { settings, status, schedule, results, monitors, downloads } = this.updater
     if (!settings.areBackgroundChecksEnabled()) {
       schedule.clear()
@@ -102,10 +125,24 @@ export class UpdaterSetup {
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
   ): QuitAndInstallAdmission {
+    if (this.school) {
+      if (trigger === 'manual' && this.portable) {
+        return this.portable.install()
+      }
+      return { accepted: false, reason: 'unsupported-install' }
+    }
     return this.updater.installs.request(trigger, isCurrentTeamRestart)
   }
 
   getInstallReadiness(expectedVersion?: string): InstallReadiness {
+    if (this.school) {
+      const status = this.updater.status.current
+      return this.portable &&
+        status.state === 'downloaded' &&
+        (!expectedVersion || expectedVersion === status.version)
+        ? { ok: true }
+        : { ok: false, reason: 'version-mismatch' }
+    }
     return this.updater.installs.getInstallReadiness(expectedVersion)
   }
 
@@ -177,6 +214,9 @@ export class UpdaterSetup {
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
+    if (this.school) {
+      return []
+    }
     return this.updater.chosenBuilds.list(channel, options)
   }
 
@@ -189,7 +229,6 @@ export class UpdaterSetup {
   }
 
   setupAutoUpdater(mainWindow: BrowserWindow | null, opts?: UpdaterSetupOptions): void {
-    if (process.env.RENDERER_VITE_JEONBUK === '1') { return }
     const {
       settings,
       feed,
@@ -204,6 +243,13 @@ export class UpdaterSetup {
     status.connectWindow(
       opts?.getMainWindow ?? (mainWindow ? () => mainWindow : status.getMainWindow)
     )
+    if (this.school) {
+      void this.portable?.connect(
+        (value) => status.send(value, { force: value.state === 'downloaded' }),
+        opts?.teamRestart?.hasWorkingAgents ?? (() => false)
+      )
+      return
+    }
     settings.connect(opts ?? {})
     nudges.connectStore(opts ?? {})
     requiredRestart.connect(opts?.teamRestart)

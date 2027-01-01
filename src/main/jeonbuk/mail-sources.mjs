@@ -1,0 +1,67 @@
+import { intakeName } from './catalog.mjs'
+import { requireSafe } from './folder.mjs'
+import { roomMember } from './workroom.mjs'
+
+function destination(catalog, folder) {
+  const row =
+    folder === intakeName
+      ? catalog.data.assistant
+      : catalog.data.folders.find((item) => item.name === folder)
+  const root = folder === intakeName ? catalog.data.intake : row?.root
+  return row && roomMember(root) ? { id: row.id, root } : undefined
+}
+
+export function mailSources(catalog, sources, turn) {
+  if (sources === undefined || (Array.isArray(sources) && !sources.length)) {
+    return []
+  }
+  requireSafe(
+    turn && Array.isArray(sources) && sources.length <= 20,
+    '만능봇이 한 번에 근거 스무 개까지 붙일 수 있어요.'
+  )
+  return sources.map((item) => {
+    const { folder, name, value } = item ?? {}
+    const row = destination(catalog, folder)
+    requireSafe(
+      row &&
+        typeof name === 'string' &&
+        name &&
+        name.length <= 150 &&
+        !/[\\/:]/.test(name) &&
+        typeof value === 'string' &&
+        value.trim() &&
+        value.length <= 2000,
+      '작업실 안의 폴더 이름과 근거 파일 이름, 값을 확인해 주세요.'
+    )
+    return { folder, name, value, source: `${folder}/${name}`, id: row.id }
+  })
+}
+
+export async function checkMailSources(catalog, folders, sources, signal) {
+  const checked = []
+  for (const entries of Map.groupBy(sources, (item) => item.source).values()) {
+    const { folder, name, id } = entries[0]
+    const row = destination(catalog, folder)
+    let matches = []
+    if (row?.id === id) {
+      try {
+        matches = await folders.run(
+          row.root,
+          'mailEvidence',
+          [name, entries.map((item) => item.value)],
+          signal
+        )
+      } catch {
+        signal.throwIfAborted()
+      }
+    }
+    entries.forEach((item, index) =>
+      checked.push({
+        ...item,
+        match: matches[index] ?? false,
+        missing: matches[index] === undefined
+      })
+    )
+  }
+  return checked
+}

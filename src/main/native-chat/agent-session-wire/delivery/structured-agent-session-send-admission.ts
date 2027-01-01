@@ -1,4 +1,6 @@
 import { teacherSpoke } from '../../../jeonbuk/runtime'
+import { hiddenRoomBot } from '../../../jeonbuk/workroom-session'
+import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -109,6 +111,15 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
+  if (process.env.JEONBUK_DESKTOP === '1' && (await hiddenRoomBot(record?.location.workspaceId))) {
+    return {
+      ok: false,
+      refusal: refuseUnclassified(
+        'agent_session_operation_invalid',
+        '지금 작업실의 폴더봇이 아닙니다. 왼쪽 목록에서 봇을 골라 주세요.'
+      )
+    }
+  }
   const fromPerson = params.userSend === true || params.personsMessage === true
   const fromAgent = !fromPerson && params.body.from !== undefined
   let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(
@@ -290,7 +301,9 @@ export async function admitStructuredAgentSessionSend(
     if (result.kind !== 'admitted') {
       throw new Error('send admission left mail custody unanswered')
     }
-    if (fromPerson) { teacherSpoke(ctx.sessionId, params.body.blocks) }
+    if (fromPerson) {
+      teacherSpoke(ctx.sessionId, params.body.blocks)
+    }
     return { ok: true as const, value: result.value }
   } catch (error) {
     if (refused) {

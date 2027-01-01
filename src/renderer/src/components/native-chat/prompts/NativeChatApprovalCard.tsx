@@ -1,4 +1,4 @@
-import { schoolApprovalPrefix } from '../../../../../shared/jeonbuk-approval'
+import { isSchoolApproval } from '../../../../../shared/jeonbuk-approval'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
 import { NativeChatApprovalContext, NativeChatApprovalRequest } from './NativeChatApprovalContext'
@@ -85,9 +85,7 @@ export function NativeChatApprovalCard({
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
-  const schoolDetails = Boolean(
-    approval.toolName?.startsWith(schoolApprovalPrefix) && approval.detail
-  )
+  const schoolDetails = Boolean(isSchoolApproval(approval.toolName) && approval.detail)
   const neededPath = approvalBlockedPathToShow(approval)
   // A newer Orca's subject: its detail is shown, and only the card's cancel answers.
   const newerSubject = isNewerApprovalSubject(approval.subject)

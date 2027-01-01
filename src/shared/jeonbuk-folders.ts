@@ -61,11 +61,13 @@ export type SchoolDesk = {
   }[]
   rows: SchoolRow[]
   intake?: string
-  candidate?: { root: string; name: string }
+  roomNotice?: { text: string; path: string }
+  candidate?: { root: string; name: string; creation?: string }
 }
 export type SchoolRequest =
   | { action: 'workroom' }
   | { action: 'createFolder'; name: string }
+  | { action: 'cancelFolder'; root: string; creation: string }
   | { action: 'renameFolder'; name: string; id: string }
   | { action: 'introduction'; id: string; value?: string }
   | { action: 'askChanges'; enabled: boolean }

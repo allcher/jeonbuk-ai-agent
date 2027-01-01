@@ -7,6 +7,8 @@ export function sceneToolEnabled(name) {
     case 'school_mail':
     case 'school_team':
       return scenes.assistant === true
+    case 'school_folder':
+      return scenes.assistant && scenes.makeFolders
     case 'school_sort':
       return scenes.sort === true
     case 'school_hwpx_find':

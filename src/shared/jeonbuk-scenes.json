@@ -1,7 +1,13 @@
 {
   "greeting": true,
   "assistant": true,
+  "mailModels": true,
+  "makeFolders": true,
   "sort": true,
+  "sortFolders": true,
   "edit": true,
-  "standards": true
+  "fill": true,
+  "portableUpdate": true,
+  "standards": true,
+  "simpleSettings": true
 }

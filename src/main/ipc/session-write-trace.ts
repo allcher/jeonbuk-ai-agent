@@ -1,4 +1,5 @@
 import type { IpcMainInvokeEvent } from 'electron'
+import { restoreRoomSession } from '../jeonbuk/workroom-session'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
@@ -150,10 +151,15 @@ export function registerSessionReadAndFlushHandlers(
             (key): key is string => typeof key === 'string' && key.length > 0
           )
         : null
+      const teacherStartup =
+        process.env.JEONBUK_DESKTOP === '1' &&
+        senderWindowKey === MAIN_WINDOW_KEY &&
+        (!hostId || hostId === 'local') &&
+        !requestedWorkspaceKeys
       if (!senderWindowKey || !windowOwnership) {
-        return session
+        return teacherStartup ? restoreRoomSession(session) : session
       }
-      const projected = projectWindowSessionForRead(
+      let projected = projectWindowSessionForRead(
         session,
         hostId,
         senderWindowKey,
@@ -163,6 +169,9 @@ export function registerSessionReadAndFlushHandlers(
         (windowKey, ws) => windowOwnership.shareOf(windowKey, ws),
         requestedWorkspaceKeys ? new Set(requestedWorkspaceKeys) : undefined
       )
+      if (teacherStartup) {
+        projected = await restoreRoomSession(projected)
+      }
       noteHydrated(senderWindowKey, projected)
       // Scoped move-in reads and deferred-confirm reads keep unhydrated protection armed until the
       // renderer confirms apply via `session:confirm-rehydration`.

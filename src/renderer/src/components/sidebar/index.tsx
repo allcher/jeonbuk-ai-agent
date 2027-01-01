@@ -296,7 +296,10 @@ function Sidebar({
         >
           {/* Keep one history owner across sidebar toggles, including clients without IndexedDB. */}
           {jeonbukUI ? (
-            <SchoolSidebar onOpen={closeWorkspaceBoard} />
+            <>
+              {!setScoped && <SidebarUpdatePillGate />}
+              <SchoolSidebar onOpen={closeWorkspaceBoard} />
+            </>
           ) : (
             (rowsMounted || sections.threads.enabled) && (
               <>

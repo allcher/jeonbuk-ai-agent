@@ -176,7 +176,7 @@ export async function arrange(files, scan, choices, targets, verify, stopped) {
   const batch = answer
     ? last
     : {
-        id: randomUUID(),
+        id: scan.batchId ?? randomUUID(),
         root,
         workroom,
         at: new Date().toISOString(),
@@ -268,7 +268,7 @@ function movementIssue(error) {
     return '원본 보관 공간을 확인해 주세요'
   }
   if (/같은 이름/.test(reason)) {
-    return '같은 이름이 생겼어요'
+    return '옮길 자리에 같은 이름이 있어 그대로 두었어요'
   }
   if (/열려/.test(reason)) {
     return '다른 곳에서 열려 있어요'
@@ -427,7 +427,8 @@ export async function undo(files, id, targets, verify, stopped) {
       if (item.backup && !check(src, false, true)) {
         restoreOriginal(files.profile, item.backup, item.hash, dest)
       } else {
-        move(src, dest, item.hash, stopped)
+        // Undo the move alone. transfer verifies these exact bytes again before removing the source.
+        move(src, dest, batch.workroom ? digest(src) : item.hash, stopped)
       }
       item.issue = undefined
       item.restored = true

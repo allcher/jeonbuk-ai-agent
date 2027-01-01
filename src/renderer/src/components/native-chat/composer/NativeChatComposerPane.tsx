@@ -382,7 +382,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const workspace = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
     const workspaceFooter =
-      jeonbukUI || editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+      jeonbukUI || editSession || launchPrompt ? undefined : (
+        <NativeChatComposerDetails {...workspace} />
+      )
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
     const hasNotices = up.notices.length > 0

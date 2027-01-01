@@ -5,7 +5,7 @@ import type {
   UpdateCheckOptions
 } from '../../../shared/updater/update-status-types'
 import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { isFullTrustUIRenderer } from '../../ipc/ui'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from '../../ipc/ui'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
@@ -37,10 +37,18 @@ export function registerUpdaterHandlers(): void {
     await ensureAutoUpdaterConfigured()
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
-  ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
-  ipcMain.handle('updater:quitAndInstall', async () =>
-    (await loadUpdaterService()).quitAndInstall()
-  )
+  ipcMain.handle('updater:download', async (event) => {
+    if (process.env.RENDERER_VITE_JEONBUK === '1' && !isFullTrustUIRendererMainFrame(event)) {
+      throw new Error('프로그램의 업데이트 단추를 눌러 주세요.')
+    }
+    return (await loadUpdaterService()).downloadUpdate()
+  })
+  ipcMain.handle('updater:quitAndInstall', async (event) => {
+    if (process.env.RENDERER_VITE_JEONBUK === '1' && !isFullTrustUIRendererMainFrame(event)) {
+      throw new Error('프로그램의 업데이트 단추를 눌러 주세요.')
+    }
+    return (await loadUpdaterService()).quitAndInstall()
+  })
   ipcMain.handle('updater:getInstallReadiness', async (_event, expectedVersion?: unknown) =>
     (await loadUpdaterService()).getInstallReadiness(
       typeof expectedVersion === 'string' ? expectedVersion : undefined

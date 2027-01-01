@@ -5,6 +5,7 @@ import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
+import { bindRoomBots } from '../../jeonbuk/register'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
 import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregistered-handler'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
@@ -99,8 +100,10 @@ export async function registerCoreHandlers(
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
   }
   return (registration ??= (async () => {
+    bindRoomBots(runtime.parts.bots.records)
     registerAppHandlers(store, {
       rendererCheckpoint,
+      renameRoomBot: (id, name) => runtime.parts.bots.records.update(id, { name }),
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted,
       onQuit: lifecycleOptions.onQuit,

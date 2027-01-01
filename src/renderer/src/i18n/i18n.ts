@@ -113,7 +113,9 @@ export function getTranslationScope(): string {
 export const subscribeTranslationScope = translationScopeListeners.subscribe
 
 export function translate(key: string, fallback: string, options?: TOptions): string {
-  if (teacherMessage?.[key]) { return teacherMessage[key] }
+  if (teacherMessage?.[key]) {
+    return teacherMessage[key]
+  }
   if (options !== undefined) {
     return orcaI18n.translate(key, fallback, options)
   }

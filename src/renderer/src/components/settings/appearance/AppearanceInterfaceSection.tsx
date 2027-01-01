@@ -1,3 +1,4 @@
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -61,19 +62,23 @@ export function AppearanceInterfaceSection({
         />
       </SearchableSetting>
 
-      <AppearanceThemeSlotSettings
-        settings={settings}
-        updateSettings={updateSettings}
-        forceVisible={forceVisiblePrimary}
-      />
+      {!simpleSettings && (
+        <AppearanceThemeSlotSettings
+          settings={settings}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      )}
 
-      <PluginIconThemeSetting
-        pluginIconTheme={settings.pluginIconTheme}
-        updateSettings={updateSettings}
-        forceVisible={forceVisiblePrimary}
-      />
+      {!simpleSettings && (
+        <PluginIconThemeSetting
+          pluginIconTheme={settings.pluginIconTheme}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      )}
 
-      {SHOW_UI_LANGUAGE_SETTING ? (
+      {!simpleSettings && SHOW_UI_LANGUAGE_SETTING ? (
         <AppearanceLanguageSetting
           uiLanguage={settings.uiLanguage}
           forceVisible={forceVisiblePrimary}
@@ -101,12 +106,14 @@ export function AppearanceInterfaceSection({
         />
       </SearchableSetting>
 
-      <AppearanceInterfaceAdvancedSettings
-        settings={settings}
-        updateSettings={updateSettings}
-        isDesktopMac={isDesktopMac}
-        supportsSystemTray={supportsSystemTray}
-      />
+      {!simpleSettings && (
+        <AppearanceInterfaceAdvancedSettings
+          settings={settings}
+          updateSettings={updateSettings}
+          isDesktopMac={isDesktopMac}
+          supportsSystemTray={supportsSystemTray}
+        />
+      )}
     </>
   )
 }

@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button'
+import { SchoolWarning } from '@/jeonbuk-ui/SchoolWarning'
 import { requestRoomAction } from '@/jeonbuk-ui/room-actions'
 import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -139,6 +140,27 @@ function GitHubStarButton({
 }
 
 export default function Landing(): React.JSX.Element {
+  if (!jeonbukUI) {
+    return <OrcaLanding />
+  }
+
+  return (
+    <div className="absolute inset-0 @container-size flex flex-col items-center justify-center-safe gap-3 bg-background p-4">
+      <div className="scrollbar-sleek flex min-h-0 w-full flex-col items-center gap-3 overflow-y-auto *:shrink-0 [@container(height<18rem)]:[&>img]:hidden">
+        <LandingBrand />
+        <SchoolWarning />
+      </div>
+      <div className="flex shrink-0 flex-wrap justify-center gap-2">
+        <Button onClick={() => requestRoomAction('assistant')}>만능봇에게 말하기</Button>
+        <Button variant="outline" onClick={() => requestRoomAction('create')}>
+          할일 추가하기
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function OrcaLanding(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
   const openModal = appStoreActions.openModal
@@ -186,60 +208,43 @@ export default function Landing(): React.JSX.Element {
     <div className="absolute inset-0 @container grid grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center scrollbar-sleek overflow-auto bg-background wrap-anywhere">
       <div className="row-start-2 w-full min-w-0 max-w-lg px-6 @max-xs:px-2">
         <div className="flex flex-col items-center gap-4 py-8 @max-xs:gap-3 @max-xs:py-4">
-          {jeonbukUI ? (
-            <>
-              <LandingBrand />
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button onClick={() => requestRoomAction('assistant')}>비서에게 말하기</Button>
-                <Button variant="outline" onClick={() => requestRoomAction('create')}>
-                  폴더 만들기
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <LandingBrand />
+          <LandingBrand />
 
-              {!hideSchoolFeature('onboarding') && <LandingSetupIssues />}
+          {!hideSchoolFeature('onboarding') && <LandingSetupIssues />}
 
-              <p className="text-sm text-muted-foreground text-center">
-                {hasProjects
-                  ? t(
-                      'auto.components.Landing.9c00bd4adf',
-                      'Select a workspace from the sidebar to begin.'
-                    )
-                  : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
-              </p>
+          <p className="text-sm text-muted-foreground text-center">
+            {hasProjects
+              ? t(
+                  'auto.components.Landing.9c00bd4adf',
+                  'Select a workspace from the sidebar to begin.'
+                )
+              : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
+          </p>
 
-              <div className="flex max-w-full flex-wrap items-center justify-center gap-2.5 @max-xs:w-full @max-xs:flex-col">
-                {!projectScoped && (
-                  <button
-                    className={LANDING_ACTION_BUTTON_CLASS}
-                    onClick={() => openModal('add-repo')}
-                  >
-                    <FolderPlus className="size-3.5" />
-                    {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
-                  </button>
-                )}
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-2.5 @max-xs:w-full @max-xs:flex-col">
+            {!projectScoped && (
+              <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
+                <FolderPlus className="size-3.5" />
+                {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
+              </button>
+            )}
 
-                <button
-                  className={LANDING_ACTION_BUTTON_CLASS}
-                  onClick={handleCreateWorkspace}
-                  onPointerEnter={NewWorkspaceComposerModal.preload}
-                  onFocus={NewWorkspaceComposerModal.preload}
-                >
-                  <GitBranchPlus className="size-3.5" />
-                  {createActionLabel}
-                </button>
-              </div>
+            <button
+              className={LANDING_ACTION_BUTTON_CLASS}
+              onClick={handleCreateWorkspace}
+              onPointerEnter={NewWorkspaceComposerModal.preload}
+              onFocus={NewWorkspaceComposerModal.preload}
+            >
+              <GitBranchPlus className="size-3.5" />
+              {createActionLabel}
+            </button>
+          </div>
 
-              <LandingShortcutList shortcuts={shortcuts} />
-            </>
-          )}
+          <LandingShortcutList shortcuts={shortcuts} />
         </div>
       </div>
 
-      {!jeonbukUI && showGitHubSupportFooter && (
+      {showGitHubSupportFooter && (
         <div className="row-start-3 flex min-w-0 max-w-full items-end justify-center pb-6 @max-xs:px-2">
           <GitHubStarButton hasRepos={repos.length > 0} state={starState} setState={setStarState} />
         </div>

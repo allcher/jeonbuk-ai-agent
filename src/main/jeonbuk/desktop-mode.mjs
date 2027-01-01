@@ -42,6 +42,41 @@ export function desktopPath(first, inherited, mode) {
 
 const serviceDomains = ['onorca.dev', 'orca.dev']
 
+// Only the main process receives this closure. Chromium and ordinary fetch stay restricted.
+function releases(send) {
+  const repo = 'https://api.github.com/repos/allcher/jeonbuk-ai-agent/releases'
+  return async (id, signal) => {
+    const file = id !== undefined
+    if (file && !(Number.isSafeInteger(id) && id > 0)) {
+      throw new Error('받을 파일을 확인할 수 없습니다.')
+    }
+    const options = {
+      signal,
+      redirect: 'manual',
+      credentials: 'omit',
+      headers: {
+        'User-Agent': 'jeonbuk-ai-agent',
+        Accept: file ? 'application/octet-stream' : 'application/vnd.github+json'
+      }
+    }
+    const result = await send(file ? `${repo}/assets/${id}` : `${repo}/latest`, options)
+    if (!file || result.status !== 302) {
+      return result
+    }
+    await result.body?.cancel()
+    const url = new URL(result.headers.get('location'))
+    if (
+      url.origin !== 'https://release-assets.githubusercontent.com' ||
+      url.username ||
+      url.password ||
+      !url.pathname.startsWith('/github-production-release-asset/')
+    ) {
+      throw new Error('새 판을 받을 주소가 다릅니다.')
+    }
+    return send(url.href, options)
+  }
+}
+
 export function configureSchoolNetwork(app, mode) {
   const local = ['127.0.0.1', 'localhost', '[::1]']
   const native = mode === 'orca'
@@ -60,7 +95,7 @@ export function configureSchoolNetwork(app, mode) {
     const url = new URL(typeof input === 'string' ? input : (input.url ?? input.href))
     const host = url.hostname.replace(/\.$/, '')
     if (local.includes(host)) {
-      return send(input, options)
+      return send(input, native ? options : { ...options, redirect: 'error' })
     }
     if (['https://api.baze.co', 'https://ai.jbe.go.kr'].includes(url.origin)) {
       return send(input, { ...options, redirect: 'error' })
@@ -73,4 +108,5 @@ export function configureSchoolNetwork(app, mode) {
     }
     return send(input, options)
   }
+  return releases(send)
 }

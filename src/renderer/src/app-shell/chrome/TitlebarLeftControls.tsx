@@ -244,7 +244,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
               <div
-                className="titlebar-app-name"
+                className={schoolDesktop ? 'titlebar-app-name shrink-0' : 'titlebar-app-name'}
+                title={schoolDesktop ? jeonbuk.name : undefined}
                 aria-label={schoolDesktop ? jeonbuk.name : t('auto.App.5096cbbc86', 'Orca')}
               >
                 <span className="titlebar-app-name-main">

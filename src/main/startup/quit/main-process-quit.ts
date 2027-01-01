@@ -46,6 +46,7 @@ import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
 import { stopSpeechBeforeExit } from './speech-quit-shutdown'
+import { closeSchoolService } from '../../jeonbuk/runtime'
 import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
@@ -253,9 +254,11 @@ function installWillQuitHandler(): void {
           ]
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
+        const deadlineMs = quitTeardownDeadlineMs(updateQuitInProgress)
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
             ...coreTeardowns,
+            { name: 'school-files', promise: closeSchoolService(deadlineMs - 1000) },
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             { name: 'speech', promise: stopSpeechBeforeExit() },
@@ -267,7 +270,7 @@ function installWillQuitHandler(): void {
               )
             }
           ],
-          deadlineMs: quitTeardownDeadlineMs(updateQuitInProgress),
+          deadlineMs,
           // After the teardown, so they save every write it accepted; each never rejects.
           closeDataStores: async () => {
             if (!hub) {

@@ -66,6 +66,9 @@ const subjects = '국어 수학 사회 과학 영어 도덕 체육 음악 미술
 
 // 등록하지 않은 학년이나 과목도 파일 이름과 본문이 어긋나는 단서다.
 function lessonClues(detail, topics, matches) {
+  if (detail.partial) {
+    return '표가 길어 일부만 확인했어요. 폴더를 골라 주세요.'
+  }
   const text = `${detail.title} ${detail.text ?? ''}`.normalize('NFKC')
   const source = words(text)
   const grades = new Set(
@@ -236,7 +239,8 @@ async function classify(files, entries, targets, stopped) {
 export async function arrange(files, scan, choices, targets, verify, stopped) {
   requireSafe(Array.isArray(choices) && choices.length <= 40)
   if (scan.workroom) {
-    const decisions = scan.answer ? choices : await classify(files, scan.files, targets, stopped)
+    const decisions =
+      scan.answer || scan.planned ? choices : await classify(files, scan.files, targets, stopped)
     return sorting.arrange(files, scan, decisions, targets, verify, stopped)
   }
   const last = sorting.report(files.profile)

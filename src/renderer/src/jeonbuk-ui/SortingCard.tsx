@@ -42,7 +42,7 @@ function choices(file: FileRow, rows: SchoolRow[]) {
     ...rows.map((row) => ({ label: row.name, folderId: row.id }))
   ]
   if (file.suggestion && !rows.some((row) => row.name === file.suggestion)) {
-    options.push({ label: `‘${file.suggestion}’ 폴더 만들기`, create: file.suggestion })
+    options.push({ label: `‘${file.suggestion}’ 할일 추가하기`, create: file.suggestion })
   }
   return options
 }

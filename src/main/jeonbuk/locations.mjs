@@ -2,11 +2,18 @@ import { lstatSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
 import { DraftError } from './hwpx-draft.mjs'
+import product from '../../shared/jeonbuk-product.json' with { type: 'json' }
 
 export const localOnly =
   '네트워크나 연결 드라이브는 고를 수 없습니다. 이 PC나 USB의 폴더를 골라 주세요.'
+export class MissingFolder extends Error {}
 const child = '그 안에 폴더를 하나 만들어 골라 주세요.'
 const guidance = '바탕 화면, 문서, 다운로드 또는 OneDrive 안의 폴더를 골라 주세요.'
+
+// A Windows worker receives a case-sensitive copy of the environment.
+export function systemRoot() {
+  return process.env.SystemRoot || process.env.SYSTEMROOT
+}
 
 export function locations(known, appPaths = []) {
   const env = process.env
@@ -26,12 +33,12 @@ export function locations(known, appPaths = []) {
       [env.APPDATA, '사용자 설정(AppData)'],
       [env.LOCALAPPDATA, '사용자 설정(AppData)'],
       [env.WINDIR, 'Windows'],
-      [env.SystemRoot, 'Windows'],
+      [systemRoot(), 'Windows'],
       [env.ProgramFiles, '프로그램'],
       [env['ProgramFiles(x86)'], '프로그램'],
       [env.ProgramW6432, '프로그램'],
       [env.PROGRAMDATA, '공용 설정(ProgramData)'],
-      ...appPaths.map((p) => [p, '전북AI 앱과 자료'])
+      ...appPaths.map((p) => [p, `${product.name} 앱과 자료`])
     ]
   }
 }
@@ -73,7 +80,7 @@ export function safeRoot(raw, profile, places = locations(), { allowMissingLeaf 
   if (places.homes.some((home) => inside(root, home))) {
     throw new Error(`사용자 폴더 전체나 상위 폴더는 고를 수 없습니다. ${guidance}`)
   }
-  for (const [p, label] of [[profile, '전북AI 앱과 자료'], ...places.reserved]) {
+  for (const [p, label] of [[profile, `${product.name} 앱과 자료`], ...places.reserved]) {
     if (p && (inside(root, p) || inside(p, root))) {
       throw new Error(`${label} 폴더나 이를 포함하는 위치는 고를 수 없습니다. ${guidance}`)
     }
@@ -97,7 +104,7 @@ export function safeRoot(raw, profile, places = locations(), { allowMissingLeaf 
       return next
     }
     if (!stat) {
-      throw new Error('폴더를 찾지 못했습니다. 위치와 드라이브 연결을 확인해 주세요.')
+      throw new MissingFolder('폴더를 찾지 못했습니다. 위치와 드라이브 연결을 확인해 주세요.')
     }
     if (stat.isSymbolicLink()) {
       throw new Error('연결된 폴더는 고를 수 없습니다. 원래 폴더를 직접 골라 주세요.')
@@ -115,6 +122,9 @@ export function safeRoot(raw, profile, places = locations(), { allowMissingLeaf 
 export function explain(error) {
   if (error instanceof DraftError) {
     return error.message
+  }
+  if (error?.code === 'EEXIST') {
+    return '같은 이름의 파일이나 폴더가 이미 있습니다. 덮어쓰지 않았습니다.'
   }
   if (error?.code === 'EACCES' || error?.code === 'EPERM' || error?.code === 'EROFS') {
     return '이 위치에 접근할 수 없습니다. 쓰기 권한이 있는 폴더를 골라 주세요.'

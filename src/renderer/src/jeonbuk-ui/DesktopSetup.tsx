@@ -36,7 +36,7 @@ export function DesktopSetup({
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <FolderPlus />
-        바탕 화면에 폴더 만들기
+        바탕 화면에 할일 추가하기
       </Button>
       <Dialog open={open ?? (desk.rows.length === 1 && !desk.intake)} onOpenChange={setOpen}>
         <DialogContent>
@@ -105,7 +105,7 @@ export function DesktopSetup({
                 </>
               ) : (
                 <Button type="submit" disabled={busy || !name.trim()}>
-                  {desk.intake ? '작업 폴더 만들기' : '폴더 두 개 만들기'}
+                  {desk.intake ? '할일 추가하기' : '폴더 두 개 만들기'}
                 </Button>
               )}
             </div>

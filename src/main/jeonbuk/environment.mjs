@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 export const allowed = [
   'school_history',
   'school_team',
+  'school_folder',
   'school_list',
   'school_mkdir',
   'school_inbox',
@@ -75,7 +76,10 @@ export function engineEnvironment(
       'jbai-chat': provider('jbai-chat', '@ai-sdk/openai-compatible')
     },
     model: preferred,
-    agent: { title: { disable: true } },
+    agent: {
+      title: { disable: true },
+      ...(teacher ? { build: { prompt: '선생님의 요청과 학교 업무 안내에 따라 일하세요.' } } : {})
+    },
     small_model: preferred,
     plugin: [
       pathToFileURL(join(repo, 'src/main/jeonbuk', teacher ? 'plugin.mjs' : 'native-files.mjs'))

@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import product from '../../../shared/jeonbuk-product.json'
 import { closeSync, fstatSync, openSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -76,9 +77,11 @@ export function ensureWindowsRendererRuntimeFiles(isServeMode: boolean): boolean
     return true
   }
   const message =
-    `Orca's installation is incomplete: ${fileName} is missing, empty, or in use. ` +
-    'If Orca is updating, wait for the installer to finish, then open Orca again. ' +
-    'Otherwise, reinstall Orca.'
+    process.env.JEONBUK_DESKTOP === '1'
+      ? `${product.name} 실행에 필요한 ${fileName} 파일을 열 수 없습니다. 다른 창을 닫고 다시 실행하거나 프로그램을 다시 받아 주세요.`
+      : `Orca's installation is incomplete: ${fileName} is missing, empty, or in use. ` +
+        'If Orca is updating, wait for the installer to finish, then open Orca again. ' +
+        'Otherwise, reinstall Orca.'
   console.error(`[startup] ${message}`)
   handleMainProcessPreflightFailure(new Error(message))
   return false

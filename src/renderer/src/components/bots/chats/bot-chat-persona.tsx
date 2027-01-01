@@ -1,6 +1,7 @@
 import scenes from '../../../../../shared/jeonbuk-scenes.json'
 import { schoolFolderGreeting } from '#shared/bot-soul'
-import { useRoomFolderName } from '@/jeonbuk-ui/workroom-files'
+import { schoolAssistant } from '#shared/jeonbuk'
+import { useRoomAssistant, useRoomFolderName } from '@/jeonbuk-ui/workroom-files'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
@@ -19,13 +20,22 @@ export function useBotChatPersona(home: BotChatHome | null): NativeChatPersona |
   const t = useTranslate()
   const bot = useBotForChat(home)
   const description = useBotDescription(bot)
-  const folder = useRoomFolderName(bot?.hostId === 'local' ? bot.id : undefined)
+  const localId = bot?.hostId === 'local' ? bot.id : undefined
+  const folder = useRoomFolderName(localId)
+  const assistant = useRoomAssistant(localId)
   if (!bot) {
     return null
   }
   const greeting = folder ? schoolFolderGreeting(folder) : null
   const autoDescription = greeting && description === `${greeting.title} ${greeting.subtitle}`
-  const welcome = scenes.greeting ? greeting : null
+  const welcome = assistant
+    ? {
+        title: bot.name === schoolAssistant.name ? schoolAssistant.title : bot.name,
+        subtitle: description ?? schoolAssistant.hint
+      }
+    : scenes.greeting
+      ? greeting
+      : null
   return {
     icon: <BotAvatar bot={bot} size="large" className="size-14 rounded-xl text-xl" />,
     name: bot.name,

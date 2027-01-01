@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import product from '../../../shared/jeonbuk-product.json'
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { PREFLIGHT_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
 import type { CodexAccountService } from '../../codex-accounts/service'
@@ -81,7 +82,7 @@ export function registerLazyCliHandlers(): void {
         state: 'unsupported',
         currentTarget: null,
         unsupportedReason: 'launch_mode_unavailable',
-        detail: '전북AI 안에서만 명령을 사용할 수 있습니다.'
+        detail: `${product.name} 안에서만 명령을 사용할 수 있습니다.`
       }))
     }
     return

@@ -51,7 +51,7 @@ export function Intake({
           setOpen(true)
         } else if (pending && Date.now() - pending.at > 120000) {
           setPending(undefined)
-          setNotice('정리가 끝났는지 비서의 대화를 확인해 주세요.')
+          setNotice('정리가 끝났는지 만능봇의 대화를 확인해 주세요.')
         }
       } catch (error) {
         if (live && request === latest) {
@@ -78,7 +78,7 @@ export function Intake({
       const { sorting } = await school({ action: 'report' })
       const sessionId = await openBotChat(bot)
       if (!(await openBotHomeTab(bot))) {
-        throw new Error('비서의 대화를 열어 주세요.')
+        throw new Error('만능봇의 대화를 열어 주세요.')
       }
       const send = () =>
         sendMessageToAgent({
@@ -92,10 +92,10 @@ export function Intake({
         answer = await send()
       }
       if (answer.status === 'unconfirmed') {
-        throw new Error('비서의 대화에 정리 요청이 도착했는지 확인해 주세요.')
+        throw new Error('만능봇의 대화에 정리 요청이 도착했는지 확인해 주세요.')
       }
       if (answer.status !== 'sent') {
-        throw new Error('비서의 대화를 확인한 뒤 다시 눌러 주세요.')
+        throw new Error('만능봇의 대화를 확인한 뒤 다시 눌러 주세요.')
       }
       setPending({ at: Date.now(), previous: sorting?.id })
     } catch (error) {
@@ -186,7 +186,7 @@ export function Intake({
             onClick={() => void organize()}
           >
             <ArrowRightLeft />
-            {pending ? '비서가 정리하는 중' : '파일 정리하기'}
+            {pending ? '만능봇이 정리하는 중' : '파일 정리하기'}
           </Button>
         </>
       ) : (

@@ -61,12 +61,24 @@ function moveEdits(profile, from, to, before) {
  * Points every undo record of folder `from` at `to`: edits, sorting and deletions by command.
  * Doing it again changes nothing more, so a stop halfway is finished by calling it once more.
  */
-export function moveRecords(profile, from, to, name, before = Infinity) {
+export function moveRecords(profile, from, to, name, before = Infinity, members = []) {
   const swap = (path) =>
     path === from || path?.startsWith(from + sep) ? to + path.slice(from.length) : path
   moveEdits(profile, from, to, before)
+  for (const member of members) {
+    moveEdits(profile, member, swap(member), before)
+  }
   rewrite(sortingJournal(profile), (batches) => {
     for (const batch of batches.filter((item) => time(item.at) < before)) {
+      if (members.length && batch.workroom) {
+        batch.root = swap(batch.root)
+        for (const file of batch.files) {
+          if (file.destination) {
+            file.destination = swap(file.destination)
+          }
+        }
+        continue
+      }
       for (const file of batch.files.filter((item) => item.destination === from)) {
         file.destination = to
         if (name) {
@@ -117,7 +129,7 @@ function holds(root, parts, name, hash, from, until) {
 }
 
 // Only the renamed folder has the same document since the time it was written; a copy is younger.
-function owns(profile, from, row, anyAge = false) {
+export function owns(profile, from, row, anyAge = false) {
   const finals = new Map()
   for (const entry of activeEdits(profile, from)) {
     finals.set(JSON.stringify([entry.category, entry.name]), entry)

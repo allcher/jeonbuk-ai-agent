@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { workerData, parentPort } from 'node:worker_threads'
-import { documentPath, folder, segment, withFile } from './folder.mjs'
+import { check, documentPath, folder, movablePath, segment, withFile } from './folder.mjs'
 import { documentText, loadReader } from './documents.mjs'
 import { findHwpx, editHwpx } from './hwpx-edit.mjs'
+import { formHwpx } from './hwpx-fill.mjs'
 import { explain } from './locations.mjs'
+import { scenes } from './scenes.mjs'
 
 const legacy =
-  '옛 한글 문서는 읽을 수만 있습니다. 한글에서 새 형식으로 저장한 뒤 다시 부탁해 주세요.'
+  '옛 한글 문서는 읽을 수만 있습니다. 한글에서 새 형식(.hwpx)으로 저장한 뒤 다시 부탁해 주세요.'
 const readBytes = (file) => withFile(file, 200 * 1024 * 1024, (fd) => readFileSync(fd))
 
 function legacyMatches(file, bytes, word) {
@@ -118,7 +120,7 @@ function findFiles(root, parts, word) {
   }
 }
 
-function prepare({ root, parts, args, issued, original }) {
+function prepare({ root, parts, args, issued, original, tool, shared = [], request, labels }) {
   const { name } = args
   segment(name)
   if (/\.hwp$/i.test(name)) {
@@ -131,13 +133,85 @@ function prepare({ root, parts, args, issued, original }) {
   const input = readBytes(file)
   const hash = createHash('sha256').update(input).digest('hex')
   const shifted = original !== undefined && original !== hash
-  const { bytes, ...result } = editHwpx(input, args, file, { issued, shifted })
+  const listing = tool === 'school_hwpx_find'
+  if ((listing || args.fills !== undefined) && !scenes.fill) {
+    throw new Error('지금은 양식의 빈칸을 채울 수 없습니다.')
+  }
+  const revision = createHash('sha256').update(file).update(hash).digest('hex').slice(0, 24)
+  if (!listing && args.fills !== undefined && args.revision !== revision) {
+    formHwpx(input, revision, undefined, undefined, labels)
+    return {
+      result: {
+        name,
+        status: 'stale',
+        notice: '읽은 양식과 달라 그대로 두었습니다. 빈칸 목록부터 다시 확인해 주세요.'
+      }
+    }
+  }
+  function lookup(source, value) {
+    if (source.length > 1024) {
+      return
+    }
+    const linked = shared.filter((item) => item.source === source || item.name === source)
+    if (linked.length) {
+      if (linked.every((item) => item.missing)) {
+        return
+      }
+      return (
+        linked.find((item) => item.value === value && item.match) ?? {
+          error: `‘${source}’의 근거와 값이 맞지 않습니다. 이번 쪽지에 붙은 값과 파일 이름을 함께 확인해 주세요.`
+        }
+      )
+    }
+    const folders = source.split('/')
+    const sourceName = folders.pop()
+    try {
+      check(movablePath(root, folders.length ? folders : parts, sourceName), false)
+      return { source, local: true }
+    } catch {
+      return undefined
+    }
+  }
+  function hasSource(source, value) {
+    let names = Array.isArray(source) ? source : [source]
+    if (typeof source === 'string' && source.includes(',') && !lookup(source.trim(), value)) {
+      names = source.split(',')
+    }
+    if (!names.length || names.some((n) => typeof n !== 'string' || !n.trim())) {
+      return { error: '근거를 적지 않았습니다. source에 근거 파일 이름을 적어 주세요.' }
+    }
+    if (names.length > 20) {
+      return { error: '한 칸의 근거는 파일 스무 개 이내로 적어 주세요.' }
+    }
+    const found = []
+    for (const name of names) {
+      const entry = lookup(name.trim(), value)
+      if (!entry) {
+        return {
+          error: `‘${name.trim()}’ 파일을 찾지 못했습니다. 목록에서 이름과 폴더를 확인해 source를 고쳐 주세요.`
+        }
+      }
+      if (entry.error) {
+        return entry
+      }
+      found.push(entry)
+    }
+    return {
+      source: found.map((item) => item.source).join(', '),
+      linked: found.filter((item) => !item.local)
+    }
+  }
+  const { bytes, filled, ...result } =
+    listing || args.fills !== undefined
+      ? formHwpx(input, revision, listing ? undefined : args.fills, hasSource, labels)
+      : editHwpx(input, args, file, { issued, shifted, request, labels })
   if (!bytes) {
     return { result: { name, folders: parts, ...result } }
   }
   const id = randomUUID()
   return {
     issued,
+    filled,
     result: { kind: 'hwpx-edit', name, folders: parts, ...result, undoId: `hwpx:${id}` },
     change: {
       id,
@@ -155,10 +229,10 @@ function prepare({ root, parts, args, issued, original }) {
 const { root, parts, args, tool } = workerData
 try {
   const value =
-    tool === 'school_hwpx_find'
+    tool === 'school_hwpx_find' && (args.word !== undefined || args.name === undefined)
       ? { result: findFiles(root, parts, args.word) }
       : prepare(workerData)
-  parentPort.postMessage(value)
+  parentPort.postMessage({ ...value, labels: workerData.labels })
 } catch (error) {
-  parentPort.postMessage({ error: explain(error) })
+  parentPort.postMessage({ error: explain(error), labels: workerData.labels })
 }

@@ -16,6 +16,7 @@ import { jeonbukUI } from './mode'
 
 const changed = 'school-room-paths'
 let folderNames = new Map<string, string>()
+let assistantId: string | undefined
 /** The left list's names by bot id. A chat keeps the name a bot had then; this is its name now. */
 let listNames: ReadonlyMap<string, string> = new Map()
 let paths = new Map<string, string>()
@@ -23,6 +24,7 @@ export function showRoomFiles({ rows, intake }: SchoolDesk) {
   if (!jeonbukUI) {
     return
   }
+  assistantId = rows.find((row) => row.role === 'assistant')?.botId
   const next = new Map<string, string>()
   for (const row of rows) {
     const root = row.role === 'assistant' ? intake : row.root
@@ -50,6 +52,9 @@ function subscribe(callback: () => void) {
 }
 export function useRoomFolderName(id: string | undefined) {
   return useSyncExternalStore(subscribe, () => (jeonbukUI && id ? folderNames.get(id) : undefined))
+}
+export function useRoomAssistant(id: string | undefined) {
+  return useSyncExternalStore(subscribe, () => jeonbukUI && !!id && id === assistantId)
 }
 /** What the left list calls each bot; empty in the original Orca app. */
 export function useListNames() {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import iconv from 'iconv-lite'
+import { unzipSync, strFromU8 } from 'fflate'
 
 let HwpDocument
 export function loadReader() {
@@ -132,26 +133,106 @@ export function documentText(file, bytes) {
   }
   return text
 }
-export function page(text, offset = 0) {
+export function docxText(bytes, requireSafe) {
+  let size = 0
+  const xml = unzipSync(bytes, {
+    filter: (entry) => {
+      if (!/^(word\/document|xl\/sharedStrings|xl\/worksheets\/sheet\d+)\.xml$/.test(entry.name)) {
+        return false
+      }
+      size += entry.originalSize
+      requireSafe(size <= 4 * 1024 * 1024)
+      return true
+    }
+  })
+  return Object.values(xml)
+    .map((v) =>
+      strFromU8(v)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&#(x[\da-f]+|\d+);/gi, (_, code) =>
+          String.fromCodePoint(Number.parseInt(code.replace(/^x/i, ''), /^x/i.test(code) ? 16 : 10))
+        )
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&')
+        .replace(/\s+/g, ' ')
+    )
+    .join(' ')
+    .trim()
+}
+
+const pageSize = 2400
+const graphemes = new Intl.Segmenter('ko', { granularity: 'grapheme' })
+const badPosition = '이어 읽을 위치가 올바르지 않습니다. 앞에서 알려 준 위치를 사용해 주세요.'
+
+function sheetPage(text, offset, word) {
+  const found = word ? text.indexOf(word) : -1
+  const at = found < 0 ? offset : found
+  const start = at ? text.lastIndexOf('\n', at - 1) + 1 : 0
+  const newline = text.indexOf('\n', start)
+  const rowEnd = newline === -1 ? text.length : newline
+  if (rowEnd - start <= pageSize) {
+    if (found < 0 && offset !== start) {
+      throw new Error(badPosition)
+    }
+    const limit = start + pageSize
+    const end = limit >= text.length ? text.length : text.lastIndexOf('\n', limit - 1) + 1
+    return end > start
+      ? { text: text.slice(start, end), end }
+      : { text: text.slice(start, limit), end: limit + 1 }
+  }
+
+  // Continuation labels are display-only. Offsets and search still refer to the unsplit text.
+  const row = text.slice(start, rowEnd)
+  const tab = row.indexOf('\t')
+  const label = tab === -1 ? '엑셀' : row.slice(0, tab)
+  const segments = graphemes.segment(row)
+  if (found >= 0) {
+    const firstEnd = start + segments.containing(pageSize).index
+    offset =
+      found + word.length <= firstEnd ? start : start + segments.containing(found - start).index
+  }
+  if (
+    offset > start &&
+    (offset <= start + tab || segments.containing(offset - start)?.index !== offset - start)
+  ) {
+    throw new Error(badPosition)
+  }
+  const prefix = offset === start ? '' : `${label} (이어짐)\t`
+  const limit = offset + pageSize - prefix.length
+  const nextRow = newline === -1 ? rowEnd : rowEnd + 1
+  if (limit >= nextRow) {
+    return { text: prefix + text.slice(offset, nextRow), end: nextRow }
+  }
+  // Leave the last character with its row separator if they cannot both fit.
+  const end = start + segments.containing(Math.min(limit, rowEnd - 1) - start).index
+  if (end <= offset) {
+    throw new Error('한 글자가 너무 길어 엑셀을 나눠 읽을 수 없습니다.')
+  }
+  return { text: prefix + text.slice(offset, end), end }
+}
+
+export function page(text, offset = 0, name = '', word = '') {
+  const rows = /\.xlsx$/i.test(name)
   if (
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
     offset >= text.length ||
     /[\uDC00-\uDFFF]/.test(text[offset])
   ) {
-    throw new Error('이어 읽을 위치가 올바르지 않습니다. 앞에서 알려 준 위치를 사용해 주세요.')
+    throw new Error(badPosition)
   }
-  let end = Math.min(text.length, offset + 2400)
+  let end = Math.min(text.length, offset + pageSize)
   if (/[\uD800-\uDBFF]/.test(text[end - 1])) {
     end--
   }
-  const part = text.slice(offset, end)
-  if (end === text.length) {
-    return { text: part }
+  const part = rows ? sheetPage(text, offset, word) : { text: text.slice(offset, end), end }
+  if (part.end === text.length) {
+    return { text: part.text }
   }
   return {
-    text: part,
-    next: end,
+    text: part.text,
+    next: part.end,
     total: text.length,
     notice: '글이 더 있습니다. school_read에서 offset에 next 값을 넣어 이어 읽으세요.'
   }

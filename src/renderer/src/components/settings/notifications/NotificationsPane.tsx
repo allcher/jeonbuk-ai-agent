@@ -1,3 +1,4 @@
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -169,84 +170,88 @@ export function NotificationsPane({
           }
         />
 
-        <NotificationSettingToggle
-          icon={<Siren className="size-4" />}
-          label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
-          description={t(
-            'auto.components.settings.NotificationsPane.b6fc369244',
-            'A background terminal emits a bell character.'
-          )}
-          checked={notificationSettings.terminalBell}
-          disabled={!notificationSettings.enabled}
-          onToggle={() =>
-            void updateNotificationSettings({
-              terminalBell: !notificationSettings.terminalBell
-            })
-          }
-        />
+        {!simpleSettings && (
+          <>
+            <NotificationSettingToggle
+              icon={<Siren className="size-4" />}
+              label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
+              description={t(
+                'auto.components.settings.NotificationsPane.b6fc369244',
+                'A background terminal emits a bell character.'
+              )}
+              checked={notificationSettings.terminalBell}
+              disabled={!notificationSettings.enabled}
+              onToggle={() =>
+                void updateNotificationSettings({
+                  terminalBell: !notificationSettings.terminalBell
+                })
+              }
+            />
 
-        <NotificationHostToggles
-          mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
-          disabled={!notificationSettings.enabled}
-          onChange={(hostIds, muted) =>
-            void updateNotificationSettings({
-              mutedNotificationSourceIds: muted
-                ? [
-                    ...new Set([
-                      ...notificationSettingsRef.current.mutedNotificationSourceIds,
-                      ...hostIds
-                    ])
-                  ]
-                : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
-                    (id) => !hostIds.includes(id)
-                  )
-            })
-          }
-        />
+            <NotificationHostToggles
+              mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
+              disabled={!notificationSettings.enabled}
+              onChange={(hostIds, muted) =>
+                void updateNotificationSettings({
+                  mutedNotificationSourceIds: muted
+                    ? [
+                        ...new Set([
+                          ...notificationSettingsRef.current.mutedNotificationSourceIds,
+                          ...hostIds
+                        ])
+                      ]
+                    : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
+                        (id) => !hostIds.includes(id)
+                      )
+                })
+              }
+            />
 
-        <NotificationSettingToggle
-          icon={<EyeOff className="size-4" />}
-          label={t(
-            'auto.components.settings.NotificationsPane.3b77513cd0',
-            'Notify about hidden workspaces'
-          )}
-          description={t(
-            'auto.components.settings.NotificationsPane.e4b5e909ff',
-            'Turn off to mute desktop and phone alerts and hide unread dots for workspaces hidden by the sidebar’s Hide switches.'
-          )}
-          checked={notificationSettings.notifyHiddenWorkspaces}
-          onToggle={() =>
-            void updateNotificationSettings({
-              notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
-            })
-          }
-        />
+            <NotificationSettingToggle
+              icon={<EyeOff className="size-4" />}
+              label={t(
+                'auto.components.settings.NotificationsPane.3b77513cd0',
+                'Notify about hidden workspaces'
+              )}
+              description={t(
+                'auto.components.settings.NotificationsPane.e4b5e909ff',
+                'Turn off to mute desktop and phone alerts and hide unread dots for workspaces hidden by the sidebar’s Hide switches.'
+              )}
+              checked={notificationSettings.notifyHiddenWorkspaces}
+              onToggle={() =>
+                void updateNotificationSettings({
+                  notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
+                })
+              }
+            />
 
-        {supportsUnreadIconBadge() ? (
-          <NotificationSettingToggle
-            icon={<CircleDot className="size-4" />}
-            label={getUnreadBadgeLabel(t)}
-            description={t(
-              'settings.notifications.dockUnreadBadge.description',
-              'Count workspaces with unread activity. Off by default.'
-            )}
-            checked={notificationSettings.dockUnreadBadge}
-            onToggle={() =>
-              void updateNotificationSettings({
-                dockUnreadBadge: !notificationSettings.dockUnreadBadge
-              })
-            }
-          />
-        ) : null}
+            {supportsUnreadIconBadge() ? (
+              <NotificationSettingToggle
+                icon={<CircleDot className="size-4" />}
+                label={getUnreadBadgeLabel(t)}
+                description={t(
+                  'settings.notifications.dockUnreadBadge.description',
+                  'Count workspaces with unread activity. Off by default.'
+                )}
+                checked={notificationSettings.dockUnreadBadge}
+                onToggle={() =>
+                  void updateNotificationSettings({
+                    dockUnreadBadge: !notificationSettings.dockUnreadBadge
+                  })
+                }
+              />
+            ) : null}
 
-        <NotificationSoundSection
-          notificationSettings={notificationSettings}
-          notificationsEnabled={notificationSettings.enabled}
-          volumeDraft={volumeDraft}
-          onVolumeDraftChange={setVolumeDraft}
-          onVolumeCommit={handleVolumeCommit}
-          onUpdateNotificationSettings={updateNotificationSettings}
-        />
+            <NotificationSoundSection
+              notificationSettings={notificationSettings}
+              notificationsEnabled={notificationSettings.enabled}
+              volumeDraft={volumeDraft}
+              onVolumeDraftChange={setVolumeDraft}
+              onVolumeCommit={handleVolumeCommit}
+              onUpdateNotificationSettings={updateNotificationSettings}
+            />
+          </>
+        )}
 
         <NotificationSettingToggle
           label={t('auto.components.settings.NotificationsPane.badd7ed4cf', 'Mute while focused')}
@@ -263,7 +268,7 @@ export function NotificationsPane({
           }
         />
 
-        <PerfNoticeToggles settings={settings} />
+        {!simpleSettings && <PerfNoticeToggles settings={settings} />}
 
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
           <Button

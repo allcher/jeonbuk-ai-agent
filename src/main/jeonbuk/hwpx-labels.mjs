@@ -47,11 +47,86 @@ function isHeading(line, bodyHeight) {
   return line.title || line.bold || (bodyHeight && line.height > bodyHeight) || marker.test(text)
 }
 
+export function cellSlot(text) {
+  const start = text.search(/[:：]/u) + 1
+  const label = start ? text.slice(0, start - 1).trim() : undefined
+  const suffix = text.slice(start)
+  const token = suffix.trim()
+  if (!token) {
+    return { label, at: start, before: suffix }
+  }
+  if (!/^(?:[_＿]{2,}|[（(][\s_＿]*[)）])$/u.test(token)) {
+    return
+  }
+  const bracket = /^[（(]/u.test(token)
+  return {
+    label,
+    at: text.lastIndexOf(token) + Number(bracket),
+    before: bracket ? token.slice(1, -1) : token
+  }
+}
+
+const normalized = (text) => text.normalize('NFC').trim().replace(/\s+/gu, ' ')
+const quotes = new Map(['“”', '‘’', '""', "''", '「」', '『』'].map((pair) => [pair[0], pair[1]]))
+
+function namesChange(asked, before, after) {
+  const from = normalized(before)
+  const to = normalized(after)
+  if (!from || !to) {
+    return false
+  }
+  for (let at = asked.indexOf(from); at >= 0; at = asked.indexOf(from, at + 1)) {
+    const end = at + from.length
+    const quote = quotes.get(asked[at - 1])
+    if (quote ? asked[end] !== quote : /[\p{L}\p{N}]/u.test(asked[at - 1] ?? '')) {
+      continue
+    }
+    const rest = asked.slice(end + Number(Boolean(quote))).trimStart()
+    const connector = /^(?:(?:이?라는|이?란)?\s*(?:제목|글|말)\s*)?[을를]\s*/u.exec(rest)
+    if (!connector && !quote) {
+      continue
+    }
+    const next = rest.slice(connector?.[0].length ?? 0)
+    const close = quotes.get(next[0])
+    const target = close ? `${next[0]}${to}${close}` : to
+    if (next.startsWith(target) && /^\s*으?로(?=$|[\s,.!?。])/u.test(next.slice(target.length))) {
+      return true
+    }
+  }
+  return false
+}
+
+export function protectedLabel(selected, labels, request, before, after) {
+  if (!labels?.size) {
+    return false
+  }
+  const targets = selected.filter(({ group }) => labels.has(group.para.cell?.key))
+  const asked = normalized(request)
+  if (!targets.length || namesChange(asked, before, after)) {
+    return false
+  }
+  // A short replacement may implement an explicitly requested change to the whole label.
+  for (const [cell, edits] of Map.groupBy(targets, (item) => item.group.para.cell)) {
+    let changed = cell.contents
+    for (const { group, at } of edits.toReversed()) {
+      const start = group.cellOffset + at
+      changed = changed.slice(0, start) + after + changed.slice(start + before.length)
+    }
+    if (!namesChange(asked, cell.contents, changed)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function labelLines(groups) {
   const heights = new Map()
-  for (const { para, line, text } of groups) {
+  for (const group of groups) {
+    const { para, line, text } = group
     if (para.cell) {
-      para.cell.text = (para.cell.text + text).slice(0, 60)
+      group.cellOffset = para.cell.contents.length
+      para.cell.contents += text
+      para.cell.text = para.cell.contents.slice(0, 60)
     } else if (!para.header && !line.title && !line.bold && line.height) {
       heights.set(line.height, (heights.get(line.height) ?? 0) + text.length)
     }
@@ -70,6 +145,12 @@ export function labelLines(groups) {
       line.heading = heading
     }
   }
+}
+
+export function location({ info, order }) {
+  const { heading, rowLabel, columnLabel, header, inTable } = info
+  const area = header ? '머리말' : inTable ? '표' : '본문'
+  return [`${order}번 ${area}`, heading, rowLabel, columnLabel].filter(Boolean).join(' · ')
 }
 
 export function labelsFor({ para, line }) {

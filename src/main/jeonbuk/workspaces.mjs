@@ -1,52 +1,37 @@
+import { checkMailSources } from './mail-sources.mjs'
+import { undoCreations } from './folder-undo.mjs'
+import { planSorting, finishSorting } from './sort-plan.mjs'
+import { folderMaker, publishMap } from './make-folder.mjs'
 import { onTeam, settleRecords } from './workroom.mjs'
+import { requireSafe } from './folder.mjs'
 import { describe } from './team.mjs'
 import { join } from 'node:path'
 import { sortingRoot } from './arrange.mjs'
 import { createSorting } from './intake.mjs'
 import { scenes } from './scenes.mjs'
 import { commandRoot } from './command-backup.mjs'
-import { createCommandKeeper } from './command-keeper.mjs'
-import { hwpxEditState, runHwpxTurn, undoHwpxEdit } from './hwpx-tools.mjs'
+import { createCommandKeeper, permitChange } from './command-keeper.mjs'
+import { hwpxEditState, runHwpxTurn, undoHwpxEdit, verifyForms } from './hwpx-tools.mjs'
 import { schoolWorkroom } from './workroom-root.mjs'
 import { createDelegations } from './delegation.mjs'
 import { createPictureStudio } from './picture-studio.mjs'
 import { randomUUID } from 'node:crypto'
 import { createDocumentTools } from './workspace-documents.mjs'
 import { Activity } from './activity.mjs'
-import { lessonSource } from './lesson-library.mjs'
 import { createPost, MailLimit } from './post.mjs'
 import { FolderCatalog } from './catalog.mjs'
 import { EngineTickets } from './tickets.mjs'
-import { makeQuiz, quizSummary } from './quiz.mjs'
-import { makeSlides, slideSummary } from './slides.mjs'
 import { createStandards } from './standards/selection.mjs'
 
 const readonly = new Set(['school_list', 'school_search', 'school_read', 'school_inbox'])
 
-async function savedLesson(result, name, text, inspectLesson, first) {
-  if (!text || !/\.html$/i.test(name)) {
-    return result
-  }
-  try {
-    const report = await inspectLesson(text)
-    if (!report) {
-      return result
-    }
-    if (!first) {
-      return `${report} 추가 자동 수정 없이 결과를 알려 주세요.`
-    }
-    return report.startsWith('저장했습니다. 화면 검사에서')
-      ? `${report} 문제가 맞으면 school_replace로 한 번만 고쳐 주세요.`
-      : report
-  } catch {
-    return `${result} 화면 검사를 마치지 못했습니다.`
-  }
-}
 export function createWorkspaces({
   hwpxRepo,
   teacher = true,
   nativeWorkspace,
   profile,
+  appProfile = profile,
+  botService,
   folders,
   sessionBot,
   lookup,
@@ -57,14 +42,21 @@ export function createWorkspaces({
   shop,
   inspectLesson
 }) {
-  const mailLimit = new MailLimit(profile)
+  const mailLimit = new MailLimit(appProfile)
   const activity = new Activity(profile)
   const catalog = new FolderCatalog(profile)
+  if (teacher && schoolWorkroom()) {
+    publishMap(catalog, appProfile, lookup)
+  }
   const sortingProfile = teacher ? profile : join(profile, 'orca-sorting')
   const pictures = media
-    ? createPictureStudio({ ...media, profile, folders, binding, teacher })
+    ? createPictureStudio({ ...media, profile, appProfile, folders, binding, teacher })
     : undefined
-  const delegations = createDelegations(activity, profile, undefined, filesChanged)
+  const delegations = createDelegations(activity, profile, undefined, filesChanged, (row, turn) =>
+    verifyForms(turn, ({ parts, name, filled }) =>
+      folders.run(rootOf(row), 'remainingBlanks', [parts, name, filled], membership.signal)
+    )
+  )
   const post = createPost(catalog, activity, mailLimit, delegations)
   const standards = teacher && scenes.standards ? createStandards(filesChanged) : undefined
   const documents = createDocumentTools(
@@ -116,24 +108,30 @@ export function createWorkspaces({
   }
   function rootOf(row) {
     const root = row.role === 'assistant' ? catalog.data.intake : row.root
-    if (!root) {
-      throw new Error('먼저 정리할 파일 폴더를 준비해 주세요.')
-    }
+    requireSafe(root, '먼저 정리할 파일 폴더를 준비해 주세요.')
+    requireSafe(!teacher || onTeam(row), '지금 쓰는 작업실 안의 폴더를 골라 주세요.')
     return root
   }
   async function candidate(path) {
     const root = await folders.verify(path)
     return { root, name: catalog.candidate(root) }
   }
-  async function attach(path, botId) {
+  async function attach(path, botId, introduction, verify, creation) {
     const { root } = await candidate(path)
     const bot = lookup(botId)
     if (!bot || bot.agent !== 'opencode') {
       throw new Error('연결할 폴더봇을 찾지 못했습니다. 다시 추가해 주세요.')
     }
     await folders.run(root, 'adoptOriginals')
-    return catalog.attach(root, bot)
+    verify?.()
+    return catalog.attach(root, bot, introduction, creation)
   }
+  const makeFolder = folderMaker(
+    { catalog, candidate, attach, remove, tickets },
+    folders,
+    botService,
+    filesChanged
+  )
   function remove(id) {
     const row = catalog.remove(id)
     membership.abort()
@@ -171,7 +169,7 @@ export function createWorkspaces({
         ]
         const own = catalog.rows().some((row) => {
           const folder = lookup(row.botId)?.folder
-          return folder && join(profile, 'bots', folder) === savedRoot
+          return folder && join(appProfile, 'bots', folder) === savedRoot
         })
         if (!own && !roots.includes(savedRoot)) {
           throw new Error('보관할 때 쓰던 작업 폴더를 먼저 열어 주세요.')
@@ -191,12 +189,21 @@ export function createWorkspaces({
     const root = teacher
       ? rootOf(catalog.data.assistant)
       : nativeWorkspace(sortingRoot(sortingProfile, id))
-    const result = await folders.run(
-      root,
-      'undo',
-      [id, teacher ? catalog.data.folders : []],
-      membership.signal
-    )
+    const sorted =
+      teacher &&
+      typeof id === 'string' &&
+      id.startsWith('folders:') &&
+      !sortingRoot(sortingProfile, id)
+        ? undefined
+        : await folders.run(
+            root,
+            'undo',
+            [id, teacher ? catalog.data.folders : []],
+            membership.signal
+          )
+    const result = teacher
+      ? await undoCreations({ catalog, tickets, remove, bots: botService, delegations }, id, sorted)
+      : sorted
     filesChanged()
     activity.record(
       '선생님',
@@ -214,6 +221,30 @@ export function createWorkspaces({
       if (current) {
         current.changed = true
       }
+    }
+    function verifyTurn() {
+      tickets.require(ticket)
+      requireKey()
+      requireSafe(
+        alive() && !requestSignal?.aborted && turns.get(signal) === current,
+        '부탁이 끝나 폴더 만들기를 멈췄습니다.'
+      )
+    }
+    if (tool === 'school_folder') {
+      requireSafe(
+        teacher &&
+          scenes.assistant &&
+          scenes.makeFolders &&
+          row.role === 'assistant' &&
+          current?.id &&
+          schoolWorkroom(),
+        '만능봇과 대화할 때만 작업 폴더를 만들 수 있습니다.'
+      )
+      const result = await makeFolder(current, args, verifyTurn)
+      if (result.created) {
+        changed()
+      }
+      return result
     }
     if (tool === 'school_mail') {
       return post(lease, args, current, requestSignal)
@@ -248,17 +279,18 @@ export function createWorkspaces({
     const root = teacher ? rootOf(row) : nativeWorkspace(lease.workspace)
     const run = (method, ...values) => folders.run(root, method, values, requestSignal ?? signal)
     const declined = '선생님의 승인이 없어 파일을 그대로 두었습니다. 다시 요청하지 마세요.'
-    async function permitted(request) {
-      if (catalog.data.askChanges && !(await approve(request, requestSignal ?? signal))) {
-        return false
-      }
+    const stillActive = () => {
       tickets.require(ticket)
       requireKey()
-      if (!alive()) {
-        throw new Error('대화 연결이 끊겨 작업을 중단했습니다.')
-      }
-      return true
+      return alive()
     }
+    const permitted = (request, change) =>
+      permitChange(
+        { teacher, catalog, commands, approve, signal: requestSignal ?? signal },
+        request,
+        change,
+        stillActive
+      )
     if (shop && tool.startsWith('shop_')) {
       return shop.run({ ...lease, requestSignal }, tool, args, async (name, text, previousHash) => {
         tickets.require(ticket)
@@ -277,6 +309,16 @@ export function createWorkspaces({
       if (!sorting) {
         throw new Error('지금은 파일 정리를 쓸 수 없어요.')
       }
+      if (
+        row.role === 'assistant' &&
+        botService &&
+        scenes.sortFolders &&
+        current?.id &&
+        schoolWorkroom() &&
+        scenes.assistant
+      ) {
+        return planSorting({ catalog, turn: current, run, membership })
+      }
       return sorting.start(row, requestSignal ?? signal, current)
     }
     if (
@@ -285,7 +327,28 @@ export function createWorkspaces({
       tool === 'school_move' &&
       (row.role === 'assistant' || args.choices)
     ) {
-      throw new Error('작업실 정리는 정리할 파일 폴더에서 한 번에 해 주세요.')
+      requireSafe(
+        row.role === 'assistant' &&
+          current?.plan &&
+          scenes.sort &&
+          scenes.sortFolders &&
+          scenes.assistant &&
+          botService,
+        '만능봇이 먼저 정리할 파일을 확인해 주세요.'
+      )
+      return finishSorting({
+        turn: current,
+        choices: args.choices,
+        makeFolder,
+        verifyTurn,
+        run,
+        catalog,
+        membership,
+        activity,
+        filesChanged,
+        permitted,
+        declined
+      })
     }
     if (tool === 'school_move') {
       if (!teacher || row.role === 'assistant') {
@@ -380,7 +443,7 @@ export function createWorkspaces({
     }
     if (row.role === 'assistant' && !readonly.has(tool)) {
       throw new Error(
-        '비서는 정리할 파일을 읽고 넘길 수 있습니다. 다른 작업은 해당 폴더봇에게 부탁해 주세요.'
+        '만능봇은 정리할 파일을 읽고 넘길 수 있습니다. 다른 작업은 해당 폴더봇에게 부탁해 주세요.'
       )
     }
     async function record(method, action, ...values) {
@@ -401,7 +464,15 @@ export function createWorkspaces({
         if (!teacher || !scenes.edit) {
           throw new Error('이 대화에서는 한글 문서를 고칠 수 없습니다.')
         }
-        const context = { turn: current ?? signal, commands, run, permitted, record }
+        const shared = Array.isArray(args.fills)
+          ? await checkMailSources(
+              catalog,
+              folders,
+              delegations.sources(row, current),
+              requestSignal ?? signal
+            )
+          : []
+        const context = { turn: current ?? signal, commands, run, permitted, record, shared }
         return runHwpxTurn(context, {
           repo: hwpxRepo,
           tool,
@@ -468,98 +539,27 @@ export function createWorkspaces({
         return documents.read(lease, args, parts, run)
       case 'school_hwpx':
         return documents.write(lease, args, parts, run, record, permitted, declined, current)
-      case 'school_create': {
-        const addExtension =
-          typeof args.name === 'string' &&
-          !!args.name.trim() &&
-          !args.name.includes('.') &&
-          typeof args.text === 'string' &&
-          /^\s*(?:<!doctype\s+html\s*>|<html(?:\s|>))/i.test(args.text)
-        if (addExtension) {
-          args = { ...args, name: `${args.name}.html` }
-        }
-        if (pictures && /\.html$/i.test(args.name)) {
-          args.text = await pictures.embed(row, args.text, requestSignal ?? signal)
-        }
-        const result = await record('create', '만듦', parts, args.name, args.text)
-        const report = await savedLesson(result, args.name, args.text, inspectLesson, true)
-        return addExtension
-          ? `${report} 파일 이름에 .html을 붙여 ${args.name}으로 저장했습니다.`
-          : report
-      }
       case 'school_mkdir':
         return record('mkdir', '폴더 만듦', parts, args.name)
+      case 'school_create':
       case 'school_slides':
       case 'school_quiz':
       case 'school_replace':
-      case 'school_delete': {
-        let lesson
-        let oldText
-        const slides = tool === 'school_slides'
-        if (tool === 'school_quiz' || slides) {
-          if (args.replace === true || (!slides && args.append === true)) {
-            oldText = await run('preview', parts, args.name)
-          }
-          const { html, data } = slides ? makeSlides(args, oldText) : makeQuiz(args, oldText)
-          const issue = await inspectLesson(html, true)
-          if (issue !== 'ok') {
-            throw new Error(issue || '수업틀 검사를 시작할 수 없습니다. 다시 열어 주세요.')
-          }
-          tickets.require(ticket)
-          requireKey()
-          if (!alive()) {
-            throw new Error('대화 연결이 끊겨 작업을 중단했습니다.')
-          }
-          lesson = {
-            name: args.name,
-            folders: parts,
-            count: data.count,
-            ...(slides ? {} : { large: data.large, enlarged: data.enlarged }),
-            mode: data.mode,
-            checked: '두 화면 검사 통과'
-          }
-          if (oldText === undefined) {
-            await record('create', '만듦', parts, args.name, html)
-            return lesson
-          }
-          args = { ...args, text: html }
-        }
-        if (pictures && tool === 'school_replace' && /\.html$/i.test(args.name)) {
-          args.text = await pictures.embed(row, args.text, requestSignal ?? signal)
-        }
-        const change = await run(
-          'prepare',
-          tool === 'school_delete' ? 'delete' : 'replace',
+      case 'school_delete':
+        return documents.change({
+          tool,
+          args,
+          row,
           parts,
-          args.name,
-          args.text
-        )
-        if (lesson && change.before !== oldText) {
-          throw new Error('수업 자료가 바뀌었습니다. 다시 읽고 요청해 주세요.')
-        }
-        const request = { ...change, category: [row.name, ...parts].join(' / ') }
-        if (/\.html$/i.test(change.name) && !lesson) {
-          request.before = lessonSource(change.before)
-          if (change.after) {
-            request.after = lessonSource(change.after)
-          }
-        }
-        if (lesson) {
-          const summarize = slides ? slideSummary : quizSummary
-          request.before = summarize(change.before)
-          request.after = `수업틀 전체를 다시 만듭니다. 직접 바꾼 화면은 사라질 수 있습니다.\n${summarize(change.after)}`
-        }
-        if (!(await permitted(request))) {
-          return declined
-        }
-        const result = await record('apply', change.action === 'replace' ? '고침' : '지움', change)
-        if (lesson) {
-          return lesson
-        }
-        return tool === 'school_replace'
-          ? savedLesson(result, change.name, change.after, inspectLesson, false)
-          : result
-      }
+          run,
+          record,
+          permitted,
+          declined,
+          pictures,
+          inspectLesson,
+          signal: requestSignal ?? signal,
+          alive: stillActive
+        })
       default:
         throw new Error('지원하지 않는 작업입니다. 사용 가능한 도구를 확인해 주세요.')
     }
@@ -569,6 +569,7 @@ export function createWorkspaces({
     pictures,
     catalog,
     mailLimit,
+    mailLaunch: post.launch,
     sources: documents.sources,
     rememberMessages: documents.rememberMessages,
     delegations,

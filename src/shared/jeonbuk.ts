@@ -5,6 +5,25 @@ import type { TeacherToolApi } from './jeonbuk-tools'
 
 import product from './jeonbuk-product.json'
 
+export const schoolAssistant = {
+  name: '만능봇',
+  title: '만능봇(총괄인공지능)',
+  hint: '무엇이든 여기에 말하세요'
+} as const
+
+export const schoolWarning = [
+  {
+    symbol: '✕',
+    label: '넣지 마세요',
+    text: '학생과 학부모 정보, 성적, 상담 내용, 비공개 공문(이름을 바꿔도 안 됩니다)'
+  },
+  {
+    symbol: '●',
+    label: '넣어도 됩니다',
+    text: '직접 만든 학습지처럼 개인정보가 없는 자료'
+  }
+] as const
+
 export const jeonbuk = {
   ...product,
   gateway: 'https://api.baze.co/v1/gateway',

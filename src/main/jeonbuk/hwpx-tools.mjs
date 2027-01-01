@@ -25,9 +25,16 @@ function analyze(repo, data, signal) {
     const timer = setTimeout(stop, 45000)
     signal.addEventListener('abort', stop, { once: true })
     worker.once('error', fail)
-    worker.once('message', (message) =>
-      message.error ? reject(new Error(message.error)) : resolve(message)
-    )
+    worker.once('message', (message) => {
+      for (const key of message.labels ?? []) {
+        data.labels.add(key)
+      }
+      if (message.error) {
+        reject(new Error(message.error))
+      } else {
+        resolve(message)
+      }
+    })
     worker.once('exit', () => {
       clearTimeout(timer)
       signal.removeEventListener('abort', stop)
@@ -37,6 +44,39 @@ function analyze(repo, data, signal) {
 }
 
 const attempts = new WeakMap()
+
+export function turnForm(turn, parts, name) {
+  turn.forms ??= new Map()
+  const key = JSON.stringify([...parts, name])
+  if (!turn.forms.has(key)) {
+    turn.forms.set(key, { name, parts, labels: new Set(), filled: new Map() })
+  }
+  return turn.forms.get(key)
+}
+
+export async function verifyForms(turn, read) {
+  if (!turn) {
+    return []
+  }
+  await attempts.get(turn)?.queue
+  const lines = []
+  for (const form of turn.forms?.values() ?? []) {
+    if (!form.check) {
+      continue
+    }
+    const { name, parts } = form
+    const label = `프로그램 확인 · ${[...parts, name].join(' / ')}`
+    try {
+      const { remaining, count } = await read(form)
+      lines.push(
+        `${label} · 이번에 채운 칸 ${count}개, 남은 빈칸: ${remaining.join(', ') || '없음'}`
+      )
+    } catch {
+      lines.push(`${label} · 파일을 다시 읽지 못해 채운 칸과 남은 빈칸을 확인하지 못했습니다.`)
+    }
+  }
+  return lines
+}
 
 // Resolve old-style ordinals against the most recent list shown for this document.
 function withLastList(args, parts, last) {
@@ -110,7 +150,7 @@ async function attempt(options, state) {
   if (result.status === 'changed') {
     state.last = undefined
     state.refusals.clear()
-  } else if (result.status !== 'declined') {
+  } else if (result.status !== 'declined' && result.status !== 'unchanged') {
     const { name, folders, revision } = result
     remember(
       state,
@@ -118,15 +158,15 @@ async function attempt(options, state) {
     )
     const reason =
       {
-        missing: '문서에서 고칠 글을 찾지 못했습니다.',
-        stale: '선택한 자리의 글이나 번호표가 달라졌습니다.',
-        readOnly: '옛 한글 문서는 읽기만 됩니다.'
-      }[result.status] ?? '고칠 글과 선택한 자리가 맞지 않습니다.'
+        missing: '고칠 글을 찾지 못해',
+        stale: '선택한 자리의 글이나 번호표가 달라',
+        readOnly: '읽기 전용이라'
+      }[result.status] ?? '고칠 글과 선택한 자리가 맞지 않아'
     const target = args.name.replace(/\.hwpx?$/i, '')
     refused(
       state,
       result.notice,
-      `‘${target}’에서 ${reason} 두 번 확인해 수정을 멈췄습니다. 고칠 곳의 제목과 원문을 알려 주세요.`
+      `‘${target}’ 문서를 두 번 확인했지만 ${reason} 수정을 멈췄습니다.`
     )
   }
   return result
@@ -153,18 +193,26 @@ export function runHwpxTurn(context, options) {
 }
 
 async function runHwpxTool(
-  { repo, tool, root, row, args, parts, run, permitted, record, signal },
+  { repo, tool, root, row, args, parts, run, permitted, record, signal, shared, turn },
   state,
   file
 ) {
   checkRoom(root)
   const verified = await run('verify')
   checkRoom(verified)
-  const { result, change, issued } = await analyze(
+  const form =
+    args.name && /\.hwpx$/i.test(args.name) ? turnForm(turn, parts, args.name) : undefined
+  if (form && args.fills !== undefined) {
+    form.check = true
+  }
+  const { result, change, issued, filled } = await analyze(
     repo,
     {
       tool,
       root: verified,
+      shared,
+      request: turn.request,
+      labels: form?.labels,
       parts,
       args,
       issued: state?.issued,
@@ -197,7 +245,7 @@ async function runHwpxTool(
   if (plan.warning || plan.paths.length !== 1) {
     throw new Error('고치기 전 문서를 보관할 수 없어 원본을 그대로 두었습니다.')
   }
-  if (!(await permitted(request))) {
+  if (!(await permitted(request, change))) {
     return {
       status: 'declined',
       notice: '허락을 받지 못해 문서를 그대로 두었습니다. 다시 시도하지 마세요.'
@@ -205,6 +253,26 @@ async function runHwpxTool(
   }
   // The existing replace operation uses the same keepOriginal store as command backups.
   await record('apply', '고침', change)
+  form.check = true
+  for (const [key, entry] of filled ?? []) {
+    const previous = form.filled.get(key)
+    if (previous) {
+      previous.saved += entry.saved
+    } else {
+      form.filled.set(key, entry)
+    }
+  }
+  if (filled && result.notice) {
+    turn.documentChanges ??= new Map()
+    const path = [...parts, change.name].join(' / ')
+    const notes = new Set(turn.documentChanges.get(path))
+    for (const line of result.notice.split('\n')) {
+      if (/^(근거:|계산:|빈칸을 채운 뒤)/.test(line)) {
+        notes.add(line)
+      }
+    }
+    turn.documentChanges.set(path, [...notes])
+  }
   if (!state.originals.has(file)) {
     state.originals.set(file, change.hash)
   }

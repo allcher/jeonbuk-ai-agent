@@ -64,12 +64,12 @@ export function registerTodos(profile: string, ready: ReturnType<typeof startBri
     'app:todos-ask',
     async (event, session: string, text: string, choice?: TodoRef) => {
       if (!isFullTrustUIRendererMainFrame(event) || process.platform !== 'win32') {
-        throw new Error('비서와 대화할 때만 쓸 수 있습니다.')
+        throw new Error('만능봇과 대화할 때만 쓸 수 있습니다.')
       }
       const { tickets } = await ready
       const botId = tickets.sessionBot(session)
       if (!botId || tickets.catalog.byBot(botId)?.role !== 'assistant') {
-        throw new Error('내 할 일은 비서에게만 부탁할 수 있습니다.')
+        throw new Error('내 할 일은 만능봇에게만 부탁할 수 있습니다.')
       }
       return askTodos(store, text, choice)
     }

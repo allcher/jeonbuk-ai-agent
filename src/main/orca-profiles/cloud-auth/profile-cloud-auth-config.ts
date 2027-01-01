@@ -3,6 +3,7 @@ import {
   cleanCloudServiceOrigin as cleanOrigin
 } from '../../../shared/network/cloud-service-url'
 import { resolvePushGatewayOrigin } from '../../runtime/push/push-gateway-origin'
+import product from '../../../shared/jeonbuk-product.json'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isDeviceManaged } from '../managed-policy/managed-policy-state'
 
@@ -43,7 +44,10 @@ export function getOrcaCloudAuthConfig(
   managed: boolean = isDeviceManaged()
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
   if (process.env.JEONBUK_DESKTOP === '1') {
-    return { configured: false, setupMessage: '전북AI는 Orca 계정에 연결하지 않습니다.' }
+    return {
+      configured: false,
+      setupMessage: `${product.name}에서는 Orca 계정에 연결하지 않습니다.`
+    }
   }
   // Packaged managed builds pin first-party endpoints so local env vars cannot spoof orca-cloud.
   const effectiveEnv: NodeJS.ProcessEnv = packaged && managed ? {} : env

@@ -47,6 +47,7 @@ async function workroom(label) {
       models: [{ id: 'claude-haiku-5-5', label: '모의' }],
       sessionBot: (session) => session,
       lookup: (id) => bots.get(id),
+      approve: async (change) => change.action === 'delete',
       requireKey() {},
       inspectLesson: async () => 'ok',
       forward() {

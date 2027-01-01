@@ -21,6 +21,18 @@ async function open(mode: 'teacher' | 'orca') {
     isWebClient: false,
     repos: []
   })
+  if (mode === 'teacher') {
+    expect(rows.map((row) => row.id).toSorted()).toEqual([
+      'appearance',
+      'bots',
+      'general',
+      'notifications'
+    ])
+    const index = JSON.stringify(rows)
+    expect(index).not.toMatch(/MCP|terminal|터미널|remote host|원격 호스트|CLI 설치|Slack/i)
+    expect(index).toContain('키 바꾸기')
+    expect(index).toContain('일이 끝났을 때')
+  }
   const noop = () => {}
   const { container } = render(
     <TooltipProvider>

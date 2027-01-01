@@ -1,5 +1,6 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
 import { useContext } from 'react'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import { Check, Settings } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { useConfirmBotHomeAgentSwitch } from '@/components/bots/home-chat/bot-home-agent-switch-confirm'
@@ -292,7 +293,9 @@ export function BotPermissionSettings({
     <div className="flex min-w-0 flex-col gap-1.5">
       {!asksNoApprovals && !defaultKnown ? (
         <p className="px-3 text-xs leading-[17px] text-muted-foreground">
-          {renderWithLink(unreadableText, agentsLink)}
+          {simpleSettings
+            ? '기본값을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요.'
+            : renderWithLink(unreadableText, agentsLink)}
         </p>
       ) : null}
       <div role="radiogroup" aria-label={t('settings.bots.permissions', 'Permissions')}>
@@ -330,10 +333,10 @@ export function BotPermissionSettings({
               {item.tooltip ? (
                 <PermissionDefaultBadge
                   label={defaultShort}
-                  tooltip={item.tooltip}
+                  tooltip={simpleSettings ? undefined : item.tooltip}
                   size="md"
                   disabled={rowDisabled}
-                  onClick={openAgents}
+                  onClick={simpleSettings ? undefined : openAgents}
                 />
               ) : null}
               <span className="flex w-4 shrink-0 justify-center">

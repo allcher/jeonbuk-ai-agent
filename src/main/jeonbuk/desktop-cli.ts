@@ -1,4 +1,5 @@
 import { isAbsolute, join } from 'node:path'
+import product from '../../shared/jeonbuk-product.json'
 import { lstatSync, mkdirSync } from 'node:fs'
 import { buildUnixCliLauncher } from '../cli/launchers/cli-dev-launcher'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
@@ -33,14 +34,14 @@ export function prepareSchoolCli(profile: string): void {
   }
   const { JBAI_NODE: node, JBAI_CLI: cli } = process.env
   if (!node || !cli || !isAbsolute(node) || !isAbsolute(cli)) {
-    throw new Error('전북AI 명령줄 위치를 확인해 주세요.')
+    throw new Error(`${product.name} 명령줄 위치를 확인해 주세요.`)
   }
   const entry = join(cli, 'index.js')
   const bin = join(profile, 'cli', 'bin')
   for (const folder of [join(profile, 'cli'), bin]) {
     mkdirSync(folder, { recursive: true })
     if (!lstatSync(folder).isDirectory()) {
-      throw new Error('전북AI 명령줄 폴더를 확인해 주세요.')
+      throw new Error(`${product.name} 명령줄 폴더를 확인해 주세요.`)
     }
   }
   const command = join(bin, 'orca.cmd')

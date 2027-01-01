@@ -1,6 +1,36 @@
+import { join } from 'node:path'
 import { commandRoot, pendingCommands, planOverwriteBackup } from './command-backup.mjs'
 
 const lost = '되돌릴 수 없습니다.'
+
+export async function permitChange(
+  { teacher, catalog, commands, approve, signal },
+  request,
+  change,
+  alive
+) {
+  const always = catalog.data.askChanges
+  const replace = teacher && request.action === 'replace'
+  const empty = replace && !change.after.trim()
+  const overwrite =
+    replace && !always
+      ? await commands?.checkOverwrites?.(
+          [join(change.root, ...change.category, change.name)],
+          empty
+        )
+      : undefined
+  if (overwrite === 'deny') {
+    return false
+  }
+  const mustAsk = always || (teacher && (request.action === 'delete' || empty))
+  if (mustAsk && overwrite !== 'confirmed' && !(await approve?.(request, signal))) {
+    return false
+  }
+  if (!alive()) {
+    throw new Error('대화 연결이 끊겨 작업을 중단했습니다.')
+  }
+  return true
+}
 
 // Keeps the originals an approved command overwrites, and closes the record once the command is over.
 export function createCommandKeeper({ profile, folders, filesChanged }) {

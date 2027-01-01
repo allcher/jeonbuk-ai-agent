@@ -1,5 +1,7 @@
 import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
 import { SchoolModeSetting } from '@/jeonbuk-ui/SchoolModeSetting'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
+import { Button } from '@/components/ui/button'
 import type React from 'react'
 import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -149,6 +151,31 @@ function GeneralPaneView({
   const t = useTranslate()
   // This owner survives search presentation changes, but ends when its selected page is left.
   const openInDraft = useOpenInMenuDraft(props.settings.openInApplications)
+  if (simpleSettings) {
+    return (
+      <SettingsGroup title="전북AI 키">
+        <p className="text-sm text-muted-foreground">
+          키를 바꾸거나 키 받는 법을 확인할 수 있습니다. 남은 크레딧은 화면 아래에서 보세요.
+        </p>
+        <div className="flex flex-wrap gap-2 py-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => window.dispatchEvent(new Event('school-key-edit'))}
+          >
+            키 바꾸기 · 키 받는 법
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => window.dispatchEvent(new Event('school-key-forget'))}
+          >
+            키 지우기
+          </Button>
+        </div>
+      </SettingsGroup>
+    )
+  }
   if (query.trim() === '' && subPage && (!jeonbukUI || subPage === 'editor')) {
     return subPage === 'editor' ? (
       <GeneralEditorSettingsSection {...props} />

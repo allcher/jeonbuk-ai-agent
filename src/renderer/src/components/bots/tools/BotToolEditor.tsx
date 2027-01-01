@@ -1,4 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import React, { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
@@ -117,6 +119,34 @@ export function BotToolEditor({
   const [pending, setPending] = useState(false)
   const [expanded, setExpanded] = useState(Boolean(saved ?? initial))
   const { busy, error, setError, save } = useToolSaving(onSavingChange)
+  const confirm = React.useContext(ConfirmationDialogContext)
+  async function connect(inputs: BotToolInput[], commit: () => Promise<void>) {
+    if (jeonbukUI && (!saved || addressChanged(draftFromServer(saved.server), draft))) {
+      const names = inputs.map((entry) => entry.name).join(', ')
+      const programs = inputs.flatMap((entry) => ('command' in entry ? [entry.command] : []))
+      const approved = await confirm?.({
+        title: `‘${names}’ 도구를 연결할까요?`,
+        description: programs.length
+          ? '연결하면 이 컴퓨터에서 프로그램이 실행될 수 있습니다. 믿을 수 있는 도구인지 확인하세요.'
+          : '연결하면 도구를 제공하는 곳에 자료를 보낼 수 있습니다. 믿을 수 있는 곳인지 확인하세요.',
+        details: programs.length ? (
+          <details>
+            <summary>실행할 명령 보기</summary>
+            <pre className="whitespace-pre-wrap break-all">{programs.join('\n')}</pre>
+          </details>
+        ) : undefined,
+        confirmLabel: '연결하기',
+        cancelLabel: '취소',
+        surface: 'security',
+        ignoresOpeningGesture: true
+      })
+      if (!approved) {
+        return
+      }
+    }
+    await commit()
+  }
+  const saveOne = (input: BotToolInput) => save(connect([input], () => onSave(input)))
   const [pasteError, setPasteError] = useState<string | null>(null)
   // A paste naming several servers, and the names left checked.
   const [found, setFound] = useState<BotToolServer[] | null>(null)
@@ -231,7 +261,7 @@ export function BotToolEditor({
             !taken.has(next.name) &&
             !botToolDraftError(next, context.platform, t, saved)
           ) {
-            save(onSave(botToolDraftInput(next)))
+            saveOne(botToolDraftInput(next))
           }
           return
         }
@@ -239,11 +269,12 @@ export function BotToolEditor({
           setTouched(true)
           return
         }
-        save(
-          many && found
-            ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
-            : onSave(botToolDraftInput(draft))
-        )
+        if (many && found) {
+          const inputs = picked.map((server) => botToolDraftInput(draftFromServer(server)))
+          save(connect(inputs, () => onSaveMany(inputs)))
+        } else {
+          saveOne(botToolDraftInput(draft))
+        }
       }}
     >
       <div

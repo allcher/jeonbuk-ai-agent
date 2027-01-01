@@ -1,4 +1,5 @@
 import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import React from 'react'
 import { Globe, Loader2, LogIn, LogOut, MessageSquareText, Settings } from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
@@ -172,15 +173,17 @@ export function AppRailAccountMenuContent({
           {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
         </DropdownMenuItem>
       )}
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger className={ACCOUNT_ACTION_ROW_CLASS}>
-          <Globe className="size-3.5" />
-          {t('appRail.resources', 'Resources')}
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent scrollable className="min-w-44 whitespace-nowrap">
-          <HelpExternalMenuItems />
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
+      {!simpleSettings && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={ACCOUNT_ACTION_ROW_CLASS}>
+            <Globe className="size-3.5" />
+            {t('appRail.resources', 'Resources')}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent scrollable className="min-w-44 whitespace-nowrap">
+            <HelpExternalMenuItems />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
       {!hideSchoolFeature('orcaAccount') && account ? (
         <DropdownMenuItem className={ACCOUNT_ACTION_ROW_CLASS} onSelect={onRequestSignOut}>
           <LogOut className="size-3.5" />

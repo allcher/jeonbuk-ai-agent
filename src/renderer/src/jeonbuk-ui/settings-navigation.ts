@@ -1,7 +1,19 @@
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import scenes from '../../../shared/jeonbuk-scenes.json'
 import type { SchoolFeature } from '#shared/jeonbuk-visibility'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 import { hideSchoolFeature, schoolDesktop, jeonbukUI } from './mode'
+
+export const simpleSettings = jeonbukUI && scenes.simpleSettings
+const teacherPages = new Map([
+  ['general', ['전북AI 키', '키 바꾸기', '키 지우기', '키 받는 법']],
+  ['appearance', ['화면 모양과 글씨', '밝게', '어둡게', '컴퓨터 설정', '확대', '축소', '글꼴']],
+  [
+    'notifications',
+    ['알림', '일이 끝났을 때', '허락이나 답이 필요할 때', '보고 있는 대화 알림 끄기', '알림 시험']
+  ],
+  ['bots', ['봇별 설정', '이름', '모델', '대신 승인', '알림']]
+])
 
 const sections = new Map<string, SchoolFeature>([
   ['accounts', 'providerAccounts'],
@@ -32,6 +44,15 @@ const teacherHiddenPanes = new Set([
 ])
 
 export function hiddenSettingsPane(id: string): boolean {
+  if (
+    simpleSettings &&
+    id &&
+    !id.startsWith('bot-') &&
+    !teacherPages.has(id) &&
+    id !== 'update-available'
+  ) {
+    return true
+  }
   if (jeonbukUI && teacherHiddenPanes.has(id)) {
     return true
   }
@@ -65,6 +86,22 @@ const settingsTerms: [SchoolFeature, RegExp][] = [
 export function schoolSettingsNavigation(rows: SettingsNavSection[]): SettingsNavSection[] {
   if (!schoolDesktop) {
     return rows
+  }
+  if (simpleSettings) {
+    return rows
+      .filter((row) => !hiddenSettingsPane(row.id))
+      .map((row) => {
+        const labels = teacherPages.get(row.id)
+        if (!labels && !row.id.startsWith('bot-')) {
+          return row
+        }
+        return {
+          ...row,
+          description: labels?.[0] ?? '이름, 모델, 허락과 알림',
+          searchKeywords: [],
+          searchEntries: (labels ?? [row.title]).map((title) => ({ title }))
+        }
+      })
   }
   return rows
     .filter((row) => !hiddenSettingsPane(row.id))

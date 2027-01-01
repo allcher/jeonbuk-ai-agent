@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
-import { isAbsolute } from 'node:path'
+import { basename, isAbsolute, resolve } from 'node:path'
 import { answerLocally } from './tools/answer'
 import { answerChat } from './chat-wire.mjs'
 import {
@@ -15,6 +15,8 @@ export class SchoolCommandPermission {
   private reason?: string
   private outside = false
   private readonly files = new Set<string>()
+  private readonly overwritten = new Set<string>()
+  private bulkApproval?: Promise<boolean>
   private readonly approved = new Set<string>()
   private readonly directories = new Map<
     string,
@@ -35,6 +37,8 @@ export class SchoolCommandPermission {
     this.reason = undefined
     this.outside = false
     this.files.clear()
+    this.overwritten.clear()
+    this.bulkApproval = undefined
     this.controller.abort()
     this.approved.clear()
     this.directories.clear()
@@ -61,6 +65,37 @@ export class SchoolCommandPermission {
 
   fileGone(name: string): void {
     this.files.delete(name)
+  }
+
+  /** Only the request crossing five files owns the prompt. Later writes wait for its answer. */
+  async checkOverwrites(paths: string[], empty: boolean, callId = '') {
+    const turn = this.signal
+    if (this.stopped || turn.aborted) {
+      return 'deny'
+    }
+    for (const path of paths) {
+      const key = resolve(path)
+      this.overwritten.add(process.platform === 'win32' ? key.toLowerCase() : key)
+    }
+    if (this.overwritten.size <= 5) {
+      return 'continue'
+    }
+    const first = !this.bulkApproval
+    if (first) {
+      const name = basename(paths[0]).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+      const action = empty ? '내용을 비우고' : '내용을 바꾸고'
+      this.bulkApproval = this.ask(
+        callId,
+        `이번 부탁으로 기존 파일을 여섯 개 이상 바꾸게 됩니다. ‘${name}’의 ${action} 이번 부탁의 나머지 파일도 계속 고치도록 허락할까요?`,
+        turn,
+        false,
+        { label: '여러 파일 고치기', text: [...this.overwritten].join('\n') }
+      )
+    }
+    if (!(await this.bulkApproval) || turn.aborted || this.stopped) {
+      return 'deny'
+    }
+    return first ? 'confirmed' : 'continue'
   }
 
   private get refusal(): string | undefined {

@@ -12,11 +12,12 @@ const res = join(target, 'resources')
 const app = join(res, 'app')
 const {
   name: productName,
+  fileName,
   version,
   shortName
 } = require('../../../../src/shared/jeonbuk-product.json')
 const { validate, writeGuides } = require('./product.cjs')
-validate({ productName, shortName, version })
+validate({ productName, fileName, shortName, version })
 const binary = `${shortName}.exe`
 // Retain just the filenames in local CodeView and conpty assertion diagnostics.
 function localDebugPaths(file) {
@@ -124,13 +125,17 @@ fs.writeFileSync(
   JSON.stringify({
     name: 'jeonbuk-classroom-02',
     productName,
+    fileName,
     shortName,
     version,
     main: 'entry.cjs',
     private: true
   })
 )
-const keep = (entry) =>
+// Vite's build manifest includes local source paths. The desktop opens index.html directly.
+const rendererManifest = join(root, 'out', 'renderer', '.vite', 'manifest.json')
+const keep = (entry, file) =>
+  file !== rendererManifest &&
   !/(?:\.map|\.tsbuildinfo|\.d\.ts|\.test\.js|\.log|\.pdb)$/i.test(entry.name) &&
   !['__tests__', '__fixtures__', 'test-results', '.cache', '.git'].includes(entry.name) &&
   !entry.name.startsWith('.env')
@@ -138,7 +143,16 @@ for (const part of ['main', 'preload', 'renderer', 'cli', 'shared']) {
   tree(join(root, 'out', part), join(app, 'out', part), keep)
 }
 copy('out/package.json', join(app, 'out/package.json'))
+const indexHtml = join(app, 'out/renderer/index.html')
+fs.writeFileSync(
+  indexHtml,
+  fs.readFileSync(indexHtml, 'utf8').replace('<title>Orca</title>', `<title>${productName}</title>`)
+)
 copy('src/shared/jeonbuk-scenes.json', join(res, 'src/shared/jeonbuk-scenes.json'))
+copy('src/shared/jeonbuk-product.json', join(res, 'src/shared/jeonbuk-product.json'))
+for (const file of ['portable.mjs', 'swap.mjs']) {
+  copy(join('src/main/updater/jeonbuk', file), join(res, 'src/main/updater/jeonbuk', file))
+}
 for (const asset of ['icon.png', 'app-icons/orca-blue.png', 'app-icons/orca-watercolor.png']) {
   copy(join('resources', asset), join(app, 'resources', asset))
 }
@@ -253,5 +267,5 @@ for (const name of [
 ]) {
   dep(name, root)
 }
-writeGuides(target, { productName, shortName, version })
+writeGuides(target, { productName, fileName, shortName, version })
 console.log(version, included.size)

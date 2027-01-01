@@ -1,4 +1,5 @@
 import { getSystemLanguageDetection } from './system-language'
+import product from '../../shared/jeonbuk-product.json'
 import type { i18n as I18nInstance } from 'i18next'
 
 import { createOrcaI18n } from '../../shared/i18n/orca-i18n-instance'
@@ -31,14 +32,44 @@ const LAZY_LOCALE_LOADER_MAP = new Map<string, () => Promise<{ default: Record<s
   Object.entries(LAZY_LOCALE_LOADERS)
 )
 
+export const desktopAppName = process.env.JEONBUK_DESKTOP === '1' ? product.name : 'Orca'
+
+// Rename built-in templates before interpolation so paths, window titles and history stay verbatim.
+const desktopCopy =
+  /^(menu|tray|notifications|rendererRecovery|startupFailure|installedBundleReplaced|quitAndStopAllSessions|profileState)(\.|$)/
+function appText(text: string): string {
+  return text.replace(/\bOrca\b(?! Mobile| Cloud| 모바일| 클라우드)/g, desktopAppName)
+}
+function localizeDesktop(catalog: Record<string, unknown>, prefix = ''): Record<string, unknown> {
+  const copy = { ...catalog }
+  for (const [key, value] of Object.entries(catalog)) {
+    if (!prefix && !desktopCopy.test(key)) {
+      continue
+    }
+    if (typeof value === 'string') {
+      copy[key] = appText(value)
+    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      copy[key] = localizeDesktop(value as Record<string, unknown>, key)
+    }
+  }
+  return copy
+}
+
 // Initializes synchronously, so startup dialogs can translate before settings load.
 const orcaI18n = createOrcaI18n({
-  loadCatalog: (language) => LAZY_LOCALE_LOADER_MAP.get(language)?.().then((mod) => mod.default),
+  loadCatalog: (language) =>
+    LAZY_LOCALE_LOADER_MAP.get(language)?.().then((mod) =>
+      desktopAppName === 'Orca' ? mod.default : localizeDesktop(mod.default)
+    ),
   englishResources: {}
 })
 
 export const mainI18n: I18nInstance = orcaI18n.i18n
-export const translateMain = orcaI18n.translate
+export const translateMain: typeof orcaI18n.translate =
+  desktopAppName === 'Orca'
+    ? orcaI18n.translate
+    : (key, fallback, options) =>
+        orcaI18n.translate(key, desktopCopy.test(key) ? appText(fallback) : fallback, options)
 export const setMainPluginLanguagePacks = orcaI18n.setPluginLanguagePacks
 
 export function getMainSystemLocale(): string {

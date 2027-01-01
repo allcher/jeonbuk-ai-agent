@@ -1,7 +1,7 @@
 Unicode true
 RequestExecutionLevel user
 Name "@PRODUCT@ @VERSION@"
-OutFile "@PRODUCT@ 설치.exe"
+OutFile "@FILE@ 설치.exe"
 Icon "classroom.ico"
 UninstallIcon "classroom.ico"
 SetCompressor lzma

@@ -20,6 +20,7 @@ process.env.JBAI_WORKROOM = room
 const places = { homes: [], known: [], reserved: [] }
 const bot = { id: 'sample', name: '모임', folder: 'sample', agent: 'opencode' }
 let told = 0
+const confirmations = []
 const bridge = await startBridge({
   repo: resolve('.'),
   profile,
@@ -28,6 +29,7 @@ const bridge = await startBridge({
   models: [{ id: 'claude-haiku-5-5', label: '모의' }],
   sessionBot: () => bot.id,
   lookup: () => bot,
+  approve: async (change) => change.action === 'delete',
   requireKey() {},
   inspectLesson: async () => 'ok',
   filesChanged() {
@@ -45,6 +47,10 @@ try {
     onExit() {},
     schoolCommands: {
       signal: new AbortController().signal,
+      async ask(_call, title) {
+        confirmations.push(title)
+        return false
+      },
       reviewed() {},
       refuse() {},
       fileSaved() {},
@@ -96,6 +102,33 @@ try {
   await engine('write', { filePath: join(root, '새 글.txt') })
   await tells('엔진이 직접 쓴 파일', idle)
   await tells('다음 쉼', idle, false)
+
+  process.env.JBAI_BRIDGE = bridge.environment.JBAI_BRIDGE
+  process.env.JBAI_TICKET = ticket
+  process.env.JBAI_NATIVE_FILES = 'teacher'
+  const { Classroom } = await import('../../../src/main/jeonbuk/plugin.mjs')
+  const before = (await Classroom())['tool.execute.before']
+  const check = (tool, args) => before({ tool, callID: tool }, { args })
+  const filePath = join(root, '원래 글.txt')
+  writeFileSync(filePath, '가나다')
+  await check('read', { filePath })
+  await check('write', { filePath: join(root, '처음.txt'), content: '' })
+  await check('write', { filePath, content: '바뀐 글' })
+  await check('edit', { filePath, oldString: '다', newString: '' })
+  assert.equal(confirmations.length, 0)
+  await assert.rejects(check('edit', { filePath, oldString: '가나다', newString: ' ' }), /허락/)
+  await assert.rejects(check('write', { filePath, content: '\n' }), /허락/)
+  await assert.rejects(check('read', { filePath: join(base, '밖.txt') }), /허락/)
+  await assert.rejects(check('bash', { command: 'npm install sample' }), /허락/)
+  await assert.rejects(check('bash', { command: 'curl https://example.invalid' }), /허락/)
+  const patch = (line) =>
+    check('apply_patch', {
+      patchText: `*** Begin Patch\n*** Update File: ${filePath}\n@@\n-${line}\n*** End Patch`
+    })
+  await assert.rejects(patch('가나다'), /허락/)
+  assert.equal(confirmations.length, 6)
+  assert.equal(readFileSync(filePath, 'utf8'), '가나다')
+  console.log('플러그인과 가짜 중계에서 기존 글 비우기·바깥 읽기·설치·전송은 먼저 확인')
 
   // Original Orca mode passes no listener, so nothing there changes.
   plain = openWorkspaceService(resolve('.'), profile, places)

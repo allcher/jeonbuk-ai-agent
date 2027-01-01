@@ -21,7 +21,7 @@ export function LandingBrand(): React.JSX.Element {
     return (
       <>
         <img src={appIcon} alt="" className="size-20 @max-xs:size-12" />
-        <h1 className="text-xl font-semibold text-foreground">{jeonbuk.name}</h1>
+        <h1 className="whitespace-nowrap text-xl font-semibold text-foreground">{jeonbuk.name}</h1>
       </>
     )
   }

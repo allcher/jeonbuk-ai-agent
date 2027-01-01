@@ -1,5 +1,7 @@
 // What every session in a bot's home is told before its first message: how it works, who it is, and what it remembers.
 import { join } from 'node:path'
+import { isTeacherMode } from '../../jeonbuk/mode'
+import product from '../../../shared/jeonbuk-product.json'
 import {
   botHasWakeConnection,
   botSlackApps,
@@ -201,7 +203,9 @@ export function buildBotPreamble(
 ): string {
   const soul = input.soul?.trim() ?? ''
   return [
-    `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
+    input.agent === 'opencode' && isTeacherMode()
+      ? `당신은 ${product.name}의 ${input.name} 봇입니다. 현재 폴더가 봇 홈입니다.`
+      : `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     block,
     `## SOUL.md\n\n${soul || '(empty)'}`,
     botNameLine(input.name),
@@ -264,6 +268,11 @@ export function botRulesBlock(
   chatApps?: readonly ChatAppSource[],
   cliCommand = BOT_ORCA_CLI
 ): string {
+  if (agent === 'opencode' && isTeacherMode()) {
+    return bot?.choices?.questions === 'chat'
+      ? '결정은 대화에서 하나씩 물으세요. 새 작업 항목을 추가하지 마세요.'
+      : '봇의 작업 항목은 결과별로 하나씩 관리하고 결정이 필요하면 해당 항목에 질문하세요.'
+  }
   const hasWakeConnection =
     bot === null || botHasWakeConnection(bot) || (chatApps !== undefined && chatApps.length > 0)
   return renderBotBlockWithChatApps(

@@ -5,6 +5,57 @@ import { inside } from './locations.mjs'
 export const protectedPlace = '설정과 열쇠, 프로그램, 다른 봇의 폴더는 열거나 바꿀 수 없습니다.'
 const network = /^[/\\]{2}/
 
+export async function emptiesFile(tool, args, paths, cwd, readScript) {
+  if (tool === 'apply_patch') {
+    for (const { name, length } of args.removals ?? []) {
+      const path = resolve(cwd, name)
+      if (paths.includes(path) && length) {
+        const text = await readScript(path).catch(() => undefined)
+        if (length < 0 || text === undefined || text.replace(/\s/g, '').length <= length) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+  if (tool === 'write') {
+    return args.empty === true
+  }
+  if (tool !== 'edit' || !args.empty) {
+    return false
+  }
+  if (!args.oldString) {
+    return true
+  }
+  const text = await readScript(paths[0]).catch(() => undefined)
+  if (text === undefined) {
+    return true
+  }
+  const source = text.replaceAll('\r\n', '\n')
+  const removed = args.oldString.replaceAll('\r\n', '\n')
+  const rest = args.replaceAll ? source.replaceAll(removed, '') : source.replace(removed, '')
+  return !rest.trim() || (!source.includes(removed) && source.trim() === removed.trim())
+}
+
+export function nativePaths(tool, args, scopeCwd) {
+  if (tool === 'apply_patch') {
+    return Array.from(
+      (args.patchText ?? '').matchAll(
+        /^\*\*\* (?:Add File|Delete File|Update File|Move to): (.+)$/gm
+      ),
+      (match) => match[1]
+    )
+  }
+  const paths = [args.filePath ?? args.path ?? (['list', 'glob', 'grep'].includes(tool) ? '.' : '')]
+  const pattern = tool === 'glob' ? args.pattern : tool === 'grep' ? args.include : undefined
+  if (pattern) {
+    const full = resolve(scopeCwd, args.path ?? '.', pattern)
+    const wildcard = full.search(/[*?{[]/)
+    paths.push(wildcard === -1 ? full : full.slice(0, wildcard))
+  }
+  return paths
+}
+
 export function commandScope({
   profile,
   home,

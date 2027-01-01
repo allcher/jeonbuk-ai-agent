@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { safeIntroduction } from './team.mjs'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, isAbsolute, sep } from 'node:path'
 
@@ -23,6 +24,7 @@ export class FolderCatalog {
     writeFileSync(tmp, JSON.stringify(next), { flag: 'wx', flush: true })
     renameSync(tmp, this.file)
     this.data = next
+    this.publishMap?.()
   }
   rows() {
     return this.data.assistant ? [this.data.assistant, ...this.data.folders] : this.data.folders
@@ -65,14 +67,39 @@ export class FolderCatalog {
     this.checkName(name)
     return name
   }
-  attach(root, bot) {
+  attach(root, bot, introduction, creation) {
     const name = this.candidate(root)
     if (!bot?.id || bot.name !== name || this.byBot(bot.id)) {
       throw new Error('폴더와 봇의 이름이 다르거나 이미 연결된 봇입니다. 다시 골라 주세요.')
     }
     const row = { id: randomUUID(), botId: bot.id, role: 'folder', name, root }
+    if (creation) {
+      row.creation = creation
+    }
+    if (typeof introduction === 'string' && introduction.trim()) {
+      row.introduction = this.description(row, introduction)
+    }
     this.save({ ...this.data, folders: [...this.data.folders, row] })
     return row
+  }
+  noteContact(botId, contact) {
+    const row = this.byBot(botId)
+    const prior = row?.creation?.contact
+    if (
+      !prior ||
+      prior === 'teacher' ||
+      prior === contact ||
+      (prior === 'other' && contact === 'mail')
+    )
+      return
+    const changed = { ...row, creation: { ...row.creation, contact } }
+    this.save({
+      ...this.data,
+      folders: this.data.folders.map((item) => (item === row ? changed : item))
+    })
+  }
+  description(row, value) {
+    return safeIntroduction(row.name, value, (text) => this.mentionsFile?.(row, text))
   }
   introduce(id, value) {
     const row = this.data.folders.find((item) => item.id === id)
@@ -84,7 +111,7 @@ export class FolderCatalog {
     ) {
       throw new Error('목록에서 폴더를 선택하고 소개를 300자 이내로 적어 주세요.')
     }
-    const changed = { ...row, introduction: value.trim() || undefined }
+    const changed = { ...row, introduction: this.description(row, value) }
     this.save({
       ...this.data,
       folders: this.data.folders.map((item) => (item === row ? changed : item))
@@ -104,7 +131,7 @@ export class FolderCatalog {
       Array.from(name).length > 20 ||
       /[<>\r\n\u2028\u2029]/.test(name)
     ) {
-      throw new Error('비서 이름은 꺾쇠와 줄바꿈 없이 20자까지 적어 주세요.')
+      throw new Error('만능봇 이름은 꺾쇠와 줄바꿈 없이 20자까지 적어 주세요.')
     }
     this.checkName(name, this.data.assistant?.botId)
   }
@@ -115,7 +142,7 @@ export class FolderCatalog {
       (old && old.botId !== bot.id) ||
       this.data.folders.some((row) => row.botId === bot.id)
     ) {
-      throw new Error('비서로 연결할 수 없는 봇입니다. 비서 이름을 확인해 주세요.')
+      throw new Error('만능봇으로 연결할 수 없는 봇입니다. 만능봇 이름을 확인해 주세요.')
     }
     this.checkAssistant(bot.name)
     const assistant = {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as BotHosts from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
@@ -12,8 +12,11 @@ import { NativeChatBotUpdateFold } from '@/components/native-chat/messages/rows/
 import { updateBotReporting } from '@/components/bots/settings-view/bot-update-reporting'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
-import { matchListNames } from './use-school-folders'
+import { matchListNames, schoolPermissionUpdate } from './use-school-folders'
+import { configuredChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { showRoomFiles } from './workroom-files'
+import { FolderBotGroup } from './FolderBotGroup'
+import { useAppStore } from '@/store'
 
 const mode = vi.hoisted(() => ({ jeonbukUI: true }))
 vi.mock('./mode', () => ({
@@ -86,6 +89,22 @@ function request(toBotId: string, toBotName: string): NativeChatMessage {
 // As the chat kept them when they were sent.
 const updates = [request('math', '5학년 수학 봄햇살53'), request('mail', '가정통신문 봄햇살53')]
 
+it('changes only the inherited OpenCode default and keeps explicit permissions', () => {
+  const defaults = {
+    agentPermissionDefault: 'full-access',
+    agentPermissionOverrides: { claude: 'auto' }
+  } as const
+  const migrated = { ...defaults, ...schoolPermissionUpdate(defaults) }
+  expect(configuredChatPermissionMode('opencode', undefined, migrated)).toBe('ask')
+  expect(configuredChatPermissionMode('opencode', 'full-access', migrated)).toBe('full-access')
+  expect(configuredChatPermissionMode('claude', undefined, migrated)).toBe('auto')
+  expect(schoolPermissionUpdate(migrated)).toBeUndefined()
+  expect(
+    schoolPermissionUpdate({ ...defaults, agentPermissionOverrides: { opencode: 'full-access' } })
+  ).toBeUndefined()
+  expect(schoolPermissionUpdate({ agentPermissionDefault: 'own' })).toBeUndefined()
+})
+
 beforeEach(() => {
   mode.jeonbukUI = true
   rows = [row('math', '5학년 수학 봄햇살53'), row('mail', '가정통신문 봄햇살53')]
@@ -101,6 +120,12 @@ beforeEach(() => {
           if (input.action === 'renameFolder') {
             rows = rows.map((item) => (item.id === input.id ? { ...item, name: input.name } : item))
           }
+          if (input.action === 'assistant') {
+            const saved = readHostBots('local').find((item) => item.id === input.botId)!
+            rows = rows.map((item) =>
+              item.botId === saved.id ? { ...item, name: saved.name } : item
+            )
+          }
           return { rows }
         }
       }
@@ -109,6 +134,79 @@ beforeEach(() => {
   showRoomFiles({ rows })
 })
 afterEach(cleanup)
+
+it('기본 이름만 바꾸고 같은 봇의 대화와 모델 및 직접 붙인 이름을 보존한다', async () => {
+  const lead = { ...bot('lead', '비서'), launch: { model: 'jbai/claude-sonnet-5-6' } }
+  rows = [{ id: 'old', botId: 'lead', role: 'assistant', name: '비서' }, row('other', '비서실')]
+  publishBots([lead, bot('other', '비서실')])
+  await matchListNames(readHostBots('local'), rows)
+  expect(rows.map((item) => item.name)).toEqual(['만능봇', '비서실'])
+  expect(readHostBots('local')[0]).toMatchObject({
+    id: 'lead',
+    name: '만능봇',
+    chatSessionId: 'chat-lead',
+    launch: lead.launch
+  })
+  rows[0] = { ...rows[0], name: '길잡이' }
+  publishBots([{ ...lead, name: '길잡이' }, bot('other', '비서실')])
+  await matchListNames(readHostBots('local'), rows)
+  expect(readHostBots('local')[0].name).toBe('길잡이')
+})
+
+it('이전 작업실에 만능봇이라는 폴더가 있어도 그 폴더와 두 대화를 그대로 둔다', async () => {
+  const lead = bot('lead', '비서')
+  rows = [{ id: 'old', botId: 'lead', role: 'assistant', name: '비서' }, row('existing', '만능봇')]
+  publishBots([lead, bot('existing', '만능봇')])
+  await matchListNames(readHostBots('local'), rows)
+  await matchListNames(readHostBots('local'), rows)
+  expect(rows.map((item) => item.name)).toEqual(['만능봇(총괄인공지능)', '만능봇'])
+  expect(readHostBots('local').map(({ name, chatSessionId }) => [name, chatSessionId])).toEqual([
+    ['만능봇(총괄인공지능)', 'chat-lead'],
+    ['만능봇', 'chat-existing']
+  ])
+})
+
+it('폴더봇이 늘어도 접기를 유지하고 알림과 저장한 펴기 상태를 복원한다', () => {
+  const previous = useAppStore.getState().collapsedGroups
+  let saved: string[] = []
+  Object.assign(window.api, {
+    ui: {
+      set: async (value: { collapsedGroups: string[] }) => {
+        saved = value.collapsedGroups
+      }
+    }
+  })
+  useAppStore.setState({ collapsedGroups: new Set<string>() })
+  const working = {
+    unread: true,
+    paused: false,
+    activity: { own: 'working' as const, workerStatuses: [], asks: [] }
+  }
+  const asking = {
+    unread: false,
+    paused: false,
+    activity: { own: 'permission' as const, workerStatuses: [], asks: [null] }
+  }
+  const group = <FolderBotGroup entries={[working, asking]}>새로 추가한 일</FolderBotGroup>
+  try {
+    const view = render(<FolderBotGroup entries={[working]}>기존 일</FolderBotGroup>)
+    view.rerender(group)
+    const toggle = screen.getByRole('button')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.textContent).toMatch(/폴더봇 2개.*허락 대기 1.*안 읽은 답 1.*작업 중 1/)
+    expect(screen.queryByText('새로 추가한 일')).toBeNull()
+    fireEvent.click(toggle)
+    view.unmount()
+    useAppStore.setState({ collapsedGroups: new Set(saved) })
+    render(group)
+    expect(screen.getByText('새로 추가한 일')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button'))
+    expect(saved).toEqual([])
+  } finally {
+    cleanup()
+    useAppStore.setState({ collapsedGroups: previous })
+  }
+})
 
 const showFold = () =>
   render(<NativeChatBotUpdateFold updates={updates} renderUpdate={() => null} foldKey="fold" />)

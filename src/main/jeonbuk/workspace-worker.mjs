@@ -1,3 +1,5 @@
+import { sourceMatch } from './approval-facts.mjs'
+import { remainingBlanks } from './hwpx-fill.mjs'
 import { hwpxHints, hwpxPreview, hwpxSource } from './hwpx-source.mjs'
 import { saveApproval } from './hwpx-approval.mjs'
 import { DraftError } from './hwpx-draft.mjs'
@@ -8,6 +10,7 @@ import { desktopFolders } from './desktop.mjs'
 import { prepareIntake } from './intake.mjs'
 import { editState } from './edit-state.mjs'
 import { adoptRecords, moveRecords, setAside } from './folder-records.mjs'
+import { MissingDrive, resumeWorkroom } from './resume-workroom.mjs'
 import { relocate, restore, scanFiles } from './arrange.mjs'
 import { arrange, recover, undo } from './grouping.mjs'
 import {
@@ -16,19 +19,20 @@ import {
   restoreCommandOriginals,
   settleCommand
 } from './command-backup.mjs'
-import { lstatSync, mkdirSync, readdirSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { FolderFiles, folder, requireSafe } from './folder.mjs'
+import { FolderFiles, folder, requireSafe, documentPath, excerpt, withFile } from './folder.mjs'
 import { writePicture, usePicture } from './picture-files.mjs'
 import { driveOf, explain, localOnly, safeRoot } from './locations.mjs'
 
 const windows = createRequire(import.meta.url)('@orca/windows-security')
 const { profile, places } = workerData
+let records = profile
 async function drive(raw) {
   const letter = driveOf(raw)
   const [target] = await windows.driveConnectionsAsync(letter)
   if (target === '') {
-    throw new Error('드라이브가 없습니다. 연결을 확인한 뒤 다시 골라 주세요.')
+    throw new MissingDrive('드라이브가 없습니다. 연결을 확인한 뒤 다시 골라 주세요.')
   }
   if (target !== `${letter}:`) {
     throw new Error(localOnly)
@@ -39,7 +43,20 @@ async function verify(raw) {
   return safeRoot(raw, profile, places)
 }
 parentPort.on('message', async ({ root, method, args, stopped }) => {
+  if (method === 'close') {
+    parentPort.close()
+    return
+  }
   try {
+    if (method === 'resumeWorkroom' && !workerData.nativeMode) {
+      const result = await resumeWorkroom(profile, root, verify, ...args)
+      if (result.root) {
+        process.env.JBAI_WORKROOM = result.root
+        records = result.records
+      }
+      parentPort.postMessage({ result })
+      return
+    }
     if (method === 'missing' || method === 'recreate') {
       await drive(root)
       const candidate = safeRoot(root, profile, places, { allowMissingLeaf: true })
@@ -90,7 +107,7 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
     if (Atomics.load(stopped, 0)) {
       throw new Error('연결이 끝났습니다. 목록에서 다시 열어 주세요.')
     }
-    const history = sorting ? join(profile, 'orca-sorting') : profile
+    const history = sorting ? join(profile, 'orca-sorting') : records
     if (sorting) {
       mkdirSync(history, { recursive: true })
       requireSafe(lstatSync(history).isDirectory())
@@ -130,6 +147,22 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
       case 'usePicture':
         result = usePicture(files, args[0], args[1])
         break
+      case 'remainingBlanks': {
+        const [parts, name, filled] = args
+        const file = documentPath(files.root(), parts, name)
+        result = withFile(file, 200 * 1024 * 1024, (fd) =>
+          remainingBlanks(readFileSync(fd), filled)
+        )
+        break
+      }
+      case 'mailEvidence': {
+        const [name, values] = args
+        const text = /\.pdf$/i.test(name)
+          ? (await files.pages([], name)).map((page) => page.text).join('\n')
+          : excerpt(documentPath(files.root(), [], name))
+        result = values.map((value) => sourceMatch(text, value))
+        break
+      }
       case 'scan':
         result = scanFiles(
           files,
@@ -157,13 +190,13 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
         result = restore(files, args[0])
         break
       case 'moveRecords':
-        result = moveRecords(profile, ...args)
+        result = moveRecords(records, ...args)
         break
       case 'setAside':
-        result = setAside(profile, args[0])
+        result = setAside(records, args[0])
         break
       case 'adoptRecords':
-        result = adoptRecords(profile, path, args[0])
+        result = adoptRecords(records, path, args[0])
         break
       case 'approval':
         result = await saveApproval(files, ...args)

@@ -56,7 +56,9 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
     }
   }, [doubleTapReader])
   useEffect(() => {
-    if (jeonbukUI) { return }
+    if (jeonbukUI) {
+      return
+    }
     const isMac = navigator.userAgent.includes('Mac')
     const shortcutPlatform: NodeJS.Platform = isMac
       ? 'darwin'

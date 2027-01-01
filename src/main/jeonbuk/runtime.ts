@@ -1,22 +1,54 @@
+import type { Bot } from '#shared/bot-types'
 import type { startBridge } from './bridge.mjs'
+import product from '../../shared/jeonbuk-product.json'
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 type Bridge = Awaited<ReturnType<typeof startBridge>>
 let service: Bridge | undefined
+let starting: Promise<void> | undefined
+export function schoolMailBot(bot: Bot, sessionId: string | null, payload?: string): Bot {
+  if (
+    !service ||
+    service.rooms.nativeWorkspace ||
+    !sessionId ||
+    !payload ||
+    process.env.JEONBUK_DESKTOP !== '1'
+  ) {
+    return bot
+  }
+  return service.rooms.mailLaunch(bot, sessionId, payload)
+}
+
 export function closeTeacherTools(sessionId: string): void {
   service?.connections?.closeTab(sessionId)
 }
 export function teacherSpoke(sessionId: string, blocks: readonly NativeChatBlock[]): void {
   try {
     const block = blocks.length === 1 ? blocks[0] : undefined
-    service?.tickets.person(sessionId, block?.type === 'text' ? block.text : '')
+    const text = service?.rooms.nativeWorkspace
+      ? block?.type === 'text'
+        ? block.text
+        : ''
+      : blocks.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
+    service?.tickets.person(sessionId, text)
     service?.rooms.mailLimit.reset()
   } catch {
     console.warn('쪽지 수 기록을 갱신하지 못했습니다. 저장 공간을 확인해 주세요.')
   }
 }
-export function setService(value: Bridge): void {
-  service = value
+export function setService(ready: Promise<Bridge>): void {
+  starting = ready.then(
+    (value) => {
+      service = value
+    },
+    () => console.error('작업 폴더 보호 검사 실패')
+  )
+}
+export async function closeSchoolService(timeoutMs: number): Promise<void> {
+  await starting
+  const current = service
+  service = undefined
+  await current?.close(timeoutMs)
 }
 export function issueSchoolTicket(
   agent: string,
@@ -27,7 +59,7 @@ export function issueSchoolTicket(
     return
   }
   if (!service || !launch.env || launch.env.JBAI_BRIDGE !== service.environment.JBAI_BRIDGE) {
-    throw new Error('전북AI 연결을 확인해 주세요.')
+    throw new Error(`${product.name} 연결을 확인해 주세요.`)
   }
   const ticket = service.tickets.issue(sessionId, launch.cwd)
   launch.env = { ...launch.env, JBAI_TICKET: ticket }

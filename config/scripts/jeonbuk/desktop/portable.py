@@ -12,6 +12,7 @@ def build(stage, output, *, single_only=False):
     desktop = Path(__file__).resolve().parent
     info = json.loads((stage / "resources/app/package.json").read_text(encoding="utf8"))
     title = info["productName"]
+    file_name = info.get("fileName", title)
     version = info["version"]
     short_name = info["shortName"]
     compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
@@ -44,8 +45,8 @@ def build(stage, output, *, single_only=False):
     code = code.replace("@SHORT@", short_name).replace("@EDITION@", edition)
     (output / "Launcher.cs").write_text(code, encoding="utf-8-sig")
     launcher = output / "launcher.exe"
-    single = output / (title + ".exe")
-    zipped = output / (title + ".zip")
+    single = output / (file_name + ".exe")
+    zipped = output / (file_name + ".zip")
     resources = ["/define:SINGLE", "/resource:classroom.zip,classroom",
                  "/resource:manifest.txt,files", "/resource:verify.txt,verify"]
     targets = [(single, resources)] if single_only else [(launcher, []), (single, resources)]
@@ -58,7 +59,7 @@ def build(stage, output, *, single_only=False):
         )
     if not single_only:
         with ZipFile(zipped, "x", ZIP_DEFLATED, compresslevel=4) as dest, ZipFile(payload) as original:
-            dest.write(launcher, title + ".exe")
+            dest.write(launcher, file_name + ".exe")
             for name in original.namelist():
                 dest.writestr("프로그램/" + name, original.read(name))
     result = dict(name=title, version=version, edition=edition, files=len(manifest),

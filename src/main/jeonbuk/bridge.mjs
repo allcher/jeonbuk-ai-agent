@@ -1,5 +1,6 @@
-import { addReplies, addRole, withReplies } from './team.mjs'
-import { lessonEffort } from './guide.mjs'
+import { addReplies, folderRole, withReplies, teamContext } from './team.mjs'
+import { classroomGuide, lessonEffort, schoolGuide } from './guide.mjs'
+import { markTeacherPrefix, teacherTools } from './teacher-tools.mjs'
 import { createServer } from 'node:http'
 import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, linkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -7,6 +8,7 @@ import { once } from 'node:events'
 import { relayMessage, withoutThinking } from './message-stream.mjs'
 import { rememberCalls } from './gemini-calls.mjs'
 import { readChat, chatRequest, answerChat, answerMedia } from './chat-wire.mjs'
+import { mailModels, modelGuide } from './mail-models.mjs'
 import { providerOf } from './model-catalog.mjs'
 import { FolderFiles } from './folder.mjs'
 import { openWorkspaceService } from './workspace-service.mjs'
@@ -21,9 +23,24 @@ import { schoolCommandCopy } from './command-copy.mjs'
 import { reviewOperation } from './command-review.mjs'
 import { planCommandBackup } from './command-backup.mjs'
 import { scriptRuntime } from './script-runtime.mjs'
-import { schoolWorkroom } from './workroom-root.mjs'
+import { roomLabel, schoolWorkroom } from './workroom-root.mjs'
+import { syncRoomBots } from './workroom-profiles.mjs'
 
-import { secretary } from './activity.mjs'
+import { assignedFolders, secretary } from './activity.mjs'
+
+function teacherSystem(body, row, chat, initial) {
+  const assistant = row.role === 'assistant'
+  const guide = assistant ? secretary() : classroomGuide
+  const detail = assistant ? initial : folderRole(row)
+  const engine = assistant ? undefined : body.system
+  if (chat) {
+    return [schoolGuide, guide, engine, detail].filter(Boolean).join('\n')
+  }
+  const text = (value) => ({ type: 'text', text: value })
+  const context = Array.isArray(engine) ? engine : engine ? [text(engine)] : []
+  return [text(schoolGuide), text(guide), ...context, text(detail)]
+}
+
 function selfCheck(profile) {
   const dir = mkdtempSync(join(profile, 'check-'))
   try {
@@ -53,6 +70,10 @@ function selfCheck(profile) {
 }
 export async function startBridge({
   teacher = true,
+  roomFolders = /** @type {{id: string, folderPath: string}[]} */ ([]),
+  chooseRoom = /** @type {(problem: {from:string, blocked:boolean, issue:string})=>Promise<{action:'pick',path:string}|{action:'new'|'close'}>} */ (
+    async () => ({ action: 'close' })
+  ),
   connections = /** @type {import('./tools/hub').ToolHub | undefined} */ (undefined),
   openShop,
   profile,
@@ -64,11 +85,15 @@ export async function startBridge({
   forward,
   meter,
   filesChanged,
+  botService,
   nativeWorkspace,
   media,
   approve,
   inspectLesson = async (_html, _quiz = false) => '',
   lookup,
+  renameRoomBot = /** @type {((id: string, name: string) => Promise<unknown>) | undefined} */ (
+    undefined
+  ),
   sessionBot,
   places = locations(undefined, [repo, home])
 }) {
@@ -86,16 +111,52 @@ export async function startBridge({
     : shop
       ? [...allowed, ...shopTools]
       : allowed
+  const launch = teacher && schoolWorkroom()
   const folders = openWorkspaceService(repo, profile, places, {
     nativeMode: teacher === false,
     filesChanged: teacher ? filesChanged : undefined
   })
+  let roomNotice
+  let records = profile
+  if (launch) {
+    try {
+      let choice = await folders.run(launch, 'resumeWorkroom', [roomFolders])
+      while (choice.recovery) {
+        const answer = await chooseRoom({
+          ...choice.recovery,
+          from: roomLabel(choice.recovery.from, places.known)
+        })
+        if (answer.action === 'close' || (choice.recovery.blocked && answer.action !== 'new')) {
+          throw new Error(`${choice.recovery.issue} 작업실을 연결하지 않았습니다.`)
+        }
+        choice = await folders.run(launch, 'resumeWorkroom', [roomFolders, answer])
+      }
+      if (!choice.root) {
+        throw new Error('작업실을 연결하지 않았습니다. 앞 작업실을 확인하고 다시 켜 주세요.')
+      }
+      process.env.JBAI_WORKROOM = choice.root
+      records = choice.records
+      roomNotice = choice.notice && {
+        ...choice.notice,
+        path: roomLabel(choice.notice.path, places.known)
+      }
+      if (renameRoomBot) {
+        await syncRoomBots(profile, lookup, renameRoomBot)
+      }
+    } catch (error) {
+      await folders.close()
+      shop?.close()
+      throw error
+    }
+  }
   const rooms = createWorkspaces({
     hwpxRepo: repo,
     teacher,
     nativeWorkspace,
-    profile,
+    profile: records,
+    appProfile: profile,
     folders,
+    botService,
     filesChanged,
     media,
     sessionBot,
@@ -105,7 +166,7 @@ export async function startBridge({
     shop,
     inspectLesson
   })
-  const desk = createDesk(rooms, folders, lookup, desktop)
+  const desk = createDesk(rooms, folders, lookup, desktop, roomNotice)
   connectSorting(desk, rooms)
   connectStandards(desk, rooms)
   const { tickets, catalog } = rooms
@@ -165,7 +226,13 @@ export async function startBridge({
     }
     const runtime =
       body.tool === 'bash' ? await scriptRuntime(body.args?.command, scope, repo) : undefined
-    const review = await reviewOperation(body, scope, !!runtime?.env)
+    const review = await reviewOperation(
+      body,
+      scope,
+      !!runtime?.env,
+      permission,
+      catalog.data.askChanges
+    )
     if (runtime?.unavailable && review.decision === 'allow') {
       review.decision = 'ask'
       Object.assign(
@@ -413,15 +480,32 @@ export async function startBridge({
       if (turn) {
         tickets.mark(ticket, turn)
         rooms.rememberMessages(session, body.messages)
+        if (wire.tools) {
+          wire.tools = teacherTools(wire.tools, chat, row.role === 'assistant', workroom)
+        }
+        const memory = remembered(session)
         if (row.role === 'assistant') {
-          body.system = secretary(catalog)
+          turn.requestedAstra ??= tickets.requestedAstra(lease.sessionId, body.messages)
+          turn.models ??= mailModels(currentModels())
+          const initial = teamContext(
+            memory,
+            turn,
+            wire,
+            assignedFolders(catalog),
+            modelGuide(turn.models)
+          )
+          body.system = teacherSystem(body, row, chat, initial)
         } else {
-          const memory = remembered(session)
+          body.system = teacherSystem(body, row, chat)
           if (!turn.replyIds) {
-            turn.replyIds = rooms.delegations.started(row, turn, rooms.sources.get(session))
+            turn.replyIds = rooms.delegations.started(
+              row,
+              turn,
+              rooms.sources.get(session),
+              body.messages.at(-1)
+            )
             turn.replyIds.forEach((id) => memory.replyIds.add(id))
           }
-          body.system = addRole(body.system, row)
           if (chat) {
             body.system = withReplies(body.system, turn.replyIds)
           } else {
@@ -433,6 +517,9 @@ export async function startBridge({
       if (teacher && !chat && selected.status === '대화만') {
         delete body.tools
         delete body.tool_choice
+      }
+      if (teacher && !chat) {
+        markTeacherPrefix(body, workroom)
       }
       if (teacher && !chat && effort && !body.output_config?.effort) {
         body.output_config = { ...body.output_config, effort }
@@ -456,7 +543,8 @@ export async function startBridge({
           body.model,
           meter?.start(row, body.model, rooms.mailLimit.turn, chat ? selected.rates : undefined)
         ),
-        remembered(session).refused
+        remembered(session).refused,
+        teacher
       )
     } catch {
       if (!res.headersSent) {
@@ -484,6 +572,7 @@ export async function startBridge({
   const address = `http://127.0.0.1:${server.address().port}`
   const environment = () =>
     engineEnvironment(home, repo, address, '', currentModels(), !!shop, teacher)
+  let closing
   return {
     connections,
     configureNativeFiles(env, cwd) {
@@ -503,12 +592,16 @@ export async function startBridge({
     get environment() {
       return { ...environment(), JBAI_PROFILE: profile }
     },
-    close: () => {
+    close: (timeoutMs) => {
+      if (closing) {
+        return closing
+      }
       server.close()
       shop?.close()
       rooms.delegations.close()
       tickets.close()
-      void folders.close()
+      closing = folders.close(timeoutMs)
+      return closing
     }
   }
 }

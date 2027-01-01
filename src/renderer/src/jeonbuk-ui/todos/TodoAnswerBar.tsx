@@ -24,7 +24,7 @@ export function TodoAnswerBar({ open }: { open: () => void }) {
   return (
     <section
       className="scrollbar-sleek max-h-48 shrink-0 space-y-2 overflow-auto border-t bg-card p-3 text-sm text-card-foreground"
-      aria-label="비서의 답"
+      aria-label="만능봇의 답"
     >
       <div className="flex items-center gap-2">
         <strong className="mr-auto">내 할 일 · 이 컴퓨터에서 처리</strong>

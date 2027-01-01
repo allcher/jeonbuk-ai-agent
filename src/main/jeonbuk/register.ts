@@ -1,4 +1,7 @@
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { registerRoomFiles } from './workroom-workspaces'
+import { bindRoomSession } from './workroom-session'
 import { inspectLesson, openInBrowser, previewLesson } from './lesson'
 import { setService } from './runtime'
 import { isTeacherMode } from './mode'
@@ -22,6 +25,7 @@ import { dirname, join } from 'node:path'
 import { userInfo } from 'node:os'
 import { loadWindowsNativeRegistry } from '../windows/windows-native-registry'
 import { jeonbuk, type SchoolChange } from '#shared/jeonbuk'
+import type { SchoolDesk } from '#shared/jeonbuk-folders'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { guardedSafeStorage } from '../host/safe-storage-availability'
@@ -42,6 +46,15 @@ import {
 import { locations } from './locations.mjs'
 import { startBridge } from './bridge.mjs'
 import { botOfSession } from '../bots/chats/bot-session-tabs'
+import type { BotController } from '../bots/core/bot-controller'
+import { mascotAvatar, PICKABLE_BOT_MASCOT_IDS } from '#shared/bot-avatar'
+
+let roomBots: Pick<BotController, 'create' | 'delete'> | undefined
+export function bindRoomBots(records: NonNullable<typeof roomBots>): void {
+  if (isTeacherMode()) {
+    roomBots = records
+  }
+}
 
 type Bridge = Awaited<ReturnType<typeof startBridge>>
 let ready: Promise<Bridge>
@@ -72,7 +85,10 @@ function schoolLocations(): string[] {
     }
   })
 }
-export function registerSchool(store: Store): void {
+export function registerSchool(
+  store: Store,
+  renameRoomBot?: (id: string, name: string) => Promise<unknown>
+): void {
   registerSchoolMode()
   const teacher = isTeacherMode()
   publishDesktopOwner()
@@ -133,8 +149,88 @@ export function registerSchool(store: Store): void {
     app.getPath('sessionData'),
     join(app.getPath('home'), 'school')
   ])
+  const records = roomBots
   ready = startBridge({
     teacher,
+    botService:
+      teacher && records
+        ? {
+            create(name: string) {
+              const used = new Set(store.getBots().map((bot) => bot.avatar))
+              const available = PICKABLE_BOT_MASCOT_IDS.filter((id) => !used.has(mascotAvatar(id)))
+              const pool = available.length ? available : PICKABLE_BOT_MASCOT_IDS
+              return records.create({
+                name,
+                agent: 'opencode',
+                takingOver: true,
+                launch: { model: `jbai/${jeonbuk.models[0].id}` },
+                avatar: mascotAvatar(pool[Math.floor(Math.random() * pool.length)] ?? 'A1')
+              })
+            },
+            hasChat(id: string, rowId: string, mailOnly = false) {
+              const host = getStructuredAgentSessionHost()
+              const bot = store.getBots().find((bot) => bot.id === id)
+              if (!bot || !host) {
+                return true
+              }
+              const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+              const roomId = folderWorkspaceKey(`school-room-${rowId}`)
+              return host.deps.store
+                .listConversations()
+                .some(
+                  ({ location }) =>
+                    (!mailOnly && location.workspaceId === workspaceId) ||
+                    location.workspaceId === roomId
+                )
+            },
+            forget(id: string) {
+              store.removeFolderWorkspace(`school-room-${id}`)
+            },
+            remove(botId: string) {
+              return records.delete({ botId })
+            },
+            changed(desk: Pick<SchoolDesk, 'rows' | 'intake'>) {
+              registerRoomFiles(store, profile, places, desk)
+            }
+          }
+        : undefined,
+    renameRoomBot,
+    roomFolders: teacher
+      ? store
+          .getFolderWorkspaces()
+          .filter((row) => row.id.startsWith('school-room-'))
+          .map(({ id, folderPath }) => ({ id, folderPath }))
+      : [],
+    async chooseRoom({ from, blocked, issue }) {
+      if (background) {
+        return { action: 'close' }
+      }
+      const buttons = blocked
+        ? ['새로 시작하기', '닫기']
+        : ['앞 작업실 폴더 고르기', '새로 시작하기', '닫기']
+      const answer = await dialog.showMessageBox({
+        type: 'question',
+        message: '앞에서 쓰던 작업실을 찾지 못했습니다.',
+        detail: `앞 자리 · ${from}\n${issue}\n\n새로 시작해도 키와 설정, 만능봇과 나눈 대화는 그대로입니다. 앞 폴더봇과 그 대화는 따로 보관합니다. 앞 작업실로 돌아가려면 그 폴더 옆에서 프로그램을 켜세요.`,
+        buttons,
+        defaultId: buttons.length - 1,
+        cancelId: buttons.length - 1
+      })
+      if (buttons[answer.response] === '새로 시작하기') {
+        return { action: 'new' }
+      }
+      if (!blocked && answer.response === 0) {
+        const { filePaths } = await dialog.showOpenDialog({
+          title: '앞에서 쓰던 작업실 폴더 고르기',
+          properties: ['openDirectory']
+        })
+        if (filePaths[0]) {
+          return { action: 'pick', path: filePaths[0] }
+        }
+      }
+      app.quit()
+      return { action: 'close' }
+    },
     nativeWorkspace: teacher
       ? undefined
       : (root: string) => schoolWorkspaceRoot(store, profile, root),
@@ -178,15 +274,13 @@ export function registerSchool(store: Store): void {
     forward: forwardMessage
   })
   if (teacher) {
+    bindRoomSession({
+      bots: () => store.getBots(),
+      rows: async () => (await ready).desk.snapshot().rows
+    })
     registerTodos(profile, ready)
   }
-  void ready.then(
-    (value) => {
-      setService(value)
-      app.once('will-quit', value.close)
-    },
-    () => console.error('작업 폴더 보호 검사 실패')
-  )
+  setService(ready)
 
   const firstSidebar = store.getSettings().showThreadsSection === undefined
   store.updateSettings({

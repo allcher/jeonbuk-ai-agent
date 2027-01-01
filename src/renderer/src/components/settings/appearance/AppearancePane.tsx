@@ -1,3 +1,4 @@
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import type React from 'react'
 import { useLayoutEffect } from 'react'
 
@@ -178,7 +179,7 @@ export function AppearancePane({
 
   return (
     <>
-      {interfaceMatches ? (
+      {simpleSettings || interfaceMatches ? (
         <SettingsGroup title={interfaceTitle}>
           <AppearanceInterfaceSection
             settings={settings}
@@ -188,12 +189,12 @@ export function AppearancePane({
             onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
             supportsSystemTray={supportsSystemTray}
-            forceVisiblePrimary={interfaceLabelMatches}
+            forceVisiblePrimary={simpleSettings || interfaceLabelMatches}
           />
         </SettingsGroup>
       ) : null}
 
-      {terminalMatches ? (
+      {!simpleSettings && terminalMatches ? (
         <SettingsGroup title={terminalTitle}>
           <TerminalAppearanceSection
             settings={settings}
@@ -209,7 +210,7 @@ export function AppearancePane({
         </SettingsGroup>
       ) : null}
 
-      {windowMatches ? (
+      {!simpleSettings && windowMatches ? (
         <SettingsGroup title={windowSidebarTitle}>
           <AppearanceWindowSidebarSection
             settings={settings}
@@ -224,7 +225,7 @@ export function AppearancePane({
       ) : null}
 
       {/* Keep the App Icon easter egg at the bottom instead of inside Interface advanced. */}
-      {appIconMatches ? (
+      {!simpleSettings && appIconMatches ? (
         <SettingsGroup>
           <SearchableSetting
             title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}

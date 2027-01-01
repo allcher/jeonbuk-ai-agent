@@ -1,5 +1,6 @@
 {
-  "name": "전북AI 에이전트",
+  "name": "전북AI에이전트(가제)",
+  "fileName": "전북AI 에이전트",
   "shortName": "JeonbukClassroom",
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

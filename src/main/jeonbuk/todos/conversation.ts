@@ -2,6 +2,7 @@ import {
   dueLabel,
   emptyTodo,
   isTodoQuestion,
+  withoutTodoGreeting,
   todoRef,
   type PersonalTodo,
   type TodoRef,
@@ -26,8 +27,7 @@ export async function askTodos(
   if (typeof input !== 'string' || input.length > 500 || !isTodoQuestion(input)) {
     return { text: help }
   }
-  const text = input
-    .trim()
+  const text = withoutTodoGreeting(input)
     .replace(/[.!?。]+$/, '')
     .trim()
   const reason = holdReason(text.replace(/모두\s*지워|전부\s*삭제/g, ''))
@@ -39,10 +39,7 @@ export async function askTodos(
     const next = await store.run(request)
     return { text: next.undo?.label ?? '방금 한 일을 되돌렸어요.', undoId: next.undo?.id }
   }
-  const plain = text.replace(
-    /^(?:비서(?:야|님)?[, ]+)?(?:내\s*)?할\s*일(?:에|로|을|에서|은|이)?\s*(?:중(?:에서)?\s*)?/,
-    ''
-  )
+  const plain = text.replace(/^(?:내\s*)?할\s*일(?:에|로|을|에서|은|이)?\s*(?:중(?:에서)?\s*)?/, '')
   const dates = deadline(text, now)
   if (
     /(?:말고|아니|금지|하지\s*마|지\s*마|말아|마세요|대신|파일|폴더|명령|보내\s*줘)/.test(plain)

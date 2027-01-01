@@ -1,4 +1,5 @@
 import { folderOverview } from './team.mjs'
+import { workroomMarker } from './workroom-root.mjs'
 import { isPaged, readPages } from './page-reader.mjs'
 import { lessonSource } from './lesson-library.mjs'
 import { lessonHtml } from './lesson-html.mjs'
@@ -8,10 +9,10 @@ import * as fs from 'node:fs'
 import { isMainThread } from 'node:worker_threads'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { unzipSync, strFromU8 } from 'fflate'
+import { excelText } from './excel.mjs'
 
 import { safeRoot, explain } from './locations.mjs'
-import { documentText, page } from './documents.mjs'
+import { documentText, docxText, page } from './documents.mjs'
 import { fontReport } from './hwpx-fonts.mjs'
 import { readPicture } from './hwpx-photo.mjs'
 import { makeHwpx, renderHangul, tableReport } from './hwpx.mjs'
@@ -33,7 +34,7 @@ export function segment(name) {
       name.length > 0 &&
       name.length <= 150 &&
       !Array.from(name).some((c) => c.charCodeAt(0) < 32) &&
-      !/^[.=+\-@ ]|[. ]$|[<>:"/\\|?*~]|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)
+      !/^[.=+\-@ ]|[. ]$|[<>:"/\\|?*]|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)
   )
 }
 export function check(file, directory, missing = false) {
@@ -42,6 +43,11 @@ export function check(file, directory, missing = false) {
     return false
   }
   requireSafe(stat && !stat.isSymbolicLink() && fs.realpathSync.native(file) === file)
+  // Windows may resolve an 8.3 alias even though only the long name is listed.
+  const name = path.basename(file)
+  if (name.includes('~')) {
+    requireSafe(fs.readdirSync(path.dirname(file)).includes(name))
+  }
   requireSafe(directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1)
   return true
 }
@@ -75,7 +81,17 @@ export function movablePath(root, parts, name) {
 }
 export function withFile(file, limit, consume) {
   check(file, false)
-  const fd = fs.openSync(file, 'r')
+  let fd
+  try {
+    fd = fs.openSync(file, 'r')
+  } catch (error) {
+    if (/\.xlsx$/i.test(file) && ['EBUSY', 'EACCES', 'EPERM', 'ETXTBSY'].includes(error.code)) {
+      throw new Error(
+        '엑셀 파일을 읽을 수 없습니다. 열어 둔 파일을 닫고 읽기 권한을 확인해 주세요.'
+      )
+    }
+    throw error
+  }
   try {
     const st = fs.fstatSync(fd)
     requireSafe(st.isFile() && st.nlink === 1)
@@ -98,35 +114,14 @@ export function contents(file) {
 }
 export function excerpt(file, preview = false) {
   const bytes = contents(file)
-  if (!/\.(docx|xlsx)$/i.test(file)) {
-    const text = documentText(file, bytes)
-    return !preview && /\.html$/i.test(file) ? lessonSource(text) : text
+  if (/\.xlsx$/i.test(file)) {
+    return excelText(bytes)
   }
-  let size = 0
-  const xml = unzipSync(bytes, {
-    filter: (entry) => {
-      if (!/^(word\/document|xl\/sharedStrings|xl\/worksheets\/sheet\d+)\.xml$/.test(entry.name)) {
-        return false
-      }
-      size += entry.originalSize
-      requireSafe(size <= 4 * 1024 * 1024)
-      return true
-    }
-  })
-  return Object.values(xml)
-    .map((v) =>
-      strFromU8(v)
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&#(x[\da-f]+|\d+);/gi, (_, code) =>
-          String.fromCodePoint(Number.parseInt(code.replace(/^x/i, ''), /^x/i.test(code) ? 16 : 10))
-        )
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&amp;', '&')
-        .replace(/\s+/g, ' ')
-    )
-    .join(' ')
-    .trim()
+  if (/\.docx$/i.test(file)) {
+    return docxText(bytes, requireSafe)
+  }
+  const text = documentText(file, bytes)
+  return !preview && /\.html$/i.test(file) ? lessonSource(text) : text
 }
 export function digest(file, original = false) {
   if (original || byName.test(file) || largeDocument.test(file)) {
@@ -341,6 +336,7 @@ export class FolderFiles {
     const last = activeEdits(this.profile, root).at(-1)
     const files = fs
       .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.name !== workroomMarker)
       .slice(0, 200)
       .map((entry) => ({
         name: entry.name,
@@ -367,7 +363,7 @@ export class FolderFiles {
   read(category, name, offset) {
     const text = excerpt(documentPath(this.root(), category, name))
     const lesson = /\.html$/i.test(name) && (readQuiz(text) ?? readSlides(text))
-    const part = page(lesson ? JSON.stringify(lesson) : text, offset)
+    const part = page(lesson ? JSON.stringify(lesson) : text, offset, name)
     return part.next ? part : part.text
   }
   preview(category, name) {
@@ -565,9 +561,9 @@ export class FolderFiles {
       fs.unlinkSync(backup)
     }
   }
-  inspect(parts = [], sorting = false, seen = []) {
+  inspect(parts = [], sorting = false, seen = [], word = '') {
     const root = this.root()
-    const skip = new Set(seen)
+    const skip = new Set([workroomMarker, ...seen])
     const names = fs
       .readdirSync(folder(root, parts), { withFileTypes: true })
       .filter((entry) => !skip.has(entry.name) && (!sorting || !entry.isDirectory()))
@@ -588,7 +584,8 @@ export class FolderFiles {
           }
         }
         const hash = sorting ? digest(src) : undefined
-        const part = page(excerpt(src))
+        const text = excerpt(src)
+        const part = page(text, 0, name, word)
         if (sorting) {
           requireSafe(hash === digest(src), '읽는 동안 파일이 달라졌습니다. 다시 확인해 주세요.')
         }

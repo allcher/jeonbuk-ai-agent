@@ -1,5 +1,6 @@
 import { refreshSchoolModels } from '@/jeonbuk-ui/school-model-refresh'
 import { SchoolKeyGuide } from '@/jeonbuk-ui/SchoolKeyGuide'
+import { SchoolWarning } from '@/jeonbuk-ui/SchoolWarning'
 import appIcon from '../../../../../resources/icon.png?url'
 import scenes from '../../../../shared/jeonbuk-scenes.json'
 import { SortingResultButton } from '@/jeonbuk-ui/SortingCard'
@@ -21,9 +22,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-
-export const schoolWarning =
-  '지어낸 자료로만 써 주세요. 학생 이름이나 번호가 든 자료는 아직 넣지 마세요.'
 
 export function JeonbukAccount() {
   const [state, setState] = useState<JeonbukCredits>()
@@ -155,20 +153,44 @@ export function JeonbukAccount() {
         </DialogContent>
       </Dialog>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="form" scrollable busy={busy} data-jb-account="">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <img src={appIcon} alt="" className="size-6" />
-              {jeonbuk.name}
-            </DialogTitle>
-            <DialogDescription>
-              <strong className="mb-2 block text-foreground">{schoolWarning}</strong>
-              전북AI 키로 수업 자료를 만들어 보세요. 확인된 키는 이 PC의 Windows 계정으로 암호화해
-              저장합니다. 키를 바꾸면 새 키가 확인될 때까지 대화를 멈춥니다.
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent
+          size="form"
+          density="responsive"
+          busy={busy}
+          data-jb-account=""
+          className="group/key max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)_auto] gap-2 p-4 has-[[aria-expanded=true]]:grid-rows-[auto_minmax(0,1fr)] [@media(max-height:22rem)]:max-h-[calc(100dvh-1rem)]"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            field.current?.focus({ preventScroll: true })
+          }}
+        >
+          <div
+            role="region"
+            aria-label="자료 사용과 키 입력 안내"
+            tabIndex={0}
+            className="scrollbar-sleek min-h-0 space-y-2 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            <DialogHeader className="gap-2">
+              <DialogTitle className="flex items-center gap-2 whitespace-nowrap">
+                <img src={appIcon} alt="" className="size-6" />
+                {jeonbuk.name}
+              </DialogTitle>
+              <DialogDescription
+                asChild
+                className="[@media(max-height:36rem)]:group-has-[[aria-expanded=true]]/key:sr-only"
+              >
+                <div className="space-y-2 break-keep">
+                  <SchoolWarning />
+                  <p>
+                    전북AI 키로 수업 자료를 만들어 보세요. 확인된 키는 이 PC의 Windows 계정으로
+                    암호화해 저장합니다. 키를 바꾸면 새 키가 확인될 때까지 대화를 멈춥니다.
+                  </p>
+                </div>
+              </DialogDescription>
+            </DialogHeader>
+          </div>
           <form
-            className="grid gap-3"
+            className="grid gap-2 has-[[aria-expanded=true]]:min-h-0 has-[[aria-expanded=true]]:grid-rows-[auto_minmax(0,1fr)_auto_auto]"
             onSubmit={(event) => {
               event.preventDefault()
               const key = field.current?.value.trim()
@@ -181,7 +203,7 @@ export function JeonbukAccount() {
               void refresh(key)
             }}
           >
-            <label className="grid gap-2 text-sm">
+            <label className="grid items-center gap-2 text-sm [@media(max-height:22rem)]:grid-cols-[auto_minmax(0,1fr)]">
               전북AI API 키
               <Input
                 ref={field}
@@ -197,7 +219,7 @@ export function JeonbukAccount() {
             <p className="text-sm text-muted-foreground" role="status">
               {state?.status === 'missing' ? '입력한 키는 화면에 점으로 표시됩니다.' : label}
             </p>
-            <DialogFooter>
+            <DialogFooter className="mt-0">
               {state?.status === 'ready' && (
                 <Button
                   type="button"

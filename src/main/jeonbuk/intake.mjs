@@ -6,7 +6,7 @@ import { intakeName } from './catalog.mjs'
 import { report, sortingRoot } from './arrange.mjs'
 import { roomMember } from './workroom.mjs'
 import { safeRoot } from './locations.mjs'
-import { digest, movablePath, requireSafe, withFile } from './folder.mjs'
+import { digest, excerpt, movablePath, requireSafe, withFile } from './folder.mjs'
 
 const maxText = 4 * 1024 * 1024
 const photo = /\.(jpe?g|png|gif|heic)$/i
@@ -108,6 +108,12 @@ export async function sortingDetails(files, entry) {
       text = slideText(path)
     } else if (/\.pdf$/i.test(name)) {
       text = (await files.pages([], name)).map((page) => page.text).join('\n')
+    } else if (/\.xlsx$/i.test(name) && !entry.nameOnly) {
+      // A single read avoids reparsing every sheet for each page or mixing two versions.
+      text = excerpt(path)
+      if (text.length > 24000) {
+        return { title, text: entry.text, partial: true }
+      }
     } else if (entry.next) {
       let next = entry.next
       while (next && next < 24000) {

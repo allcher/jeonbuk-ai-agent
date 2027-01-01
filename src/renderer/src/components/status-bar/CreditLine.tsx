@@ -21,9 +21,10 @@ export function CreditLine({ state, label }: { state?: JeonbukCredits; label: st
   const last = reading?.last
   if (!state || !reading || !last || ['invalid', 'missing', 'storage'].includes(state.status)) {
     return (
-      <>
-        {jeonbuk.name} · {label}
-      </>
+      <span className="flex items-center gap-1" title={`${jeonbuk.name} · ${label}`}>
+        <span className="shrink-0">{jeonbuk.name}</span>
+        <span className="truncate">· {label}</span>
+      </span>
     )
   }
   const { bots, active } = reading

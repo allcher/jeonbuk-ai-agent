@@ -1,4 +1,5 @@
 import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 // The settings view's root: the bot's card, then Agent, how it works, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
@@ -355,7 +356,7 @@ export function BotSettingsRoot({
         <SettingsInsetRow
           icon={<BotIcon />}
           title={t('bots.settingsView.agent', 'Agent and model')}
-          value={model ? `${agent} · ${model}` : agent}
+          value={simpleSettings ? model : model ? `${agent} · ${model}` : agent}
           page="agent"
           onOpen={() => open('agent')}
         />
@@ -366,48 +367,60 @@ export function BotSettingsRoot({
           page="permissions"
           onOpen={() => open('permissions')}
         />
-        <SettingsInsetRow
-          icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
-          title={t('bots.settingsView.computer', 'Computer')}
-          value={computer}
-          page="computer"
-          onOpen={() => open('computer')}
-        />
-        <SettingsInsetRow
-          icon={<Activity />}
-          title={t('settings.bots.active', 'Active')}
-          end={
-            <BotSettingsSwitch
-              checked={!bot.paused}
-              aria-label={t('settings.bots.active', 'Active')}
-              onCheckedChange={() => void update({ paused: !bot.paused })}
+        {!simpleSettings && (
+          <>
+            <SettingsInsetRow
+              icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
+              title={t('bots.settingsView.computer', 'Computer')}
+              value={computer}
+              page="computer"
+              onOpen={() => open('computer')}
             />
-          }
-        />
+            <SettingsInsetRow
+              icon={<Activity />}
+              title={t('settings.bots.active', 'Active')}
+              end={
+                <BotSettingsSwitch
+                  checked={!bot.paused}
+                  aria-label={t('settings.bots.active', 'Active')}
+                  onCheckedChange={() => void update({ paused: !bot.paused })}
+                />
+              }
+            />
+          </>
+        )}
       </SettingsInsetGroup>
-      <SettingsInsetGroup>
-        <BotWorkChoiceRows bot={bot} update={update} />
-        <BotItemsSettingsGroup bot={bot} update={update} />
-      </SettingsInsetGroup>
-      <SettingsInsetGroup>
-        <BotProjectBindingGroup bot={bot} update={update} />
-      </SettingsInsetGroup>
-      {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
-      {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
-      <AccessGroup bot={bot} open={open} />
-      {!hideSchoolFeature('sharing') && <BotSharingGroup bot={bot} open={open} />}
+      {!simpleSettings && (
+        <>
+          <SettingsInsetGroup>
+            <BotWorkChoiceRows bot={bot} update={update} />
+            <BotItemsSettingsGroup bot={bot} update={update} />
+          </SettingsInsetGroup>
+          <SettingsInsetGroup>
+            <BotProjectBindingGroup bot={bot} update={update} />
+          </SettingsInsetGroup>
+          {tidyUpSupported(bot.agent) ? (
+            <ScheduleGroup bot={bot} update={update} open={open} />
+          ) : null}
+          {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
+          <AccessGroup bot={bot} open={open} />
+          {!hideSchoolFeature('sharing') && <BotSharingGroup bot={bot} open={open} />}
+        </>
+      )}
       <NotificationsGroup bot={bot} update={update} />
-      <div>
-        <Button
-          variant="ghost-destructive"
-          size="sm"
-          disabled={controlsOff}
-          onClick={() => void deleteBot().then((deleted) => deleted && onDeleted())}
-        >
-          <Trash2 />
-          {t('bots.settingsView.deleteBot', 'Delete bot…')}
-        </Button>
-      </div>
+      {!simpleSettings && (
+        <div>
+          <Button
+            variant="ghost-destructive"
+            size="sm"
+            disabled={controlsOff}
+            onClick={() => void deleteBot().then((deleted) => deleted && onDeleted())}
+          >
+            <Trash2 />
+            {t('bots.settingsView.deleteBot', 'Delete bot…')}
+          </Button>
+        </div>
+      )}
     </>
   )
 }

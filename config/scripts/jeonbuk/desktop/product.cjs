@@ -1,15 +1,18 @@
 const { join } = require('node:path')
 const { readFileSync, writeFileSync } = require('node:fs')
 
-function validate({ productName, shortName, version }) {
+function validate({ productName, fileName = productName, shortName, version }) {
   if (
-    typeof productName !== 'string' ||
     typeof shortName !== 'string' ||
     typeof version !== 'string' ||
-    !/^[가-힣A-Za-z0-9][가-힣A-Za-z0-9 ()_-]{0,47}$/.test(productName) ||
-    productName.trim() !== productName ||
+    [productName, fileName].some(
+      (part) =>
+        typeof part !== 'string' ||
+        !/^[가-힣A-Za-z0-9][가-힣A-Za-z0-9 ()_-]{0,47}$/.test(part) ||
+        part.trim() !== part
+    ) ||
     !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(shortName) ||
-    [productName, shortName].some((part) =>
+    [productName, fileName, shortName].some((part) =>
       /^(?:aux|con|prn|nul|com[1-9]|lpt[1-9])$/i.test(part)
     ) ||
     !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version)
@@ -17,21 +20,22 @@ function validate({ productName, shortName, version }) {
     throw new Error('제품 이름과 영어 이름, 판 번호를 확인해 주세요.')
   }
 }
-function prepareInstaller(dest, { productName, shortName, version }) {
+function prepareInstaller(dest, { productName, fileName = productName, shortName, version }) {
   const script = readFileSync(join(__dirname, 'installer.nsi'), 'utf8')
     .replaceAll('@PRODUCT@', productName)
+    .replaceAll('@FILE@', fileName)
     .replaceAll('@SHORT@', shortName)
     .replaceAll('@VERSION@', version)
   writeFileSync(join(dest, 'installer.nsi'), script)
 }
-function writeGuides(dest, { productName, shortName, version }) {
+function writeGuides(dest, { productName, fileName = productName, shortName, version }) {
   const title = `${productName} (${shortName}) ${version}`
   writeFileSync(
     join(dest, '읽어주세요.txt'),
     `${[
       `\ufeff${title}`,
       '',
-      `Windows 64비트 컴퓨터에서 ${productName}.exe를 두 번 누르세요.`,
+      `Windows 64비트 컴퓨터에서 ${fileName}.exe를 두 번 누르세요.`,
       '압축 파일을 받았다면 먼저 모두 풀고 맨 위의 실행 파일을 여세요.',
       '처음 한 번은 준비에 1분 정도 걸릴 수 있습니다.',
       '전북AI 키를 입력하고 작업 폴더를 고른 다음 봇에게 자료를 부탁하세요.',

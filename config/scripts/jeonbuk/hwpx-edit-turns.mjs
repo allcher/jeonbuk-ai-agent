@@ -127,6 +127,17 @@ export async function checkEditTurns(bridge, root) {
     const text = `준비 날짜 ${before} / 공연 날짜 ${before}`
     const pair = makeHwpx([para(text)])
     begin(pair)
+    const [anchor] = await find('공연 날짜')
+    const direct = await edit({
+      tokens: [anchor.token],
+      before: `공연 날짜 ${before}`,
+      after: `공연 날짜 ${after}`
+    })
+    assert.equal(direct.changedCount, 1)
+    assert.equal(read(after)[0].context, `준비 날짜 ${before} / 공연 날짜 ${after}`)
+    await undo(direct)
+    assert.deepEqual(current(), pair)
+    begin(pair)
     const [specific] = await find(`공연 날짜 ${before}`)
     const choices = await edit({ revision: specific.revision })
     assert.equal(tokensFrom(choices).length, 2)
@@ -290,6 +301,14 @@ export async function checkEditTurns(bridge, root) {
     const previous = calls
     assert.match(await edit({ tokens: [dates[1].token] }), /고칠 글/)
     assert.equal(calls, previous)
+    assert.deepEqual(current(), pair)
+    begin(pair)
+    for (let i = 0; i < 2; i++) {
+      assert.match(await edit({ before: '없는 글' }), /찾지 못했습니다/)
+    }
+    const missing = await edit({})
+    assert.match(missing, /고칠 글을 찾지 못해/)
+    assert.doesNotMatch(missing, /에서 문서에서/)
     assert.deepEqual(current(), pair)
     begin(pair)
     const newTurn = await edit({ tokens: [dates[1].token] })

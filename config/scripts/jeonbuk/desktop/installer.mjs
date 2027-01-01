@@ -53,7 +53,7 @@ run(
   folder
 )
 run(makensis, ['/V2', '/INPUTCHARSET', 'UTF8', 'installer.nsi'], output)
-const installer = join(output, `${info.productName} 설치.exe`)
+const installer = join(output, `${info.fileName ?? info.productName} 설치.exe`)
 const exe = readFileSync(installer)
 const payload = readFileSync(archive)
 const start = exe.indexOf(payload.subarray(0, 48))

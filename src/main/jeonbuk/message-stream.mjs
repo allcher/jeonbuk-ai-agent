@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import { replyCalls } from './reply-calls.mjs'
 
 function interrupted(idle, changed) {
   const why = idle ? '전북AI에서 5분 동안 응답이 오지 않았습니다.' : '전북AI와 연결이 끊겼습니다.'
@@ -49,7 +50,8 @@ export async function relayMessage(
   idleMs = 300_000,
   changed = () => false,
   reading = undefined,
-  refused = new Set()
+  refused = new Set(),
+  teacher = false
 ) {
   const idle = new AbortController()
   const stop = AbortSignal.any([signal, idle.signal])
@@ -96,7 +98,9 @@ export async function relayMessage(
       'Content-Type': response.headers.get('content-type') ?? 'application/json'
     })
     if (response.body) {
-      for await (const bytes of response.body) {
+      const chunks =
+        teacher && response.ok ? replyCalls(response, body.model, reset) : response.body
+      for await (const bytes of chunks) {
         stop.throwIfAborted()
         if (response.ok) {
           reading?.write(bytes)

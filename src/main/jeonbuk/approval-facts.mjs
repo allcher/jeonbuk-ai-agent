@@ -46,6 +46,43 @@ function amountOf(text) {
   return Math.abs(Math.round(value) - value) < 1e-7 ? Math.round(value) : value
 }
 
+// Reuse the plan reader's date and currency forms without inferring a missing year.
+export function sourceMatch(text, value) {
+  const raw = value.trim().normalize('NFKC')
+  const source = text.normalize('NFKC')
+  const day = [...raw.matchAll(calendar)].find((m) => m[0] === raw)
+  if (day) {
+    let partial = false
+    for (const match of source.matchAll(calendar)) {
+      if (+day[2] !== +match[2] || +day[4] !== +match[4]) continue
+      if (day[1] && match[1] && day[1] !== match[1]) continue
+      const weekday = day[6] || day[7]
+      const other = match[6] || match[7]
+      if (weekday && other && weekday !== other) continue
+      if (day[1] && !match[1]) partial = true
+      else return true
+    }
+    return partial ? 'partial' : false
+  }
+  const cash = [...raw.matchAll(money)].find((m) => m[0] === raw)
+  if (cash) {
+    const amount = amountOf(cash[1])
+    if ([...withUnits(source).matchAll(money)].some((m) => amountOf(m[1]) === amount)) return true
+    return [...source.matchAll(/\d[\d,]*/g)].some((m) => Number(digits(m[0])) === amount)
+      ? 'partial'
+      : false
+  }
+  const part = compact(digits(raw))
+  const all = compact(digits(source))
+  if (!part) return false
+  for (let at = all.indexOf(part); at >= 0; at = all.indexOf(part, at + 1)) {
+    if (/^\d/.test(part) && /\d/.test(all[at - 1])) continue
+    if (/\d$/.test(part) && /\d/.test(all[at + part.length])) continue
+    return true
+  }
+  return false
+}
+
 // The HWPX reader returns table rows with pipes. Units are often only in the header.
 function withUnits(text) {
   let columns = []

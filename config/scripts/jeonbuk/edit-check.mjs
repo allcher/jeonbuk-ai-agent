@@ -44,11 +44,11 @@ const {
   }
 })
 let ticket
-async function request(tool) {
+async function request(tool, content = text) {
   const res = await fetch(new URL('/tool', environment.JBAI_BRIDGE), {
     method: 'POST',
     headers: { 'x-jbai': ticket },
-    body: JSON.stringify({ tool, args: { folders: [], name, text, approved: true } }),
+    body: JSON.stringify({ tool, args: { folders: [], name, text: content, approved: true } }),
     signal: AbortSignal.timeout(10000)
   })
   return res.json()
@@ -59,6 +59,11 @@ try {
   tickets.started(ticket, { onExit() {} })
   writeFileSync(file, original)
   await rejects(folder.handle({ action: 'askChanges', enabled: '아니요' }), /설정/)
+  match(await request('school_delete'), /그대로/)
+  match(await request('school_replace', ' \n\t'), /그대로/)
+  equal(prompts, 2)
+  deepStrictEqual(readFileSync(file), original)
+  yes = true
   const storage = join(profile, 'school-originals')
   writeFileSync(storage, '보관함을 만들 수 없는 상태')
   match((await request('school_delete')).error, /보관/)
@@ -74,7 +79,9 @@ try {
     new FolderFiles(profile, root).restore(change.id)
     deepStrictEqual(readFileSync(file), original)
   }
-  equal(prompts, 0)
+  // A deletion needs consent even when the backup later fails. A normal edit does not.
+  equal(prompts, 4)
+  prompts = 0
   await folder.handle({ action: 'askChanges', enabled: true })
   for (const tool of ['school_replace', 'school_delete']) {
     yes = false

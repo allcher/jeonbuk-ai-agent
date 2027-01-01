@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { codeWrites } from './command-code-writes.mjs'
 import { reviewCode } from './command-language.mjs'
 import { schoolCommandCopy } from './command-copy.mjs'
-import { protectedPlace } from './command-scope.mjs'
+import { emptiesFile, nativePaths, protectedPlace } from './command-scope.mjs'
 import { harmlessGit, knownValues, simplify } from './command-shell-known.mjs'
 import { followShell } from './command-shell-values.mjs'
 import { shellWrites } from './command-shell-writes.mjs'
@@ -83,26 +83,13 @@ async function placeAt(path, wild) {
   return !paths || paths.length ? { wide: true, paths } : undefined
 }
 
-function nativePaths(tool, args, scopeCwd) {
-  if (tool === 'apply_patch') {
-    return Array.from(
-      (args.patchText ?? '').matchAll(
-        /^\*\*\* (?:Add File|Delete File|Update File|Move to): (.+)$/gm
-      ),
-      (match) => match[1]
-    )
-  }
-  const paths = [args.filePath ?? args.path ?? (['list', 'glob', 'grep'].includes(tool) ? '.' : '')]
-  const pattern = tool === 'glob' ? args.pattern : tool === 'grep' ? args.include : undefined
-  if (pattern) {
-    const full = resolve(scopeCwd, args.path ?? '.', pattern)
-    const wildcard = full.search(/[*?{[]/)
-    paths.push(wildcard === -1 ? full : full.slice(0, wildcard))
-  }
-  return paths
-}
-
-export async function reviewOperation({ tool, args = {} }, scope, restricted = false) {
+export async function reviewOperation(
+  { tool, args = {}, callID },
+  scope,
+  restricted = false,
+  permission,
+  askChanges = false
+) {
   if (tool !== 'bash' && !fileTools.has(tool) && !args.filePath) {
     return { decision: 'allow' }
   }
@@ -530,16 +517,48 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     await scan(args.command)
   } else {
     const paths = nativePaths(tool, args, cwd)
+    const existing = new Set()
     if (!paths.length) {
       ask('변경할 파일을 확인해야 합니다')
     }
     for (const value of paths) {
-      await pathOf(value)
+      const checked = await pathOf(value)
+      if (
+        scope.teacher &&
+        checked &&
+        !checked.deny &&
+        !checked.reason &&
+        ['write', 'edit', 'apply_patch'].includes(tool)
+      ) {
+        const stat = await lstat(checked.path).catch((error) => {
+          if (error.code !== 'ENOENT') {
+            ask('기존 파일인지 확인할 수 없습니다', checked.path)
+          }
+        })
+        if (stat?.isFile()) {
+          existing.add(checked.path)
+        }
+      }
     }
     if (tool === 'apply_patch' && /^\*\*\* Delete File:/m.test(args.patchText ?? '')) {
       deletion = true
       action = '파일 지우기'
       ask('파일이 지워집니다')
+    } else if (!reason && !deny && existing.size) {
+      const files = [...existing]
+      const empty = await emptiesFile(tool, args, files, cwd, readScript)
+      const batch = !askChanges && (await permission?.checkOverwrites?.(files, empty, callID))
+      if (batch === 'deny') {
+        return { decision: 'deny', title: '허락을 받지 못해 여러 파일 고치기를 멈췄습니다.' }
+      }
+      if (batch !== 'confirmed' && (empty || askChanges)) {
+        ask(
+          empty
+            ? '기존 글이 모두 지워질 수 있습니다'
+            : '기존 파일을 바꿀 때마다 확인하도록 설정했습니다',
+          files[0]
+        )
+      }
     }
   }
   if (deny) {

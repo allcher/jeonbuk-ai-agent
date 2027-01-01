@@ -121,9 +121,14 @@ export function todoRef({ id, updatedAt }: TodoRef): TodoRef {
   return { id, updatedAt }
 }
 
-export function isTodoQuestion(text: string): boolean {
+export function withoutTodoGreeting(text: string): string {
+  return text.trim().replace(/^(?:비서(?:야|님)?|만능봇(?:아|님)?)[, ]+/, '')
+}
+
+export function isTodoQuestion(input: string): boolean {
+  const text = withoutTodoGreeting(input)
   return (
-    !/[\r\n]/.test(text) &&
+    !/[\r\n]/.test(input) &&
     (/(?:^|\s)(?:내\s*)?할\s*일(?:[을이가에은도로만중들]|\s|[?!.,]|$)/.test(text) ||
       /^(?:그거|그것|그 일|방금 (?:넣은|추가한) (?:일|거))(?:를|은|을)?\s*(?:삭제|지워|끝|완료|되살|복구)/.test(
         text

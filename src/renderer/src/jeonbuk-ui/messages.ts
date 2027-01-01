@@ -1,6 +1,7 @@
 import { jeonbukUI } from './mode'
+import product from '../../../shared/jeonbuk-product.json'
 const startFailed =
-  '대화를 시작하지 못했습니다. 아래쪽 전북AI 계정에서 키를 확인한 뒤 다시 시도해 주세요.'
+  '대화를 시작하지 못했습니다. 아래쪽 계정 단추에서 키를 확인한 뒤 다시 시도해 주세요.'
 
 export function setupMessage(detail: string): string {
   return jeonbukUI &&
@@ -11,14 +12,42 @@ export function setupMessage(detail: string): string {
 
 export const teacherMessage: Record<string, string> | null = jeonbukUI
   ? {
+      'app.recoverableError.rootTitle': `${product.name} 화면에 오류가 발생했습니다.`,
+      'app.recoverableError.rootDescription': `화면을 다시 불러오세요. 문제가 계속되면 ${product.name}를 다시 시작하세요.`,
       'auto.components.settings.AppearancePane.7d26ccabe8': '어둡게',
       'auto.components.settings.AppearancePane.fd89b5487c': '밝게',
       'auto.components.settings.AppearancePane.fb0e0b4453': '컴퓨터 설정',
+      'auto.components.settings.AppearancePane.932ff1fbff': '화면 모양',
+      'auto.components.settings.AppearancePane.173edfb768': '화면 크기',
+      'auto.components.settings.AppearancePane.657a7230a2': '화면 글꼴',
+      'auto.components.settings.AppearancePane.ef89200c1f': '단축키로도 크기를 바꿀 수 있습니다.',
+      'auto.components.settings.NotificationsPane.0acae1066d': '일이 끝났을 때',
+      'auto.components.settings.NotificationsPane.55f901a59b':
+        '봇이 부탁한 일을 마치면 알려 줍니다.',
+      'auto.components.settings.NotificationsPane.05f5c5ab50': '허락이나 답이 필요할 때',
+      'auto.components.settings.NotificationsPane.e1b1724793':
+        '봇이 허락이나 답을 기다리면 알려 줍니다.',
+      'auto.components.settings.NotificationsPane.badd7ed4cf': '보고 있는 대화 알림 끄기',
+      'auto.components.settings.NotificationsPane.2772d2f257':
+        '지금 보고 있는 대화에서는 알림을 보내지 않습니다.',
+      'auto.components.settings.NotificationsPane.f5b0498e1f': '알림 시험',
+      'settings.bots.agent': '모델과 허락',
+      'bots.settingsView.agent': '모델',
+      'settings.bots.agentModelDescription': '바꾸면 다음에 말을 걸 때부터 적용됩니다.',
+      'settings.bots.permissions': '허락',
+      'settings.bots.permissionsDescription': '새 대화와 이어 쓰는 대화에 적용됩니다.',
       'components.native-chat.composer.placeholder':
         '할 일을 적어 주세요. 작업 폴더의 파일 이름을 쓰면 됩니다.',
+      'components.native-chat.composer.permissionAsk': '대신 승인',
+      'components.native-chat.composer.permissionAskSharedDescription':
+        '읽기와 새 파일 만들기는 바로 하고, 지우기나 여러 파일 바꾸기, 작업실 밖 접근, 설치와 전송은 먼저 묻습니다.',
+      'components.native-chat.composer.permissionFullAccessSharedDescription':
+        '일반 요청은 자동으로 허락해도 파일 지우기 등 교사용 확인은 그대로 묻습니다.',
       'bots.chat.mentionPlaceholder': '할 일을 적어 주세요. 작업 폴더의 파일 이름을 쓰면 됩니다.',
       'bots.chat.emptySubtitle': '맡길 일을 아래 입력 칸에 적어 주세요.',
       'bots.chats.home': '기본 대화',
+      'bots.templates.category.personal': '만능봇',
+      'bots.folders.create': '할일 추가하기',
       'bots.newChatWithAgent': '새 채팅',
       'components.native-chat.status.waitingFor': '답을 준비하고 있어요…',
       'components.native-chat.status.sendingTo': '보내고 있어요…',

@@ -1,4 +1,6 @@
 import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
+import { useListNames } from '@/jeonbuk-ui/workroom-files'
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import React, { useSyncExternalStore } from 'react'
@@ -188,9 +190,15 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
 }
 
 /** The computer's bots, each opening its settings in place of this list. */
-function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JSX.Element | null {
+export function ComputerBots({
+  computer
+}: {
+  computer: BotSettingsComputer
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const bots = useHostBots(computer.hostId)
+  const catalog = useHostBots(computer.hostId)
+  const names = useListNames()
+  const bots = simpleSettings ? catalog.filter((bot) => names.has(bot.id)) : catalog
   if (bots.length === 0) {
     return null
   }
@@ -203,13 +211,17 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
           <SettingsInsetRow
             key={bot.id}
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
-            title={bot.name}
-            detail={[
-              botAgentLabel(bot.agent),
-              bot.paused
-                ? t('bots.settingsPage.paused', 'Paused')
-                : t('bots.settingsPage.active', 'Active')
-            ].join(' · ')}
+            title={simpleSettings ? (names.get(bot.id) ?? bot.name) : bot.name}
+            detail={
+              simpleSettings
+                ? '이름, 모델, 허락과 알림'
+                : [
+                    botAgentLabel(bot.agent),
+                    bot.paused
+                      ? t('bots.settingsPage.paused', 'Paused')
+                      : t('bots.settingsPage.active', 'Active')
+                  ].join(' · ')
+            }
             onOpen={() => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />

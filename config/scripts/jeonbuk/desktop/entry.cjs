@@ -42,6 +42,7 @@ const bin = join(process.resourcesPath, 'school-bin')
 const system = process.env.SystemRoot
 const env = process.env
 const workroom = env.JBAI_WORKROOM
+const launcher = env.JBAI_PORTABLE
 for (const key of Object.keys(env)) {
   if (
     /^(?:ORCA_|JEONBUK_|JBAI_|CLAUDE_|ANTHROPIC_|OPENAI_|CODEX_|OPENCODE_|OTEL_|SENTRY_|NODE_|VITE_|ELECTRON_RENDERER_URL|GIT_|XDG_|RENDERER_VITE_)/i.test(
@@ -64,6 +65,7 @@ if (workroom) {
   }
   env.JBAI_WORKROOM = workroom
 }
+const restartEnv = { ...env }
 const dirs = {
   HOME: home,
   USERPROFILE: home,
@@ -144,13 +146,37 @@ for (const flag of [
 ]) {
   app.commandLine.appendSwitch(flag)
 }
-configureSchoolNetwork(app, mode)
+const request = configureSchoolNetwork(app, mode)
+if (
+  launcher &&
+  /^[a-f0-9]{32}$/.test(launch) &&
+  dirname(dirname(process.execPath)) === join(base, 'runtime') &&
+  env.ORCA_BACKGROUND_LAUNCH !== '1' &&
+  require(join(process.resourcesPath, 'src/shared/jeonbuk-scenes.json')).portableUpdate
+) {
+  try {
+    const { portableUpdate } = require(
+      join(process.resourcesPath, 'src/main/updater/jeonbuk/portable.mjs')
+    )
+    app.schoolUpdate = portableUpdate({
+      app,
+      launcher,
+      workroom,
+      env: restartEnv,
+      node: env.JBAI_NODE,
+      version: require('./package.json').version,
+      request
+    })
+  } catch {
+    // A moved or missing launcher must not prevent the cached application from opening.
+  }
+}
 try {
   require('./out/main/index.js')
 } catch (error) {
   if (env.ORCA_BACKGROUND_LAUNCH !== '1') {
     throw error
   }
-  console.error('전북AI 시작 실패', error.code ?? error.name)
+  console.error(app.name, '시작 실패', error.code ?? error.name)
   app.exit(1)
 }

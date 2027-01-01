@@ -1,6 +1,7 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
 import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import { useResetOtherBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
@@ -163,7 +164,11 @@ export function BotSettingsView({
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
   const botKey = botSettingsKey(bot)
-  const place = useBotSettingsPlace(host, bot)
+  const selected = useBotSettingsPlace(host, bot)
+  const place =
+    simpleSettings && selected?.page !== 'agent' && selected?.page !== 'permissions'
+      ? null
+      : selected
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)

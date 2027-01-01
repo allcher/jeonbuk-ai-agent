@@ -9,7 +9,7 @@ export function SchoolKeyGuide() {
   const [open, setOpen] = useState(false)
   const id = useId()
   return (
-    <div>
+    <div className="flex min-h-0 flex-col items-start gap-2">
       <Button
         type="button"
         variant="outline"
@@ -23,9 +23,31 @@ export function SchoolKeyGuide() {
       <div
         hidden={!open}
         id={id}
-        className="mt-2 max-h-[36vh] overflow-auto rounded-md border bg-muted/30 p-3 text-sm"
+        role="region"
+        aria-label="전북AI 로그인과 키 발급 순서"
+        tabIndex={0}
+        className="scrollbar-sleek min-h-0 w-full overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm break-keep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [@media(max-height:22rem)]:p-2"
       >
         <ol className="space-y-3">
+          <li>
+            1. 전북교육청 AI교육플랫폼(AIEP) 아이디는 대부분 이미 있습니다. 모르면 학교의 AIEP
+            관리자 선생님께 물어보세요. 비밀번호를 잊었으면 관리자 선생님이 바꿔 줍니다.
+          </li>
+          <li>
+            2.{' '}
+            <Button
+              type="button"
+              variant="link"
+              size="inline"
+              className="h-auto align-baseline underline"
+              aria-label="전북AI 열기"
+              onClick={() => void window.api.shell.openUrl(site)}
+            >
+              전북AI({site}) <ExternalLink className="size-3.5" />
+            </Button>
+            를 열고 <strong>입장하기</strong>를 누릅니다. 공지 창이 뜨면 <strong>확인</strong>을
+            누르고 로그인합니다.
+          </li>
           <li className="flex items-center gap-3">
             <div
               aria-hidden
@@ -41,7 +63,7 @@ export function SchoolKeyGuide() {
               </div>
             </div>
             <p>
-              1. 전북AI에 로그인하고 왼쪽 아래 <strong>API Gateway</strong>를 누르세요.
+              3. 왼쪽 아래 <strong>API Gateway</strong>를 누릅니다.
             </p>
           </li>
           <li className="flex items-center gap-3">
@@ -56,7 +78,7 @@ export function SchoolKeyGuide() {
               </span>
             </div>
             <p>
-              2. <strong>API 키 생성</strong>을 누르고 발급된 키를 복사하세요.
+              4. <strong>API 키 생성</strong>을 누르고, 나온 키를 복사해 위 칸에 붙여 넣습니다.
             </p>
           </li>
           <li className="flex items-center gap-3">
@@ -70,18 +92,14 @@ export function SchoolKeyGuide() {
               </span>
             </div>
             <p>
-              3. 위의 키 칸에 붙여 넣고 <strong>확인하고 저장</strong>을 누르세요. 키는 다른 사람과
-              공유하지 마세요.
+              5. <strong>확인하고 저장</strong>을 누릅니다. 키는 다른 사람과 공유하지 마세요.
             </p>
           </li>
         </ol>
         <p className="mt-2 text-xs text-muted-foreground">
           설명용 그림입니다. 실제 화면과 다를 수 있습니다.
         </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={() => void window.api.shell.openUrl(site)}>
-            전북AI 열기 <ExternalLink className="size-3.5" />
-          </Button>
+        <div className="mt-2">
           <Button
             type="button"
             size="sm"
@@ -91,6 +109,9 @@ export function SchoolKeyGuide() {
             공식 발급 안내 <ExternalLink className="size-3.5" />
           </Button>
         </div>
+        <p className="mt-2 text-xs">
+          요금제 안내가 나와도 결제하지 말고, 이 프로그램을 알려 준 사람에게 물어보세요.
+        </p>
       </div>
     </div>
   )

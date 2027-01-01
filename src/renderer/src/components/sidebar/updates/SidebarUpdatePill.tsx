@@ -11,6 +11,7 @@ import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import * as model from './sidebar-update-pill-model'
+import { schoolDesktop } from '@/jeonbuk-ui/mode'
 
 const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): boolean => {
   const runs = agentCliUpdates.get('')?.runs
@@ -42,6 +43,53 @@ export function SidebarUpdatePill() {
     isLocalAgentCliBusy,
     false
   )
+  if (schoolDesktop) {
+    const s = updateStatus
+    const release = s.state === 'available' ? s.changelog?.release : null
+    const ready = s.state === 'downloaded'
+    const busy = ready && s.automaticInstallHeld
+    const waiting = s.state === 'downloading' || (ready && s.installing)
+    const label =
+      s.state === 'downloading'
+        ? `새 판 받는 중 ${s.percent}%`
+        : ready
+          ? s.installing
+            ? '다시 켜는 중'
+            : busy
+              ? '멈추고 다시 켜기'
+              : '새 판으로 다시 켜기'
+          : s.state === 'error'
+            ? '다시 받기'
+            : '새 판이 있습니다 · 업데이트'
+    return (
+      <div
+        data-sidebar-update-pill=""
+        className={cn(PILL, 'mt-1.5 shrink-0 flex-col items-stretch bg-secondary')}
+      >
+        {busy && <span role="status">일하는 봇이 있습니다. 다시 켜면 하던 일이 멈춥니다.</span>}
+        {s.state === 'error' && <span role="status">{s.message}</span>}
+        {release && (
+          <p className="line-clamp-2 min-w-0 max-w-full whitespace-pre-line wrap-anywhere">
+            {[release.title, release.description].filter(Boolean).join('\n')}
+          </p>
+        )}
+        <Button
+          size="sm"
+          disabled={waiting}
+          onClick={() => {
+            if (ready) {
+              void window.api.updater.quitAndInstall()
+            } else {
+              void window.api.updater.download()
+            }
+          }}
+        >
+          {waiting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+          {label}
+        </Button>
+      </div>
+    )
+  }
   if (!v) {
     return null
   }

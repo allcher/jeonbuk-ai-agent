@@ -1,4 +1,6 @@
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { SchoolWarning } from '@/jeonbuk-ui/SchoolWarning'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { useBotChatPersona } from '../../bots/chats/bot-chat-persona'
 import { NativeChatEmptyState } from './NativeChatEmptyState'
@@ -16,6 +18,11 @@ export function NativeChatEmptyPane(props: {
   return slot.kind === 'install' ? (
     <NativeChatInstallHero slot={slot} agentLabel={structuredAgentLabel(agent)} />
   ) : (
-    <NativeChatEmptyState kind="empty" agent={agent} persona={persona} />
+    <NativeChatEmptyState
+      kind="empty"
+      agent={agent}
+      persona={persona}
+      status={jeonbukUI && <SchoolWarning />}
+    />
   )
 }

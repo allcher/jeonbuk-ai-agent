@@ -1,4 +1,5 @@
 import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import React from 'react'
 import {
   BookOpen,
@@ -195,14 +196,17 @@ export function HelpMenuItems({
   }
 
   // Dividers that only the standalone Help menu shows.
-  const innerSeparator = dividers === 'default' ? <DropdownMenuSeparator /> : null
+  const innerSeparator =
+    !simpleSettings && dividers === 'default' ? <DropdownMenuSeparator /> : null
 
   return (
     <>
-      <DropdownMenuItem onSelect={openShortcutsSettings}>
-        <Keyboard className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.e565171a7c', 'Keyboard Shortcuts')}
-      </DropdownMenuItem>
+      {!simpleSettings && (
+        <DropdownMenuItem onSelect={openShortcutsSettings}>
+          <Keyboard className="size-3.5" />
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.e565171a7c', 'Keyboard Shortcuts')}
+        </DropdownMenuItem>
+      )}
       {innerSeparator}
       {!hideSchoolFeature('feedback') && (
         <DropdownMenuItem onSelect={onOpenFeedback}>
@@ -223,8 +227,8 @@ export function HelpMenuItems({
           {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
         </DropdownMenuItem>
       )}
-      <HelpExternalMenuItems showInnerSeparator={dividers === 'default'} />
-      <DropdownMenuSeparator />
+      {!simpleSettings && <HelpExternalMenuItems showInnerSeparator={dividers === 'default'} />}
+      {!simpleSettings && <DropdownMenuSeparator />}
       {!hideSchoolFeature('updates') && (
         <DropdownMenuItem
           disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}

@@ -7,6 +7,7 @@ import type {
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
+import { schoolMailBot } from '../../../../../jeonbuk/runtime'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import {
   failureHeldChat,
@@ -307,11 +308,12 @@ async function admitBotRequestMail(
   /** `--chat new`: the request opens a chat the bot starts for it, shown in its tab bar. */
   const inNewChat = () => {
     // Held before the chat is made, so a competing send makes none.
+    const chatBot = schoolMailBot(target, acting.sessionId, params.payload)
     const reservation = db.botRequests.reserveBotRequest({ ...request, messageId })
     if (reservation.kind !== 'reserved') {
       return Promise.resolve(blockedReceipt(reservation).receipt)
     }
-    return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
+    return admitInNewChat(runtime, chatBot, record, args.from, params.subject, teammate, {
       admit: (address) => admit(address, true),
       release: () => db.botRequests.releaseBotRequest(messageId)
     })

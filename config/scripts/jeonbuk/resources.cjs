@@ -1,4 +1,5 @@
 module.exports = [
+  { from: 'src/shared/jeonbuk-product.json', to: 'src/shared/jeonbuk-product.json' },
   { from: 'src/shared/jeonbuk-scenes.json', to: 'src/shared/jeonbuk-scenes.json' },
   {
     from: 'src/main/jeonbuk',

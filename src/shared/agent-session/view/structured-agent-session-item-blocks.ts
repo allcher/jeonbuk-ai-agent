@@ -1,4 +1,4 @@
-import { schoolApprovalPrefix } from '../../jeonbuk-approval'
+import { isSchoolApproval } from '../../jeonbuk-approval'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import {
   CODEX_BROWSER_COMPLETION_PRESENTATION,
@@ -102,7 +102,7 @@ export function itemBlocks(source: AgentJournalRenderItem): {
     if (body.resolution.state === 'pending') {
       return null
     }
-    if (body.toolName?.startsWith(schoolApprovalPrefix)) {
+    if (isSchoolApproval(body.toolName)) {
       const selected = body.options.find((option) => option.id === body.resolution.selectedOptionId)
       const answer = body.resolution.state === 'resolved' ? selected?.label : undefined
       return {

@@ -1,14 +1,16 @@
+import { withCreations } from './folder-undo.mjs'
 import { changeRoom, roomMember, prepareRoom, workroomRoot } from './workroom.mjs'
 import { describe } from './team.mjs'
 import { dirname } from 'node:path'
 import { report, sortingRoot } from './arrange.mjs'
 import { latestCommand } from './command-backup.mjs'
-export function createDesk(workspaces, folders, lookup, desktop) {
+export function createDesk(workspaces, folders, lookup, desktop, roomNotice = undefined) {
   const { catalog, binding, rootOf, nativeWorkspace, sortingProfile = catalog.profile } = workspaces
   let recovered = false
   let existing = false
   let selected
   let parts = []
+  const pendingFolders = new Map()
   function snapshot() {
     return {
       rows: catalog
@@ -21,6 +23,7 @@ export function createDesk(workspaces, folders, lookup, desktop) {
       needsName: catalog.data.named === false,
       askChanges: catalog.data.askChanges === true,
       intake: catalog.data.intake,
+      roomNotice,
       existing,
       shopping: !!workspaces.shop
     }
@@ -41,8 +44,17 @@ export function createDesk(workspaces, folders, lookup, desktop) {
         break
       case 'createFolder':
       case 'renameFolder': {
-        const candidate = await changeRoom(workspaces, folders, input)
+        const candidate = await changeRoom(workspaces, folders, input, pendingFolders)
         return { ...snapshot(), candidate }
+      }
+      case 'cancelFolder': {
+        const pending = pendingFolders.get(input.root)
+        if (pending && pending.creation === input.creation) {
+          pendingFolders.delete(input.root)
+          await folders.verify(input.root)
+          pending.discard()
+        }
+        break
       }
       case 'askChanges':
         if (typeof input.enabled !== 'boolean') {
@@ -143,7 +155,10 @@ export function createDesk(workspaces, folders, lookup, desktop) {
           }
           recovered = true
         }
-        return { ...snapshot(), sorting: latestCommand(sortingProfile, report(catalog.profile)) }
+        return {
+          ...snapshot(),
+          sorting: latestCommand(sortingProfile, withCreations(catalog, report(catalog.profile)))
+        }
       }
       case 'undo':
         return { ...snapshot(), sorting: await workspaces.undo(input.id) }
@@ -172,6 +187,7 @@ export function createDesk(workspaces, folders, lookup, desktop) {
         return { ...snapshot(), candidate: await workspaces.candidate(input.root) }
       case 'attach': {
         const row = await workspaces.attach(input.root, input.botId)
+        pendingFolders.delete(row.root)
         selected = row.id
         parts = []
         break
@@ -211,7 +227,7 @@ export function createDesk(workspaces, folders, lookup, desktop) {
       case 'assistant': {
         const bot = lookup(input.botId)
         if (!bot || bot.agent !== 'opencode') {
-          throw new Error('비서를 찾지 못했습니다. 앱을 다시 열어 주세요.')
+          throw new Error('만능봇을 찾지 못했습니다. 앱을 다시 열어 주세요.')
         }
         catalog.setAssistant(bot, !!catalog.data.assistant)
         break

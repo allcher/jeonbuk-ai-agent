@@ -213,7 +213,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   )
   installElectronProxyRequestGuard(session.defaultSession)
   void state.initialProxyApplicationReady.then(async () => {
-    if (process.env.JEONBUK_DESKTOP === '1') { return }
+    if (process.env.JEONBUK_DESKTOP === '1') {
+      return
+    }
     if (app.isPackaged) {
       const { scheduleBunAotPolicyLiveUpdates } =
         await import('../bun-runtime/bun-aot-runtime-early-safety')

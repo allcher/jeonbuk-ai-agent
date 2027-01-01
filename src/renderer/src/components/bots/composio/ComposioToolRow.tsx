@@ -40,7 +40,13 @@ export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null
   return (
     <BotConnectorRowFrame
       icon={null}
-      logo={jeonbukUI ? <Plug className="size-5 mx-1.5 text-muted-foreground" /> : <BotToolLogo name="composio" />}
+      logo={
+        jeonbukUI ? (
+          <Plug className="size-5 mx-1.5 text-muted-foreground" />
+        ) : (
+          <BotToolLogo name="composio" />
+        )
+      }
       name={NAME()}
       description={
         key === 'none'

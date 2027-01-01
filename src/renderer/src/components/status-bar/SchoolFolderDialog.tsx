@@ -153,16 +153,18 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
       >
         <DialogContent size="form" busy={busy}>
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle className="break-words">
               {change?.action === 'move'
                 ? '파일을 옮길까요?'
                 : change?.action === 'delete'
-                  ? '이 글을 지울까요?'
-                  : '이 글을 바꿀까요?'}
+                  ? `‘${change.name}’ 파일을 지울까요?`
+                  : change && !change.hwpxScope && !change.after?.trim()
+                    ? `‘${change.name}’의 내용을 모두 비울까요?`
+                    : `‘${change?.name}’의 기존 내용을 바꿀까요?`}
             </DialogTitle>
             <DialogDescription>
-              {change?.category} · {change?.name} — 이전 파일은 보관하며 작업 폴더에서 되돌릴 수
-              있습니다.
+              {change?.category} · {change?.name} — 예를 누르면 바로 적용됩니다. 이전 파일은 보관해
+              되돌릴 수 있습니다.
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-80 overflow-auto text-sm">
@@ -190,11 +192,7 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
             <Button disabled={busy} variant="outline" onClick={() => void run('deny', change?.id)}>
               아니요
             </Button>
-            <Button
-              disabled={busy}
-              variant="destructive"
-              onClick={() => void run('allow', change?.id)}
-            >
+            <Button disabled={busy} onClick={() => void run('allow', change?.id)}>
               예
             </Button>
           </div>

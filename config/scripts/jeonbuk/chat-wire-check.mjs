@@ -7,6 +7,7 @@ import { createModelMenu } from '../../../src/main/jeonbuk/model-menu.mjs'
 import { chatRequest, readChat } from '../../../src/main/jeonbuk/chat-wire.mjs'
 import { engineEnvironment } from '../../../src/main/jeonbuk/environment.mjs'
 import { rememberCalls } from '../../../src/main/jeonbuk/gemini-calls.mjs'
+import { replyCalls } from '../../../src/main/jeonbuk/reply-calls.mjs'
 
 assert(process.argv[2])
 const dir = mkdtempSync(join(resolve(process.argv[2]), '두공급자-'))
@@ -50,6 +51,63 @@ function replay(session, model = gemini) {
 assert.deepEqual(replay(signal), metadata)
 assert.equal(replay(new AbortController().signal), undefined)
 assert.equal(replay(signal, 'gemini-different'), undefined)
+const delta = (...tool_calls) =>
+  `data: ${JSON.stringify({ choices: [{ index: 0, delta: { tool_calls } }] })}\n\n`
+const part = { id: '1', index: 0, function: { name: 'school_list', arguments: '' } }
+const data = [
+  delta(part, { ...part, index: 1 }),
+  delta(part),
+  delta({ index: 0, extra_content: metadata }),
+  'data: [DONE]\n\n'
+].join('')
+async function numberedChat() {
+  const reply = new Response(data, { headers: { 'content-type': 'text/event-stream' } })
+  const chunks = await Array.fromAsync(replyCalls(reply, gemini, () => {}))
+  const capture = rememberCalls(signal, gemini)
+  for (const chunk of chunks) {
+    capture.write(chunk)
+  }
+  capture.finish()
+  const lines = Buffer.concat(chunks).toString().trim().split('\n\n')
+  assert.equal(lines.pop(), 'data: [DONE]')
+  const [first, again, signature] = lines.map(
+    (line) => JSON.parse(line.slice(5)).choices[0].delta.tool_calls
+  )
+  assert.match(first[0].id, /^call_[a-zA-Z0-9_-]+$/)
+  assert.notEqual(first[0].id, first[1].id)
+  assert.equal(first[0].id, again[0].id)
+  assert.equal(signature[0].id, undefined)
+  const wire = {
+    model: gemini,
+    messages: [
+      { role: 'assistant', tool_calls: first },
+      ...first.map((call) => ({ role: 'tool', tool_call_id: call.id, content: '확인' }))
+    ]
+  }
+  const outbound = () => chatRequest(wire, readChat(wire), {}, true, signal).messages
+  const [answer, ...results] = outbound()
+  assert.deepEqual(answer.tool_calls[0].extra_content, metadata)
+  assert.deepEqual(
+    results.map((r) => r.tool_call_id),
+    answer.tool_calls.map((c) => c.id)
+  )
+  assert.deepEqual(outbound(), [answer, ...results])
+  return first[0].id
+}
+assert.notEqual(await numberedChat(), await numberedChat())
+for (const slot of [{}, { index: 0 }]) {
+  const start = (id) => delta({ ...slot, id, function: { name: 'school_list', arguments: '' } })
+  const continuation = delta({ ...slot, function: { arguments: '{"id":"원문"}' } })
+  const update = delta({ ...slot, id: 'x1', function: { arguments: '{}' } })
+  const stream = [start('x1'), start('x2'), continuation, update].join('')
+  const reply = new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+  const chunks = await Array.fromAsync(replyCalls(reply, gemini, () => {}))
+  const [first, second, rest, again] = Buffer.concat(chunks).toString().split('\n\n')
+  const call = (line) => JSON.parse(line.slice(5)).choices[0].delta.tool_calls[0]
+  assert.notEqual(call(first).id, call(second).id)
+  assert.equal(`${rest}\n\n`, continuation)
+  assert.deepEqual(call(again), { ...slot, id: call(first).id, function: { arguments: '{}' } })
+}
 const source = createModelMenu({
   session: () => signal,
   chat,

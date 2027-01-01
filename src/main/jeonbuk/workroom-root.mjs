@@ -1,4 +1,23 @@
-import { isAbsolute, parse, resolve } from 'node:path'
+import { isAbsolute, parse, resolve, win32 } from 'node:path'
+
+export const workroomMarker = '.전북AI-작업실'
+
+export function roomLabel(path, known = []) {
+  if (typeof path !== 'string' || !win32.isAbsolute(path)) {
+    return path
+  }
+  const labels = ['바탕 화면', '문서', '다운로드']
+  for (const [index, folder] of known.slice(0, labels.length).entries()) {
+    if (!folder) {
+      continue
+    }
+    const rest = win32.relative(folder, path)
+    if (!win32.isAbsolute(rest) && rest !== '..' && !rest.startsWith('..\\')) {
+      return [labels[index], ...rest.split('\\').filter(Boolean)].join(' > ')
+    }
+  }
+  return path
+}
 
 export function schoolWorkroom() {
   const root = process.env.JBAI_WORKROOM

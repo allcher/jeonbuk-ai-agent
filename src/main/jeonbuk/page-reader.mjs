@@ -1,4 +1,5 @@
-import { createRequire } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
+import { isMainThread } from 'node:worker_threads'
 import { dirname, join } from 'node:path'
 import { loadReader } from './documents.mjs'
 import { createHash } from 'node:crypto'
@@ -116,8 +117,30 @@ function readPdfLines(items, box) {
   }
 }
 
+async function loadPdfTextReader() {
+  if (process.platform !== 'win32' || isMainThread) {
+    return import('pdfjs-dist/legacy/build/pdf.mjs')
+  }
+  // PDF.js text extraction needs no canvas. Unloading its optional Skia addon can crash Windows workers.
+  const reader = import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs')
+  const hook = registerHooks({
+    resolve(name, context, next) {
+      if (name === '@napi-rs/canvas' && context.parentURL === reader) {
+        throw new Error('PDF 글자 읽기에서는 그림 모듈을 사용하지 않습니다.')
+      }
+      return next(name, context)
+    }
+  })
+  try {
+    return await import(reader)
+  } finally {
+    hook.deregister()
+  }
+}
+
+let pdfReader
 async function pdf(bytes, first) {
-  const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const lib = await (pdfReader ??= loadPdfTextReader())
   const dir = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))
   const task = lib.getDocument({
     data: new Uint8Array(bytes),

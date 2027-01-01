@@ -3,6 +3,7 @@
 // where the owner may hear them, and a teammate's turn is told who is asking.
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isTeacherMode } from '../../jeonbuk/mode'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
@@ -92,7 +93,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
       const [chats, work] = await Promise.all([
-        botTurnScope(audience).ownerChats
+        botTurnScope(audience).ownerChats && !(agent === 'opencode' && isTeacherMode())
           ? withTimeout(
               sources.recentChats(botId, sessionId, agent),
               BOT_WORK_NOTE_TIMEOUT_MS,

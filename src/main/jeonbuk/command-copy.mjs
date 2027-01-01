@@ -114,5 +114,13 @@ export function schoolCommandCopy(
     ...addresses,
     ...(shell ? [`실행 폴더\n${cwd}`] : [])
   ].join('\n')
+  if (scope.teacher) {
+    const risk = clean(reason).replace('작업 폴더 밖에 닿습니다', '작업실 밖에 접근합니다')
+    const title =
+      what && !why && known
+        ? `${summary} 이번 한 번만 허락할까요?`
+        : `${label} — ${risk}. 이번 한 번만 허락할까요?`
+    return { title, detail: { label, text: detail } }
+  }
   return { title: `${summary}${why} 허락할까요?`, detail: { label, text: detail } }
 }

@@ -49,9 +49,7 @@ function create(path) {
     if (error.code === 'EEXIST') {
       throw new Error('같은 이름의 폴더나 파일이 있어요. 다른 이름을 적어 주세요.')
     }
-    throw new Error(
-      '작업실에 폴더를 만들 수 없어요. 프로그램 옆에 파일을 저장할 수 있는지 확인해 주세요.'
-    )
+    throw new Error('작업실에 폴더를 만들 수 없어요. 작업실에 쓰기 권한이 있는지 확인해 주세요.')
   }
 }
 
@@ -115,7 +113,7 @@ export async function settleRecords(catalog, folders) {
 export async function prepareRoom(workspaces, folders) {
   const room = workroomRoot()
   if (!room || workspaces.nativeWorkspace) {
-    throw new Error('프로그램 옆의 작업실을 확인할 수 없어요. 작업실 폴더가 있는지 확인해 주세요.')
+    throw new Error('작업실을 찾지 못했어요. 폴더 위치와 드라이브 연결을 확인해 주세요.')
   }
   const verified = await folders.verify(room)
   const { catalog } = workspaces
@@ -133,28 +131,42 @@ export async function prepareRoom(workspaces, folders) {
   return verified
 }
 
-export async function changeRoom(workspaces, folders, input) {
+function discardEmpty(catalog, path, created) {
+  try {
+    catalog.checkRoot(path)
+    if (created && roomMember(path) && identity(path) === created) {
+      rmdirSync(path)
+    }
+  } catch {
+    // Only the original, still empty, unregistered directory can be removed.
+  }
+}
+
+export async function changeRoom(workspaces, folders, input, pending) {
   const room = await prepareRoom(workspaces, folders)
   const { catalog, tickets } = workspaces
   const path = child(room, input.name)
   if (input.name === intakeName) {
-    throw new Error('정리할 파일은 비서가 쓰는 폴더입니다. 다른 이름을 적어 주세요.')
+    throw new Error('정리할 파일은 만능봇이 쓰는 폴더입니다. 다른 이름을 적어 주세요.')
   }
   if (input.action === 'createFolder') {
+    if (catalog.data.folders.some((row) => same(row.name, input.name))) {
+      throw new Error('같은 이름의 폴더봇이 있습니다. 다른 이름을 적어 주세요.')
+    }
     catalog.candidate(path)
     if (!occupied(path)) {
       await folders.run(room, 'setAside', [path])
       catalog.candidate(path)
     }
     create(path)
+    const created = identity(path)
     try {
-      return await workspaces.candidate(path)
+      const candidate = await workspaces.candidate(path)
+      const creation = randomUUID()
+      pending.set(path, { creation, discard: () => discardEmpty(catalog, path, created) })
+      return { ...candidate, creation }
     } catch (error) {
-      try {
-        rmdirSync(path)
-      } catch {
-        /* Keep any files added after creation. */
-      }
+      discardEmpty(catalog, path, created)
       throw error
     }
   }
