@@ -64,13 +64,31 @@ export function createDelegations(activity, profile, waitMs = 300_000, onLateRep
           message =
             '파일은 저장됐지만 담당 봇의 답장은 오지 않았어요. 저장된 파일을 먼저 확인해 주세요.'
         }
-        if (item.late) {
-          item.pending = true
-          item.notice = message
-        } else if (state === 'stopped') {
+        // Keep document text out of the persisted stop notice.
+        if (state === 'stopped') {
           item.notice = message
         }
-        resolve({ bot: target.name, state, message, file: item.file, files: [...task.files] })
+        // Keep the save tool's disclosure even when the worker only replies with a filename.
+        const files = [...task.files]
+        const changes = files.flatMap((file) => task.turn?.documentChanges?.get(file) ?? [])
+        const missing = changes.filter((line) => !message.includes(line))
+        if (missing.length) {
+          message = [message, ...missing].join('\n')
+        }
+        if (item.late) {
+          item.pending = true
+          if (state !== 'stopped') {
+            item.notice = message
+          }
+        }
+        resolve({
+          bot: target.name,
+          state,
+          message,
+          file: item.file,
+          files,
+          ...(changes.length ? { tell: changes.join('\n') } : {})
+        })
         persist()
         if (item.late && !closing) {
           onLateReply()

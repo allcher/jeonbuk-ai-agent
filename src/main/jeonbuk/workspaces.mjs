@@ -467,7 +467,7 @@ export function createWorkspaces({
       case 'school_read':
         return documents.read(lease, args, parts, run)
       case 'school_hwpx':
-        return documents.write(lease, args, parts, run, record, permitted, declined)
+        return documents.write(lease, args, parts, run, record, permitted, declined, current)
       case 'school_create': {
         const addExtension =
           typeof args.name === 'string' &&

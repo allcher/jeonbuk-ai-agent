@@ -3,6 +3,7 @@ import { joinScraps, scraps, scrapsProblem } from './hwpx-flow.mjs'
 import { droppedLines, leadProblem, nameNumbers } from './hwpx-lead.mjs'
 import { isPicture } from './hwpx-photo.mjs'
 import { arrange, comparePolished, readOriginal, restoreMarks } from './hwpx-polish.mjs'
+import { partialChanges, polishing } from './hwpx-partial.mjs'
 import { printable, sourceIssues } from './print-fields.mjs'
 
 const lineKinds = new Set([
@@ -345,7 +346,7 @@ function inspect(input, worksheet, name, source, options = {}) {
     }
   }
   if (source !== undefined) {
-    sourceIssues(readable, name, source, report)
+    sourceIssues(readable, name, source, report, sheet, options.polish?.text)
   }
   if (options.pending && !invalid && issues.length === reviewed) {
     options.pending.push(...issues)
@@ -380,18 +381,22 @@ export const prepareDraft = (blocks, worksheet, name, options) =>
  * Checks what the bot sent and returns what to save. `polish` holds the text and pictures of the
  * document it was made from.
  */
-export function checkDraft({ blocks, worksheet, name, font, moved }, source, found = {}) {
+export function checkDraft({ blocks, worksheet, name, font, moved, scope }, source, found = {}) {
   const file = typeof name === 'string' ? name : ''
   const { polish, pictures, refused = new Map() } = found
   let written = blocks
   let restored = 0
   let kept = []
-  let followUp = found.followUp
-  if (polish && Array.isArray(blocks)) {
-    const original = readOriginal(polish.text)
-    followUp ??= original.polished
+  let changes = []
+  const request = found.request ?? found.asked ?? source ?? ''
+  const original = polish && readOriginal(polish.text)
+  const partial = original && !(found.full ?? polishing(request, scope))
+  const followUp = partial || (found.followUp ?? original?.polished)
+  if (original && Array.isArray(blocks)) {
     ;({ blocks: written, count: restored } = restoreMarks(nameNumbers(blocks, original), original))
-    kept = droppedLines(original, written)
+    if (!partial) {
+      kept = droppedLines(original, written)
+    }
   }
   const { notes } = inspect(
     written,
@@ -403,9 +408,10 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
       polish,
       pictures,
       refused,
-      pending: found.pending,
+      pending: partial ? undefined : found.pending,
       followUp,
-      request: found.request,
+      partial,
+      request,
       kept,
       asked: found.asked ?? '',
       moved: (Array.isArray(moved) ? moved : []).filter(
@@ -419,10 +425,20 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
   )
   if (polish) {
     const parts = splitParagraphs(written)
-    written = followUp && !kept.length ? parts : arrange(parts, kept)
-    if (!followUp) {
+    if (partial) {
+      ;({ blocks: written, changes } = partialChanges(found.baseline ?? original, parts, request))
+    } else if (followUp) {
+      written = parts
+      const intro = parts.findIndex((b) => b.type === 'lead')
+      written.splice(
+        intro === -1 ? 1 : intro + 1,
+        0,
+        ...kept.map((text) => ({ type: 'paragraph', text }))
+      )
+    } else {
+      written = arrange(parts, kept)
       written = joinScraps(written)
     }
   }
-  return { blocks: written, notes, restored, kept }
+  return { blocks: written, notes, restored, kept, changes }
 }

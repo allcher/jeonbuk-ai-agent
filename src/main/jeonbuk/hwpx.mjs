@@ -224,6 +224,8 @@ function compose(doc, blocks, worksheet, { font: name = defaultFont, photo } = {
     const previous = blocks[index - 1]?.type
     const separated =
       !(polished && heading) && (previous === 'blank' || boxed.has(previous) || nextPage)
+    // Between prose paragraphs only. A heading already has its own space above it.
+    const proseGap = polished && type === 'paragraph' && blocks[index + 1]?.type === 'paragraph'
     const answer =
       worksheet && type === 'paragraph' && blocks[index + 1]?.type === 'blank'
         ? blocks[index + 1].lines
@@ -240,7 +242,7 @@ function compose(doc, blocks, worksheet, { font: name = defaultFont, photo } = {
         align,
         nextPage,
         separated ? 0 : signature ? 3800 : heading ? (compact ? 1000 : 1700) : 0,
-        title ? (compact ? 1100 : 1800) : 0,
+        title ? (compact ? 1100 : 1800) : proseGap ? 600 : 0,
         signature ? 850 : 0,
         title || heading || type === 'photo' || answer > 0,
         compact ? 140 : 160

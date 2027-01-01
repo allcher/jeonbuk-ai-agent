@@ -23,6 +23,7 @@ export function tableCells(doc, args) {
 
 const maxGap = 0.25
 const minGap = 0.04
+const fits = (layout) => !layout.left && !layout.excess && !layout.shortfall
 
 /** Keep a section whole when possible. Only then try a page turn immediately before its table. */
 export function keepTogether(Reader, bytes, pairs, polished = false) {
@@ -35,23 +36,27 @@ export function keepTogether(Reader, bytes, pairs, polished = false) {
   const possible = []
   for (const spacing of [160, 150, 145, 140, 135]) {
     const prepared = spacing === 160 ? bytes : closerLines(Reader, bytes, spacing, tables)
-    const found = settle(Reader, prepared, pairs, sections)
+    const found = settle(Reader, prepared, pairs, sections, spacing)
     if (found.canSeparate) {
-      possible.push(prepared)
+      possible.push({ prepared, spacing })
     }
     if (!best || prefer(found, best)) {
       best = found
     }
-    if (!best.left && !best.excess && !best.shortfall) {
-      return best.bytes
+    if (fits(best)) {
+      break
     }
   }
-  for (const prepared of possible) {
-    const found = settle(Reader, prepared, pairs, sections, true)
+  // A wider setting that left a large gap can still fit by moving just the table.
+  for (const { prepared, spacing } of possible) {
+    if (fits(best) && best.spacing === 160) {
+      break
+    }
+    const found = settle(Reader, prepared, pairs, sections, spacing, true)
     if (prefer(found, best)) {
       best = found
     }
-    if (!best.left && !best.excess && !best.shortfall) {
+    if (fits(found) && found.pages <= best.pages) {
       break
     }
   }
@@ -69,11 +74,14 @@ function prefer(found, best) {
     return found.pages < best.pages
   }
   const difference = found.shortfall + found.excess - (best.shortfall + best.excess)
+  if (fits(found) && fits(best) && found.spacing !== best.spacing) {
+    return found.spacing > best.spacing
+  }
   return difference ? difference < 0 : found.moves < best.moves
 }
 
 /** Move from the top down, since every move shifts what comes after it. */
-function settle(Reader, bytes, pairs, sections, separate = false) {
+function settle(Reader, bytes, pairs, sections, spacing, separate = false) {
   const preview = new Reader(bytes)
   try {
     const page = (p) => JSON.parse(preview.getPageOfPosition(0, p)).page
@@ -178,10 +186,11 @@ function settle(Reader, bytes, pairs, sections, separate = false) {
     const printed = sections ? printedPages(preview) : []
     let gaps = printed.map((page) => page.gap)
     if (!apart && (gaps.some((gap) => gap < minGap) || gaps.length > 1)) {
-      const adjusted = fitSpacing(Reader, preview, printed)
+      const adjusted = fitSpacing(Reader, preview, printed, spacing)
       if (adjusted) {
         output = adjusted.bytes
         gaps = adjusted.gaps
+        spacing = adjusted.spacing
       }
     }
     const excess = gaps.reduce((sum, gap, i) => {
@@ -193,6 +202,7 @@ function settle(Reader, bytes, pairs, sections, separate = false) {
       moves,
       left: apart,
       pages,
+      spacing,
       canSeparate,
       shortfall: gaps.reduce((sum, gap) => sum + Math.max(0, minGap - gap), 0),
       excess: gaps.length > 1 ? excess : 0
@@ -203,11 +213,10 @@ function settle(Reader, bytes, pairs, sections, separate = false) {
 }
 
 // Use a single spacing throughout. The fullest page limits how far all the lines can open up.
-function fitSpacing(Reader, doc, pages) {
+function fitSpacing(Reader, doc, pages, current) {
   const height = bodyBox(doc).height / unitsPerPixel
   let spacing = 160
-  let current
-  for (const [i, { start, paras, lines, gap }] of pages.entries()) {
+  for (const [i, { start, lines, gap }] of pages.entries()) {
     if (start === undefined || pages[i - 1]?.paras.has(start)) {
       return
     }
@@ -215,11 +224,10 @@ function fitSpacing(Reader, doc, pages) {
       continue
     }
     const total = [...lines.values()].reduce((sum, h) => sum + h, 0)
-    current ??= JSON.parse(doc.getParaPropertiesAt(0, paras.values().next().value)).lineSpacing
     spacing = Math.min(spacing, current + Math.floor(((gap - minGap) * height * 100) / total))
   }
   spacing = Math.max(135, spacing)
-  if (!current || spacing === current) {
+  if (spacing === current) {
     return
   }
   doc.beginBatch()
@@ -242,7 +250,7 @@ function fitSpacing(Reader, doc, pages) {
           ({ start, gap }, i) => start === pages[i].start && gap >= Math.min(minGap, pages[i].gap)
         )
       ) {
-        return { bytes, gaps: after.map((page) => page.gap) }
+        return { bytes, spacing, gaps: after.map((page) => page.gap) }
       }
     }
   } finally {
@@ -448,7 +456,7 @@ function keepLines(doc, breakBefore, sections, from, end) {
     const pages =
       first.pageIndex === endOfParagraph.pageIndex ? [first.pageIndex] : linePages(doc, p)
     const over = pages.filter((page) => page > pages[0]).length
-    // A short paragraph can move as a unit, leaving each page free to set its own spacing.
+    // Keep short paragraphs intact when fixing page boundaries.
     if (over && (pages.length <= 8 || over === 1 || pages.length - over === 1)) {
       move(p)
       continue

@@ -72,7 +72,13 @@ function open(key, { font, said = ask, original = (drafts[key] ?? request).origi
     workspace.operate(
       ticket,
       'school_hwpx',
-      { name: '다듬은 글.hwpx', original: '초안.hwpx', blocks: drafts[key]?.polished, ...args },
+      {
+        name: '다듬은 글.hwpx',
+        original: '초안.hwpx',
+        scope: said === ask ? 'full' : undefined,
+        blocks: drafts[key]?.polished,
+        ...args
+      },
       () => true
     )
   return {

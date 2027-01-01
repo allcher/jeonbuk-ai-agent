@@ -6,6 +6,7 @@ import { listPictures, readPicture } from './hwpx-photo.mjs'
 import { makeHwpx } from './hwpx.mjs'
 import { shortLastPage } from './hwpx-pages.mjs'
 import { readOriginal } from './hwpx-polish.mjs'
+import { polishing, requestedScope } from './hwpx-partial.mjs'
 import { rewrites } from './hwpx-rewrite.mjs'
 import { draftHistory } from './hwpx-history.mjs'
 
@@ -42,8 +43,6 @@ export function hwpxSource(root, parts, name) {
     font: /\.hwpx?$/i.test(name) ? bodyFont(contents(file)) : undefined
   }
 }
-
-const polishing = /다듬|매만|손봐|손질|보기 좋게|한눈에|읽기 쉽게/
 
 export function hwpxHints(root, parts, name) {
   const text = excerpt(documentPath(root, parts, name))
@@ -84,10 +83,14 @@ export function createDrafts() {
     async advise(reply, source, signal, folders, load) {
       const { history, read } = memory(signal)
       const key = JSON.stringify([folders, reply.name])
+      const context = history.resolve({ original: reply.name, folders })
+      // Reading precedes the save call. Offer rewriting hints without deciding how to save.
+      const asked = context.request ?? source
       if (
-        !polishing.test(source) ||
         read.has(key) ||
-        history.resolve({ original: reply.name, folders }).followUp
+        context.followUp ||
+        !/다듬|손질|손봐/u.test(asked) ||
+        requestedScope(asked) === 'partial'
       ) {
         return
       }
@@ -99,11 +102,16 @@ export function createDrafts() {
     },
     async check(args, source, signal, load, preview) {
       const { history, reviews } = memory(signal)
-      const { original, followUp, request, ambiguous } = history.resolve(args)
-      if (
-        original === undefined &&
-        (ambiguous || (polishing.test(source) && /\.hwpx?\b/i.test(source)))
-      ) {
+      const { original: resolved, followUp, request, ambiguous, previous } = history.resolve(args)
+      const asked = request ?? source
+      const full = polishing(asked, args.scope)
+      const replacingPart =
+        args.replace === true &&
+        !full &&
+        !ambiguous &&
+        /넣어|추가|바꿔|고쳐|수정|옮겨|빼\s*줘|삭제/u.test(asked)
+      const original = resolved ?? (replacingPart ? args.name : undefined)
+      if (original === undefined && (ambiguous || (full && /\.hwpx?\b/i.test(source)))) {
         throw new DraftError(
           '문서를 저장하지 않았습니다. 있던 문서를 다듬는 일이면 original에 그 파일 이름을 적고, 새로 쓰는 문서면 original을 빈 글자로 두어 다시 보내 주세요.'
         )
@@ -111,10 +119,20 @@ export function createDrafts() {
       const photos = Array.isArray(args.blocks) && args.blocks.some((b) => b?.type === 'photo')
       const found = original || photos ? await load(original || undefined) : { pictures: [] }
       const polish = original ? found : undefined
+      // Compare the saved order, including any automatic formatting. The named original still
+      // supplies the facts when the previous result has since been moved or deleted.
+      let baseline
+      if (polish && !full && previous) {
+        try {
+          baseline = readOriginal((await load(previous)).text)
+        } catch {
+          baseline = undefined
+        }
+      }
       const key = JSON.stringify([args.folders ?? [], original])
       const refused = reviews.get(key) ?? new Map()
       const continuing = polish && (followUp || readOriginal(polish.text).polished)
-      const pending = polish && !continuing && !refused.has('style') ? [] : undefined
+      const pending = polish && full && !continuing && !refused.has('style') ? [] : undefined
       if (polish) {
         reviews.set(key, refused)
       }
@@ -124,14 +142,17 @@ export function createDrafts() {
         blocks,
         notes,
         restored,
-        kept: putBack
+        kept: putBack,
+        changes
       } = checkDraft(args, facts, {
         polish,
         pictures: found.pictures,
         refused,
         pending,
         followUp: continuing,
-        request,
+        full,
+        request: asked,
+        baseline,
         asked: source
       })
       const kept = documentFonts.includes(found.font) ? found.font : undefined
@@ -147,10 +168,10 @@ export function createDrafts() {
       const lines = [
         ...putBack.map((line) => `원문의 ‘${line}’ 줄이 빠져 첫 줄 아래에 그대로 넣었습니다.`),
         ...(restored ? [`원문처럼 ‘(예시)’ 같은 표시를 ${restored}곳에 다시 붙였습니다.`] : []),
-        ...(notes.length
+        ...(notes.length || changes.length
           ? [
-              '선생님께 드리는 답에 아래 줄을 빠짐없이 그대로 넣으세요.',
-              ...notes.map((note) => `- ${note}`)
+              '선생님께 드리는 답과 비서 답장에 아래 줄을 빠짐없이 그대로 넣으세요.',
+              ...[...notes, ...changes].map((note) => `- ${note}`)
             ]
           : [])
       ]
@@ -160,6 +181,7 @@ export function createDrafts() {
         saved() {
           history.remember(args, original)
           reviews.delete(key)
+          return changes
         },
         tell: lines.length ? lines.join('\n') : undefined
       }

@@ -39,7 +39,7 @@ function saved(input, content) {
 /** Only paired successful calls from this conversation can identify a previous draft. */
 export function draftHistory() {
   const records = new Map()
-  let request = ''
+  let request
   let attempted = false
   function remember(input, original) {
     if (!original || typeof original !== 'string' || typeof input.name !== 'string') {
@@ -100,7 +100,11 @@ export function draftHistory() {
     const original = args.original ?? (origins.size === 1 ? [...origins][0] : undefined)
     const followUp = local.some((r) => r.original === original || r.name === original)
     const ambiguous = origins.size > 1 || ((attempted || records.size > 0) && !origins.size)
-    return { original, followUp, request, ambiguous }
+    // An explicit draft can still be the fact source when the last saved result is being edited.
+    const prior = matches.filter((r) => r.original === original)
+    const previous =
+      prior.length === 1 && !local.some((r) => r.name === original) ? prior[0].name : undefined
+    return { original, followUp, request, ambiguous, previous }
   }
   return { remember, replay, resolve }
 }

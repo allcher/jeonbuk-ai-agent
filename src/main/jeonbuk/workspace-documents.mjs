@@ -58,7 +58,7 @@ export function createDocumentTools(
     }
     return reply
   }
-  async function write({ row, signal }, args, parts, run, record, permitted, declined) {
+  async function write({ row, signal }, args, parts, run, record, permitted, declined, turn) {
     if (!teacher && args.replace === true) {
       throw new Error('원본을 보관하도록 다른 이름의 새 한글 문서로 만들어 주세요.')
     }
@@ -91,9 +91,16 @@ export function createDocumentTools(
       (original) => run('hwpxSource', parts, original),
       (draft, family) => run('hwpxPreview', parts, name, draft, worksheet, family)
     )
+    function complete() {
+      const changes = saved()
+      if (turn && (changes.length || turn.documentChanges)) {
+        turn.documentChanges ??= new Map()
+        turn.documentChanges.set([...parts, name].join(' / '), changes)
+      }
+    }
     if (args.replace !== true) {
       const result = await record('hwpx', '만듦', parts, name, blocks, false, worksheet, font)
-      saved()
+      complete()
       filesChanged()
       return { result, name, folders: parts, tell }
     }
@@ -102,7 +109,7 @@ export function createDocumentTools(
       return declined
     }
     const result = await record('apply', '고침', change)
-    saved()
+    complete()
     return [`${result}${change.tables}`, tell].filter(Boolean).join('\n')
   }
   return { sources, rememberMessages, verifyCitations, read, search, write }

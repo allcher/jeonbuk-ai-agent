@@ -396,7 +396,13 @@ export const Classroom = async () => ({
           .string()
           .optional()
           .describe(
-            '있던 문서를 다듬거나 줄이거나 새로 꾸밀 때 그 파일 이름입니다. 도구가 원문과 견주어 빠진 표의 줄, 세는 방법, 수를 알려 줍니다. 새로 쓰는 문서면 비웁니다.'
+            '원본 파일 이름입니다. 새 글이면 비웁니다. 빠진 표의 줄, 세는 방법, 수를 원문과 견줍니다. tell은 답과 비서 답장에 옮기세요.'
+          ),
+        scope: z
+          .enum(['full', 'partial'])
+          .optional()
+          .describe(
+            'original과 함께 선생님이 맡긴 범위를 쓰세요. 전체 다듬기는 full, 일부 수정은 partial입니다.'
           ),
         moved: z
           .array(z.object({ original: z.string(), note: z.string() }))

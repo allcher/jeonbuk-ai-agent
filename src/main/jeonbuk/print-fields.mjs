@@ -148,7 +148,34 @@ export function sourceText(messages) {
   return parts.join(' ')
 }
 
-export function sourceIssues(blocks, name, source, report) {
+// A unit or field label gives the answer's kind. A particle on its own does not.
+const looseField =
+  /(?:_{3,}|[（(]\s{2,}[）)])\s*(?:으로|로|에서|에|에게|을|를|이|가|은|는|와|과|부터|까지)(?=\s|[.,!?]|$)/gu
+
+function checkFields(blocks, original, report) {
+  for (const block of blocks) {
+    const lines = block.type === 'table' ? block.rows.flat() : [block.text]
+    for (const line of lines) {
+      if (typeof line !== 'string' || original?.includes(line)) {
+        continue
+      }
+      for (const { index } of line.matchAll(looseField)) {
+        if (/[:：）)]$/u.test(line.slice(0, index).trimEnd())) {
+          continue
+        }
+        report(
+          block,
+          `‘${line.slice(Math.max(0, index - 24), index + 36)}’의 빈칸에 무엇을 쓸지 모호합니다. 빈칸 옆 괄호에 항목 이름을 적어 주세요.`
+        )
+      }
+    }
+  }
+}
+
+export function sourceIssues(blocks, name, source, report, worksheet, original) {
+  if (!worksheet) {
+    checkFields(blocks, original, report)
+  }
   const title = blocks.find((b) => b.type === 'title')?.text
   if (!/계획서|통신문|안내문|동의서/.test(String(title) + name)) {
     return

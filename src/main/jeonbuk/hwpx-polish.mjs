@@ -71,7 +71,7 @@ export function readOriginal(text) {
 }
 
 // drawNumbers writes one or two merged heading rows, then a blank spacer before each bar.
-function barTable(rows) {
+export function barTable(rows) {
   const width = rows[0].length
   const head = rows.length % 2 ? 1 : 2
   return (
@@ -130,7 +130,7 @@ function rowKept(row, written) {
   return Math.min(...kept) >= 0.25 && kept.reduce((sum, part) => sum + part, 0) >= row.length * 0.5
 }
 
-function singleMentions(request, original, blocks) {
+export function singleMentions(request, original, blocks) {
   const once = new Set()
   for (const { key, end } of amountsIn(request)) {
     if (
@@ -204,7 +204,7 @@ function missingRows(original, blocks, request) {
 }
 
 // A quoted correction is evidence only for the exact words replaced in this turn.
-function requestedLines(lines, request, blocks) {
+export function requestedLines(lines, request, blocks) {
   const changes =
     /[‘“"']([^’”"'\n]+)[’”"']\s*(?:[은는을를]|대신|에서|이?라는\s*(?:문장|말|부분)[은는을를]?)?\s*[‘“"']([^’”"'\n]+)[’”"']\s*(?:으?로\s*)?(?:바꿔|바꾸어|고쳐|수정해|교체해|써|적어)(?![^.\n]{0,8}지\s*마)/gu
   for (const [, old, replacement] of request.matchAll(changes)) {
@@ -348,7 +348,7 @@ const program = /프로그램|소프트웨어|웹\s?앱|누리집|게임을 만/
 export function comparePolished(
   blocks,
   { text, pictures },
-  { moved, asked, refused, report, followUp, request = '', unread = [] }
+  { moved, asked, refused, report, followUp, partial, request = '', unread = [] }
 ) {
   const original = readOriginal(text)
   const first = !followUp && !refused.has('style')
@@ -433,7 +433,7 @@ export function comparePolished(
     }
   }
   for (const block of blocks) {
-    if (typeof block.text === 'string' && holder.test(block.text)) {
+    if (!partial && typeof block.text === 'string' && holder.test(block.text)) {
       report(
         block,
         '사진 자리나 안내 글은 문서에 남기지 마세요. 사진이 없으면 그 조각을 빼 주세요.'
