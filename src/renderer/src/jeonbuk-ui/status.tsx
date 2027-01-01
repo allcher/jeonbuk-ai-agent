@@ -21,9 +21,14 @@ function TabState({ state }: React.ComponentProps<typeof OriginalDot>) {
             ? '실패'
             : '확인 필요'
   return (
-    <span className="jb-state" data-warning={attention || undefined}>
+    <span
+      className="jb-state inline-flex shrink-0 items-center gap-1"
+      data-warning={attention || undefined}
+      role="img"
+      aria-label={label}
+    >
       <Icon className="size-3.5" aria-hidden />
-      {label}
+      <span className="hidden whitespace-nowrap [[data-tab-hover-card]_&]:inline">{label}</span>
     </span>
   )
 }

@@ -76,7 +76,10 @@ async function beforeTool({ tool: name, callID }, { args }) {
     const message = await response.json().catch(() => null)
     throw new Error(typeof message?.error === 'string' ? message.error : denied)
   }
-  const { runtime, keeps } = await response.json()
+  const { runtime, keeps, workdir } = await response.json()
+  if (workdir) {
+    args.workdir = workdir
+  }
   if (keeps) {
     kept.add(callID)
   }

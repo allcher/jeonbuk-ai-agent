@@ -159,6 +159,11 @@ export async function startBridge({
     }
     const turn = AbortSignal.any([signal, permission.signal])
     const scope = scopeOf(lease)
+    let workdir
+    if (teacher && body.tool === 'bash' && !body.args.workdir) {
+      workdir = rooms.rootOf(lease.row)
+      body.args.workdir = workdir
+    }
     const runtime =
       body.tool === 'bash' ? await scriptRuntime(body.args?.command, scope, repo) : undefined
     const review = await reviewOperation(body, scope, !!runtime?.env)
@@ -249,7 +254,7 @@ export async function startBridge({
       return stopMessage
     }
     permission.reviewed(body.callID, scope.inspect)
-    return { runtime: review.decision === 'allow' ? runtime : undefined, keeps }
+    return { runtime: review.decision === 'allow' ? runtime : undefined, keeps, workdir }
   }
   const currentModels = () => {
     const entries = media?.models?.known?.() ?? []
