@@ -34,6 +34,11 @@ export function standard(code) {
   return typeof code === 'string' ? index.get(normalized(code)) : undefined
 }
 
+export function printedPages(items) {
+  const pages = items.flatMap(({ page, endPage }) => (endPage ? [page, endPage] : [page]))
+  return `고시 별책에 인쇄된 ${[...new Set(pages)].sort((a, b) => a - b).join(', ')}쪽`
+}
+
 export function guidanceFor(items) {
   const codes = items.map((s) => normalized(s.code))
   const notes = codes.map((code) => explanations.get(code)).filter(Boolean)
@@ -299,7 +304,7 @@ export function searchStandards(input, folder = '') {
 function result(items) {
   const { grades, subject, code } = items[0]
   return {
-    items,
+    items: items.map((item) => ({ ...item, printedPages: printedPages([item]) })),
     recommended: code,
     subject,
     band: `${grades.join('~')}학년군`,

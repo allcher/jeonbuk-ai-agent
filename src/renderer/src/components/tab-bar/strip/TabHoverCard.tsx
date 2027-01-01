@@ -1,6 +1,7 @@
 import { useLayoutEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { useTabPreviewSelection } from './TabStripTooltipProvider'
 
 function previewAt(target: EventTarget | null): string | null {
@@ -108,7 +109,14 @@ export function TabHoverCard({
       >
         <div className="space-y-2 text-left">
           <div className="space-y-1">
-            <div className="break-words font-medium" data-tab-hover-card-title>
+            <div
+              className={
+                jeonbukUI
+                  ? 'whitespace-normal font-medium [overflow-wrap:anywhere]'
+                  : 'break-words font-medium'
+              }
+              data-tab-hover-card-title
+            >
               {title}
             </div>
             <TabHoverCardDescription description={description} />

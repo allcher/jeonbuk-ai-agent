@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { useRoomFolderName } from '@/jeonbuk-ui/workroom-files'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -116,6 +117,8 @@ function TabBarItemRow({
   const isBotChat = chatTabItem !== undefined && isBotHomeTab(chatTabItem, bot)
   const pinRule = useBotPinRule(bot)
   const ownHome = chatTabItem !== undefined && isOwnBotHome(bot, chatTabItem.entityId)
+  const folderName = useRoomFolderName(ownHome && bot?.hostId === 'local' ? bot.id : undefined)
+  const teacherHome = jeonbukUI && ownHome && bot ? (folderName ?? bot.name) : undefined
   const teammateOf =
     chatTabItem && bot && !ownHome ? botHomeOfSession(bot, chatTabItem.entityId) : null
   // In another person's workspace the Home slot is theirs; only a Home tab reads whose.
@@ -135,7 +138,7 @@ function TabBarItemRow({
     chatTabItem,
     liveTabLabel,
     isBotChat,
-    ownHome ? (jeonbukUI && bot ? bot.name : t('bots.tabs.homeTitle', 'Home')) : undefined,
+    ownHome ? (teacherHome ?? t('bots.tabs.homeTitle', 'Home')) : undefined,
     legacyOwner
   )
   const chatLabel = preWork?.label ?? liveTabLabel
@@ -272,7 +275,7 @@ function TabBarItemRow({
           customTitle: customLabel,
           color: chatTab.color
         }}
-        titleIsUserNamed={showsUserName}
+        titleIsUserNamed={showsUserName || teacherHome !== undefined}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
         isExpanded={false}
@@ -291,23 +294,29 @@ function TabBarItemRow({
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
         }
         identityDetail={
-          teammateName !== null
-            ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
-                name: teammateName
-              })
-            : isBotChat || isViewerHome
-              ? sharedBot || bot?.shareViewer
-                ? t(
-                    'bots.tabs.teammateHomeDetail',
-                    'Home: your main chat with this agent. Your requests and its replies to you land here.'
-                  )
-                : t(
-                    'bots.tabs.homeDetail',
-                    "Home: the bot's main chat. Its memory, automations and requests from others land here."
-                  )
-              : bot
-                ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
-                : undefined
+          teacherHome && customLabel && customLabel !== teacherHome
+            ? teacherHome
+            : teammateName !== null
+              ? t(
+                  'bots.tabs.personHomeDetail',
+                  '{{name}}’s Home: their main chat with this agent.',
+                  {
+                    name: teammateName
+                  }
+                )
+              : isBotChat || isViewerHome
+                ? sharedBot || bot?.shareViewer
+                  ? t(
+                      'bots.tabs.teammateHomeDetail',
+                      'Home: your main chat with this agent. Your requests and its replies to you land here.'
+                    )
+                  : t(
+                      'bots.tabs.homeDetail',
+                      "Home: the bot's main chat. Its memory, automations and requests from others land here."
+                    )
+                : bot
+                  ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
+                  : undefined
         }
       />
     )

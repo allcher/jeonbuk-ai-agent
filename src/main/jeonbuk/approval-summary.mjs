@@ -55,6 +55,33 @@ function budgetTable(rows, summary) {
   }
 }
 
+// Match the label immediately before each amount, including an inline breakdown after a total.
+function itemAmounts(line, summary) {
+  if (!line.includes('원') || incidental.test(line)) {
+    return
+  }
+  let start = 0
+  for (const match of line.matchAll(/금([\d,]+)원(?:\(금[가-힣]+원\))?/g)) {
+    const prefix = line.slice(start, match.index).replace(/^\s*(?:과|와|및)\s+/, '')
+    start = match.index + match[0].length
+    const label = /(?:^|[,，:：(+（/·])\s*([가-힣A-Za-z][가-힣A-Za-z \t]{0,23}?)\s*[:：]?\s*$/.exec(
+      prefix
+    )?.[1]
+    if (!label || /^\s*(?:[×*xX~∼～]|씩|당)/.test(line.slice(start))) {
+      continue
+    }
+    const key = clean(label).replace(/(?:은|는)$/, '')
+    if (
+      key &&
+      !totalLabel.test(key) &&
+      !budgetLabel.test(key) &&
+      !/단가|(?:인|명|회|개|시간)당$/.test(key)
+    ) {
+      summary.items.push([key, valueOf(match[1])])
+    }
+  }
+}
+
 function fields(text, summary) {
   const entries = []
   let table = []
@@ -102,6 +129,7 @@ function fields(text, summary) {
         rest.replace(/(?:,\s*|\s+)(?=(?:일시|장소|기간|대상|인원|예산|합계|총액)\s*[:：])/g, ';')
     )
     for (const part of labeled.split(/\s*[;；]\s*/)) {
+      itemAmounts(part, summary)
       const match =
         /^([^:：\d]{1,24})\s*[:：]\s*(.+)/.exec(part) ??
         /^([가-힣 ]{0,12}(?:장소|방문지|목적지|대상|인원))\s+(.+)/.exec(part) ??
@@ -179,10 +207,13 @@ function scan(text, draft = false) {
       !/당\s*금|단가/.test(value)
     ) {
       summary.budgets.push(prices[0])
-    } else if (key && prices.length && !table) {
-      summary.items.push([key, prices.at(-1)])
+    } else if (key && prices.length && !table && (prices.length === 1 || /[×*xX].*=/.test(value))) {
+      const price = prices.at(-1)
+      if (prices.length > 1) {
+        summary.items.push([key, price])
+      }
       if (/(?:비|료|대금|임차|수당)$/.test(key)) {
-        items.push(prices.at(-1))
+        items.push(price)
       }
     }
   }

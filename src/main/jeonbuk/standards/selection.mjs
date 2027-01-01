@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { assessment, assessmentPlan, checkDraft } from './assessment.mjs'
-import { searchStandards, standard } from './search.mjs'
+import { printedPages, searchStandards, standard } from './search.mjs'
 
 const cancelled = '선택을 취소했어요. 파일을 만들지 않았어요. 다시 묻지 마세요.'
 const expired = '선택이 끝났어요. 성취기준을 다시 찾아 주세요.'
@@ -61,7 +61,7 @@ export function createStandards(changed) {
             selected: items,
             ...assessmentPlan(items),
             notice:
-              '선생님이 골랐어요. 학생 활동과 고른 기준에 맞게 평가 과제와 상·중·하 초안을 써서 school_assessment를 한 번 부르세요. 번호와 원문은 옮겨 적지 마세요.'
+              '선생님이 골랐어요. 쪽 번호는 모두 고시 별책에 인쇄된 쪽입니다. 학생 활동과 고른 기준에 맞게 평가 과제와 상·중·하 초안을 써서 school_assessment를 한 번 부르세요. 번호와 원문은 옮겨 적지 마세요.'
           })
         } else {
           resolve({ selected: [], notice: cancelled })
@@ -100,7 +100,8 @@ export function createStandards(changed) {
     }
     const docs = assessment(picked.codes, args)
     selected.delete(signal)
-    const first = standard(picked.codes[0])
+    const selectedItems = picked.codes.map(standard)
+    const first = selectedItems[0]
     const names = namesFor((await list()).files, first)
     const saved = []
     for (const [i, doc] of docs.entries()) {
@@ -125,7 +126,7 @@ export function createStandards(changed) {
     const others = picked.codes.length > 1 ? ` 외 ${picked.codes.length - 1}개` : ''
     return {
       files: saved,
-      firstLine: `${first.code} “${first.text}”${others} 기준으로 만들었습니다.`,
+      firstLine: `${first.code} “${first.text}”${others} 기준으로 만들었습니다. 출처는 ${printedPages(selectedItems)}입니다.`,
       notice:
         '답 첫 줄에 firstLine을 한 글자도 바꾸지 말고 그대로 넣으세요. 다음 줄에 두 파일 이름을 알려 주세요. 상·중·하 기준은 선생님이 고칠 초안이에요.'
     }

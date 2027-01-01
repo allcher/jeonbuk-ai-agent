@@ -1,6 +1,7 @@
 // Every few person turns of a chat acting for the bot's owner: put a question they left unanswered on an item.
 // And the reverse: when the chat's own Needs you items change, list them so an answer in chat clears them.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { isTeacherMode } from '../../jeonbuk/mode'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { BOT_ORCA_CLI } from './bot-orca-cli-command'
 import { fenceQuotedText } from '#shared/quoted-text-fence'
@@ -23,7 +24,7 @@ export function botUnansweredQuestionNote(
   recordedCount: string | null | undefined,
   noteText: string
 ): BotTurnNote | null {
-  if (!personTurn) {
+  if (!personTurn || isTeacherMode()) {
     return null
   }
   const saved = recordedCount ? Number(recordedCount) : 0

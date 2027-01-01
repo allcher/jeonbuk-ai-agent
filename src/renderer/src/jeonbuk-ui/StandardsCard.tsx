@@ -18,7 +18,7 @@ type Choice = {
   subject: string
   band: string
   recommended: string
-  items: { code: string; text: string; area: string; page: number; notice: string }[]
+  items: { code: string; text: string; area: string; printedPages: string; notice: string }[]
 }
 
 function Choose({ choice, refresh }: { choice: Choice; refresh: () => void }) {
@@ -84,7 +84,7 @@ function Choose({ choice, refresh }: { choice: Choice; refresh: () => void }) {
                 multiSelect: true,
                 required: true,
                 options: choice.items.map((item) => ({
-                  label: `${item.code} · ${item.page}쪽${item.code === choice.recommended ? ' (Recommended)' : ''}`,
+                  label: `${item.code} · ${item.printedPages}${item.code === choice.recommended ? ' (Recommended)' : ''}`,
                   description: item.text
                 }))
               }

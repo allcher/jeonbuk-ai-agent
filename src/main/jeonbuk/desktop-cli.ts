@@ -1,9 +1,27 @@
 import { isAbsolute, join } from 'node:path'
 import { lstatSync, mkdirSync } from 'node:fs'
-import { buildUnixCliLauncher, buildWindowsDevLauncher } from '../cli/launchers/cli-dev-launcher'
+import { buildUnixCliLauncher } from '../cli/launchers/cli-dev-launcher'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 
 let launcher: string | null = null
+
+// cmd reads batch files in the current console code page. Keep paths out of the file.
+const windowsLauncher = [
+  '@echo off',
+  'setlocal DisableDelayedExpansion',
+  'if not defined JBAI_NODE exit /b 2',
+  'if not defined JBAI_CLI exit /b 2',
+  'for %%I in ("%~dp0..\\..") do set "ORCA_USER_DATA_PATH=%%~fI"',
+  'setlocal EnableDelayedExpansion',
+  'set "ORCA_NODE_OPTIONS=!NODE_OPTIONS!"',
+  'set "ORCA_NODE_REPL_EXTERNAL_MODULE=!NODE_REPL_EXTERNAL_MODULE!"',
+  'setlocal DisableDelayedExpansion',
+  'set NODE_OPTIONS=',
+  'set NODE_REPL_EXTERNAL_MODULE=',
+  'set ELECTRON_RUN_AS_NODE=1',
+  '"%JBAI_NODE%" "%JBAI_CLI%\\index.js" %*',
+  ''
+].join('\r\n')
 
 export function schoolCliLauncher(): string | null {
   return launcher
@@ -26,7 +44,7 @@ export function prepareSchoolCli(profile: string): void {
     }
   }
   const command = join(bin, 'orca.cmd')
-  writeFileAtomically(command, buildWindowsDevLauncher(node, entry, profile), { mode: 0o700 })
+  writeFileAtomically(command, windowsLauncher, { mode: 0o700 })
   writeFileAtomically(
     join(bin, 'orca'),
     buildUnixCliLauncher(node.replaceAll('\\', '/'), entry.replaceAll('\\', '/'), profile, 'node'),

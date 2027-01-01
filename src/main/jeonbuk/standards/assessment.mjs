@@ -1,5 +1,5 @@
 import { quizSet } from '../quiz.mjs'
-import { guidanceFor, standard, standardCodes } from './search.mjs'
+import { guidanceFor, printedPages, standard, standardCodes } from './search.mjs'
 
 const heading = (text) => ({ type: 'heading', text })
 const paragraph = (text) => ({ type: 'paragraph', text })
@@ -246,9 +246,7 @@ export function assessment(codes, input) {
         title(`${headingText} · 교사용 평가`),
         paragraph(`성취기준 · ${first.subject} ${first.grades.join('~')}학년군 · ${first.area}`),
         ...selected.map((s) => paragraph(`${s.code} ${s.text}`)),
-        paragraph(
-          `${first.notice} ${first.book} · ${[...new Set(selected.flatMap((s) => (s.endPage ? [s.page, s.endPage] : [s.page])))].join(', ')}쪽`
-        ),
+        paragraph(`${first.notice} ${first.book} · ${printedPages(selected)}`),
         paragraph(`평가 과제 · ${task}`),
         table(['수준', '상·중·하 기준표 · 선생님이 고칠 초안'], levels),
         ...teacher

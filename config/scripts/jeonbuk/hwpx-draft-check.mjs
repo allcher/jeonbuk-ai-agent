@@ -357,6 +357,11 @@ try {
       assert.match(missing, expected)
     }
     assert.doesNotMatch(missing, /10:10|2\. 3\.|2\. 5\.|40,000원|12명/)
+    const cost = (text) => ({ ...args, blocks: [...args.blocks, bullet(text)] })
+    const swapped = await refusal(cost('내역: 음악 강사료 160만원, 연극 강사료 240만원'))
+    assert.match(swapped, /음악강사료.*2,400,000원/)
+    assert.match(swapped, /연극강사료.*1,600,000원/)
+    await save({ ...cost('음악 강사비 240만원, 연극 강사료 160만원'), name: '강사비 내역.hwpx' })
     const { tell } = await save(args)
     assert.doesNotMatch(tell, /관련 공문이 있으면|확인 부탁드립니다/)
     assert.match(lines(args).join('\n'), /금4,000,000원\(금사백만원\)/)
