@@ -268,7 +268,7 @@ function sentencesOf(blocks) {
   for (const block of blocks) {
     if (block.type === 'table') {
       found.push(...block.rows.map((row) => row.join(' ')))
-    } else if (typeof block.text === 'string' && block.type === 'number') {
+    } else if (typeof block.text === 'string' && /^(?:number|bullet)$/.test(block.type)) {
       found.push(`${above} ${block.text}`)
     } else if (typeof block.text === 'string') {
       above = block.text

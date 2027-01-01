@@ -1,5 +1,6 @@
 import { isBeforeAfter, numberTexts } from './hwpx-cards.mjs'
 import { lostFacts } from './hwpx-facts.mjs'
+import { misplacedPointers, pointerProblem } from './hwpx-flow.mjs'
 import { leadProblem } from './hwpx-lead.mjs'
 
 /** Compares a polished document with the one it came from, so facts cannot quietly go missing. */
@@ -40,12 +41,14 @@ const short = (text) => (text.length > 60 ? `${text.slice(0, 60)}…` : text)
 export function readOriginal(text) {
   const lines = []
   const tables = []
+  const order = []
   let rows
   for (const line of text.split(/\r?\n/)) {
     if (/^\| .* \|$/.test(line)) {
       if (!rows) {
         rows = []
         tables.push(rows)
+        order.push({ rows })
       }
       rows.push(
         line
@@ -58,9 +61,10 @@ export function readOriginal(text) {
     rows = undefined
     if (line.trim()) {
       lines.push(line.trim())
+      order.push({ line: line.trim() })
     }
   }
-  return { lines, tables }
+  return { lines, tables, order }
 }
 
 function blockTable(block) {
@@ -303,6 +307,16 @@ export function comparePolished(
   } else if (unclear) {
     notes.push('첫 줄에 무엇을 만들었는지 잘 드러나는지 확인해 주세요.')
   }
+  for (const wrong of misplacedPointers(original, blocks)) {
+    if (refused.has(wrong.said + wrong.sentence)) {
+      notes.push(
+        `‘${short(wrong.sentence)}’에서 ‘${wrong.said}’라는 말이 맞는 자리를 가리키는지 봐 주세요.`
+      )
+    } else {
+      refused.set(wrong.said + wrong.sentence, 1)
+      report(wrong.block, pointerProblem(wrong))
+    }
+  }
   for (const item of found) {
     const name = squeeze(item.text)
     const why = moved.find((entry) => {
@@ -352,7 +366,7 @@ export function arrange(blocks, kept = []) {
   const picked = new Set(top.filter((index) => index >= 0))
   return [
     ...[...picked].map((index) => blocks[index]),
-    ...kept.map((text) => ({ type: 'paragraph', text })),
+    ...kept.map((text) => ({ type: 'paragraph', text, kept: true })),
     ...blocks.filter((_, i) => !picked.has(i))
   ]
 }

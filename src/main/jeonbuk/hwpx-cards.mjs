@@ -1,5 +1,6 @@
 /** The coloured parts at the top of a polished document: one line, one big number, and bars. */
 export const accent = '#1f4e9e'
+export const paleAccent = '#e6edf8'
 const pale = '#f1f2f4'
 const before = '#b4bac2'
 const edge = '#8a929c'

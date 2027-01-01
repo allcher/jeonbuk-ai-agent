@@ -5,7 +5,9 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { basename, join, resolve } from 'node:path'
 import { deflateSync, crc32 } from 'node:zlib'
 import { documentText, loadReader } from '../../../src/main/jeonbuk/documents.mjs'
+import { joinScraps, misplacedPointers, resultRow } from '../../../src/main/jeonbuk/hwpx-flow.mjs'
 import { documentFonts } from '../../../src/main/jeonbuk/hwpx-fonts.mjs'
+import { linesOf } from '../../../src/main/jeonbuk/hwpx-pages.mjs'
 import { makeHwpx, tableReport } from '../../../src/main/jeonbuk/hwpx.mjs'
 import { explain, locations } from '../../../src/main/jeonbuk/locations.mjs'
 import { openWorkspaceService } from '../../../src/main/jeonbuk/workspace-service.mjs'
@@ -119,18 +121,34 @@ function pages(bytes, label) {
       const heading = para ? JSON.parse(doc.getPageOfPosition(0, para - 1)).page : 0
       return { args, cells, heading, pages: [...new Set(cells.map((cell) => cell.pageIndex))] }
     })
+    // 저장한 파일을 막 열면 getLineInfo는 늘 한 줄이라고 답한다. 글자의 자리로 진짜 줄을 센다.
     const lines = []
+    const alone = []
+    const at = []
     for (let p = 0; p < doc.getParagraphCount(0); p++) {
       const text = doc.getTextRange(0, p, 0, doc.getParagraphLength(0, p))
-      for (let at = 0; at < text.length;) {
-        const line = JSON.parse(doc.getLineInfo(0, p, at))
-        if (line.charEnd <= at) {
-          break
-        }
-        lines.push([text.slice(at, line.charEnd), text.slice(line.charEnd)])
-        at = line.charEnd
+      const found = linesOf(doc, p)
+      for (const { end, from } of found) {
+        lines.push([text.slice(from, end), text.slice(end)])
+      }
+      const on = found.map(({ page }) => page)
+      at.push({ text, on, heading: JSON.parse(doc.getParaPropertiesAt(0, p)).keepWithNext })
+      const over = on.filter((page) => page > on[0]).length
+      if (over === 1 || (over && on.length - over === 1)) {
+        alone.push(text)
       }
     }
+    // 표를 설명하는 글이 표와 다른 쪽에 있으면 적어 둔다.
+    const apart = tables.flatMap(({ args: [, para], pages: [page] }) => {
+      const words = []
+      for (let p = para - 1; p > 0 && at[p].text; p--) {
+        words.push(at[p])
+        if (at[p].heading) {
+          break
+        }
+      }
+      return words.filter(({ on }) => on.some((other) => other !== page)).map(({ text }) => text)
+    })
     const lists = []
     for (let p = 0; p < doc.getParagraphCount(0); p++) {
       const number = /^(\d+)\. /.exec(doc.getTextRange(0, p, 0, doc.getParagraphLength(0, p)))?.[1]
@@ -154,7 +172,7 @@ function pages(bytes, label) {
         writeFileSync(join(images, `${label}-${i + 1}쪽.svg`), svg)
       }
     }
-    return { count: doc.pageCount(), tables, lines, edges, lists }
+    return { count: doc.pageCount(), tables, lines, edges, lists, alone, apart }
   } finally {
     doc.free()
   }
@@ -171,7 +189,12 @@ for (const key of Object.keys(drafts)) {
     assert.match(result, /좌우 끝 맞음/)
     assert.equal(/사진을 이 폴더에/.test(tell ?? ''), key === '물')
     pages(it.bytes('초안.hwpx'), `${key} 앞`)
-    const { tables, lines, edges, lists } = pages(it.bytes(), `${key} 뒤`)
+    const { tables, lines, edges, lists, alone, apart } = pages(it.bytes(), `${key} 뒤`)
+    assert.ok(
+      lines.some(([, rest]) => rest),
+      '줄을 세지 못함'
+    )
+    assert.deepEqual([alone, apart], [[], []], '한 줄만 넘어가거나 설명과 표가 갈라짐')
     // 셀 너비만이 아니라 그려진 테두리와 색의 끝까지 본문 안에 든다(가장 가는 줄의 반, 0.06mm만 걸침).
     assert.ok(edges.from > -0.3 && edges.to < 0.3, `본문 밖으로 나옴 ${JSON.stringify(edges)}`)
     assert.ok(
@@ -193,6 +216,19 @@ for (const key of Object.keys(drafts)) {
 }
 const introduced = (blocks, lead) =>
   change(blocks, says('적용 기록 ·'), (b) => ({ ...b, text: lead }))
+// 첫 줄만 보려고, 토막 난 줄과 가리키는 말은 미리 고쳐 둔다.
+for (const key of ['first', 'second']) {
+  request[key] = joinScraps(
+    request[key].flatMap((b) =>
+      b.type === 'paragraph'
+        ? b.text
+            .replace('뒤에 결과를', '앞의 결과를')
+            .split('\n')
+            .map((text) => ({ ...b, text }))
+        : [b]
+    )
+  )
+}
 const good =
   '초등학교 4학년이 온도 막대를 움직이며 물의 상태를 살피고 그 근거를 찾아 적는 과학 프로그램'
 await check('진짜 봇의 첫 요청: 첫 줄 하나만 짚고, 그것만 고치면 저장됨', async () => {
@@ -269,6 +305,86 @@ await check('원문에 늘 붙던 (예시)가 빠지면 도구가 다시 붙임'
   assert.match(it.text(), /24명\(예시\), 과학 2차시\(예시\)/)
   assert.match(it.text(), /8명\(예시\) 늘었다/)
   assert.doesNotMatch(it.text(), /\d명(?!\(예시\))/)
+})
+await check('진짜 봇의 둘째 요청: 토막과 가리키는 말만 짚고, 고치면 한 번에 저장됨', async () => {
+  const it = open('진짜 요청')
+  const refused = await it.refusal({ blocks: request.third })
+  assert.match(refused, /고칠 곳 2군데[^]*‘뒤에 결과’: 가리키는 결과가 이제 이 문장보다 앞에/)
+  assert.match(refused, /토막으로 읽히는 곳: ‘[^]*’부터 \d개, ‘[^]*bullet/)
+  // 그대로 다시 보내면 또 막지 않고 도구가 이어 붙인다.
+  const { tell } = await it.save({ blocks: request.third })
+  assert.match(tell, /‘뒤에 결과’라는 말이 맞는 자리를/)
+  assert.match(it.text(), /예상부터 [^\n]*다\. [^\n]*다\. /)
+  const fresh = open('진짜 요청')
+  await fresh.save({ blocks: request.thirdFixed })
+  assert.match(fresh.text(), /• 따로 가입할 필요가 없다/)
+  for (const [bytes, label] of [
+    [it.bytes(), '둘째 요청 그대로'],
+    [fresh.bytes(), '둘째 요청 고침']
+  ]) {
+    const { tables, alone, apart, edges } = pages(bytes, label)
+    assert.deepEqual([alone, apart], [[], []], label)
+    assert.ok(tables.every((table) => table.pages.length === 1, label))
+    assert.ok(edges.from > -0.3 && edges.to < 0.3, label)
+  }
+})
+await check('글의 길이를 바꿔 가며 저장해도 한 줄이나 표가 홀로 남지 않음', async () => {
+  const filler = '아이들이 화면을 보며 생각을 적었다. '
+  for (let more = 1; more <= 12; more++) {
+    const at = request.thirdFixed.findIndex(says('이것이 이 프로그램을'))
+    const blocks = request.thirdFixed.with(at, {
+      type: 'paragraph',
+      text: `${request.thirdFixed[at].text} ${filler.repeat(more).trim()}`
+    })
+    const { tables, alone, apart } = pages(makeHwpx(blocks))
+    assert.ok(tables.every((table) => table.pages.length === 1, `${more}: 표가 갈라짐`))
+    assert.deepEqual([alone, apart], [[], []], `${more}문장 더함`)
+  }
+})
+await check('가리키는 말은 자리가 뒤바뀐 것이 틀림없을 때만 짚음', async () => {
+  const line = (text) => ({ type: 'paragraph', text })
+  const rows = [
+    ['언제', '학생 수'],
+    ['수업 뒤', '17명']
+  ]
+  const grid = { type: 'table', headers: rows[0], rows: rows.slice(1) }
+  const later = '자세한 것은 아래 표에 적었다.'
+  const before = { order: [{ line: later }, { rows }] }
+  const wrong = (order, ...blocks) => misplacedPointers(order, blocks).length
+  assert.equal(wrong(before, grid, line(later)), 1)
+  assert.equal(wrong(before, line(later), grid), 0)
+  const sayings = [
+    '수업 뒤의 결과를 적었다.',
+    '책을 읽은 뒤에 기록을 남겼다.',
+    '다음에는 다른 방법을 쓰려고 한다.',
+    '수업 앞의 계획을 바꾸었다.'
+  ]
+  for (const text of sayings) {
+    assert.equal(wrong({ order: [{ line: text }, { rows }] }, grid, line(text)), 0, text)
+  }
+})
+await check('큰 숫자의 뒤와 맞는 표의 줄이 하나일 때만 옅게 칠함', async () => {
+  const bars = [
+    { name: '수업 전', value: 9 },
+    { name: '수업 뒤', value: 17 }
+  ]
+  const numbers = { type: 'numbers', text: '쓴 학생 수', unit: '명', bars }
+  const grid = (...rows) => ({ type: 'table', headers: ['언제', '학생 수'], rows })
+  const [early, late] = [
+    ['수업 전', '9명(예시)'],
+    ['수업 뒤', '17명(예시)']
+  ]
+  assert.equal(resultRow([numbers, grid(early, late)]).row, 2)
+  assert.equal(resultRow([numbers, grid(late, early, late)]), undefined)
+  assert.equal(resultRow([numbers, grid(early, ['수업 뒤', '5명'])]), undefined)
+  assert.equal(resultRow([grid(early, late)]), undefined)
+  const it = open('진짜 요청')
+  await it.save({ blocks: request.thirdFixed })
+  const svg = new Reader(it.bytes())
+  const drawnPages = Array.from({ length: svg.pageCount() }, (_, i) => svg.renderPageSvg(i)).join()
+  svg.free()
+  // 한 줄의 세 칸에만 칠한다.
+  assert.equal(drawnPages.match(/<rect[^>]*fill="#e6edf8"/g)?.length, 3)
 })
 const lost = [
   ['물', '결과 표', isTable('학생 수'), undefined, /\[표\] ‘살펴본 내용, 언제, 학생 수’: 3줄/],

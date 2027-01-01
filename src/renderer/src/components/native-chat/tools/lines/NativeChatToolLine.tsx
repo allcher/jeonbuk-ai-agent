@@ -30,6 +30,7 @@ import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpand
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
+import { teacherCommandWords, teacherToolLine } from '@/jeonbuk-ui/teacher-words'
 
 const TARGET_CLASS =
   'min-w-0 truncate text-chat-foreground transition-colors group-hover/tool-line:text-chat-foreground-strong'
@@ -116,13 +117,19 @@ export function NativeChatToolLine({
   if (!view) {
     return null
   }
+  const school = isCall ? teacherToolLine(block.name, block.input) : null
   const name = isCall
-    ? block.name
+    ? (school?.verb ?? block.name)
     : t('components.native-chat.tool.result', NATIVE_CHAT_TOOL_ACTIVITY_COPY.result)
   const { label: sharedLabel, body, resultPreview, failed, results, hasDetail } = view
   const label = sharedLabel && {
     ...sharedLabel,
-    verb: sharedLabel.verb === null ? null : nativeChatToolRowVerb(sharedLabel.verb, t)
+    verb: sharedLabel.verb === null ? null : nativeChatToolRowVerb(sharedLabel.verb, t),
+    // 영어 설명만 하는 일로 바꾼다. 명령 글 자체는 펼치면 그대로 보인다.
+    target: sharedLabel.described
+      ? teacherCommandWords(sharedLabel.target, false)
+      : sharedLabel.target,
+    ...school
   }
   // A call opens to its output; its arguments are the row's own words, bar a shortened command.
   const fullCommand = label?.commandDetail ?? null

@@ -58,7 +58,11 @@ export function printable(blocks, worksheet, name, report) {
       result.push({ ...block, headers, rows })
       continue
     }
-    if (!['heading', 'paragraph', 'title', 'number', 'check', 'signature'].includes(block.type)) {
+    if (
+      !['heading', 'paragraph', 'title', 'number', 'bullet', 'check', 'signature'].includes(
+        block.type
+      )
+    ) {
       result.push(block)
       continue
     }

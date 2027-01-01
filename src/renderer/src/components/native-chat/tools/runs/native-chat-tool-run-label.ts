@@ -1,5 +1,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { schoolToolWords } from '@/jeonbuk-ui/tool-words'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { teacherCommandWords } from '@/jeonbuk-ui/teacher-words'
 import {
   continueNativeChatToolRunClause,
   nativeChatToolRunSentence as sharedRunSentence,
@@ -42,10 +44,16 @@ export function nativeChatRunCallWords(
   const line = running && nativeChatToolLineLabel({ ...running, state: 'running' })
   // A subagent has a row of its own below, so the header only counts it.
   if (!line || line.verb === 'subagent') {
-    const ownWords = (!running && loneCommand?.text) || null
+    const ownWords =
+      (!running && loneCommand && teacherCommandWords(loneCommand.text, false)) || null
     return {
       ownWords,
-      callLabel: ownWords === null ? header.latestCallLabel : null,
+      callLabel:
+        ownWords !== null
+          ? null
+          : header.latestCallLabel && header.latestCallCommand
+            ? teacherCommandWords(header.latestCallLabel, false)
+            : header.latestCallLabel,
       callCommand: header.latestCallCommand,
       clock: false
     }
@@ -56,14 +64,17 @@ export function nativeChatRunCallWords(
   const command =
     fullCommand && sliceAtCodeUnitLimit(fullCommand, MAX_LIVE_COMMAND_LENGTH).replace(/\s+/g, ' ')
   const words = described ?? (command || target)
+  const teacher = jeonbukUI && fullCommand ? teacherCommandWords(words, true) : null
   const ownWords =
     header.callCount === 1 && verb && words
-      ? (described ?? `${nativeChatToolRowVerb(verb, t)} ${words}`)
+      ? (teacher ?? described ?? `${nativeChatToolRowVerb(verb, t)} ${words}`)
       : null
   return {
     ownWords,
     callLabel:
-      ownWords === null ? described || command || describeLatestToolCall(running).label : null,
+      ownWords === null
+        ? teacher || described || command || describeLatestToolCall(running).label
+        : null,
     callCommand: fullCommand,
     clock: true
   }

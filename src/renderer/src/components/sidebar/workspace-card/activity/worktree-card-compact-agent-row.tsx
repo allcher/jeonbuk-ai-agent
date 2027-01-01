@@ -23,6 +23,7 @@ import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-upda
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
+import { teacherStatusLine } from '@/jeonbuk-ui/teacher-words'
 import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
 import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-order'
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
@@ -48,7 +49,7 @@ export function getCompactAgentStatus(
   t?: Translate
 ): string | null {
   const tr = t ?? translate
-  return compactAgentStatusLine({
+  const line = compactAgentStatusLine({
     entry: agent.entry,
     state: agent.state,
     presentation,
@@ -62,6 +63,7 @@ export function getCompactAgentStatus(
       ? { lastAssistantMessage: lastAssistantMessageOverride }
       : {})
   })
+  return teacherStatusLine(line, agent.entry, agent.state, tr)
 }
 
 export function getCompactAgentSecondary(

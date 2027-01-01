@@ -1,4 +1,5 @@
 import { documentFonts } from './hwpx-fonts.mjs'
+import { joinScraps, scraps, scrapsProblem } from './hwpx-flow.mjs'
 import { droppedLines, leadProblem, nameNumbers } from './hwpx-lead.mjs'
 import { isPicture } from './hwpx-photo.mjs'
 import { arrange, comparePolished, readOriginal, restoreMarks } from './hwpx-polish.mjs'
@@ -9,6 +10,7 @@ const lineKinds = new Set([
   'heading',
   'paragraph',
   'number',
+  'bullet',
   'check',
   'signature',
   'reply',
@@ -228,7 +230,7 @@ function checkBlocks(blocks, report, source) {
     } else if (!lineKinds.has(type)) {
       report(
         block,
-        'type은 title, lead, numbers, heading, paragraph, number, check, signature, reply, pageBreak, blank, table, photo 가운데 하나로 써 주세요.'
+        'type은 title, lead, numbers, heading, paragraph, number, bullet, check, signature, reply, pageBreak, blank, table, photo 가운데 하나로 써 주세요.'
       )
     } else if (typeof text !== 'string' || !text.trim()) {
       report(block, 'text가 비었습니다. 글을 넣거나, 빈 줄이면 blank로 바꿔 주세요.')
@@ -310,6 +312,15 @@ function inspect(input, worksheet, name, source, options = {}) {
     }
     const unread = blocks.filter((block) => !readable.some(({ at }) => at === block.at))
     notes = comparePolished(readable, options.polish, { ...options, report, unread })
+    // Once is enough: after that the sentences are joined when the document is saved.
+    const runs = options.refused.has('scraps') ? [] : scraps(arrange(blocks, options.kept))
+    if (runs.length) {
+      options.refused.set('scraps', 1)
+      report(
+        runs[0].find(({ at }) => at !== undefined),
+        scrapsProblem(runs)
+      )
+    }
   }
   for (const { name: photo, type, at } of blocks) {
     if (type === 'photo' && options.pictures && !options.pictures.includes(photo)) {
@@ -378,6 +389,7 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
       polish,
       pictures,
       refused,
+      kept,
       asked: found.asked ?? '',
       moved: (Array.isArray(moved) ? moved : []).filter(
         (entry) =>
@@ -388,5 +400,6 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
       )
     }
   )
-  return { blocks: polish ? arrange(written, kept) : written, notes, restored, kept }
+  const arranged = polish && arrange(splitParagraphs(written), kept)
+  return { blocks: polish ? joinScraps(arranged) : written, notes, restored, kept }
 }

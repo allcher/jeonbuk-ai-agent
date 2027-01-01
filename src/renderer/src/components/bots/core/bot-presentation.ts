@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/bots/core/bot-failure-copy'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
+import { teacherAgentName } from '@/jeonbuk-ui/teacher-words'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import { BOT_AVATAR_TOO_BUSY } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../../shared/bots/create/bot-proposal'
@@ -28,7 +29,7 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 export function botAgentLabel(agent: TerminalAgent): string {
   return agent === 'claude'
     ? translate('bots.new.agentClaude', 'Claude Code')
-    : getAgentLabel(agent)
+    : teacherAgentName(agent, getAgentLabel(agent))
 }
 
 const IS_WINDOWS = navigator.userAgent.includes('Windows')
