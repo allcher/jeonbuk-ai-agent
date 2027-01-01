@@ -38,6 +38,7 @@ const { readSchoolMode, desktopPath, configureSchoolNetwork } = require(
   join(process.resourcesPath, 'src/main/jeonbuk/desktop-mode.mjs')
 )
 const mode = readSchoolMode(profile)
+module.exports = { mode }
 const bin = join(process.resourcesPath, 'school-bin')
 const system = process.env.SystemRoot
 const env = process.env

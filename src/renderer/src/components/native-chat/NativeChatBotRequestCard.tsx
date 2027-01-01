@@ -2,6 +2,7 @@
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
 import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { archivedSchoolBot, schoolBotName } from '@/jeonbuk-ui/bot-name'
 import { shownSubject } from '@/jeonbuk-ui/bot-update-line'
 import { useListNames } from '@/jeonbuk-ui/workroom-files'
 import { callBotRpc } from '@/lib/bot-hosts'
@@ -109,15 +110,15 @@ export function NativeChatBotRequestCard({
       />
     )
   }
-  if (!bot) {
+  if (!bot || archivedSchoolBot(bot.name)) {
     return (
       <NativeChatEventRow
         icon={REQUEST_ICON}
         badge={card.messageId ? null : 'failed'}
         timestamp={timestamp}
       >
-        {jeonbukUI && card.messageId
-          ? `${sentRequestCopy[sentRequestHeading(card.purpose)]()} ${card.toBotName}`
+        {jeonbukUI
+          ? `${say(card.messageId ? sentRequestHeading(card.purpose) : 'notSentTo')} ${schoolBotName(card.toBotName)}`
           : fallback}
       </NativeChatEventRow>
     )
@@ -136,7 +137,7 @@ function KnownBotRequestCard({
   cardId: string
   timestamp: number | null
 }): React.JSX.Element {
-  const name = useListNames().get(bot.id) ?? bot.name
+  const name = schoolBotName(useListNames().get(bot.id) ?? bot.name, card.toBotName)
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
   const reading = useOutcome(bot, card.messageId, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.

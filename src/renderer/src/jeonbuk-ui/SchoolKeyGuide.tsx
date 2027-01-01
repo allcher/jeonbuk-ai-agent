@@ -92,7 +92,7 @@ export function SchoolKeyGuide({
                 <strong>이 키로 연결할까요? (끝 네 글자 {preview.suffix})</strong>
                 <p>
                   전북AI에서 복사한 키가 맞을 때만 연결하세요. 저장 뒤 같은 키가 복사되어 있으면
-                  비웁니다.
+                  비웁니다. 키는 다른 사람과 공유하지 마세요.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -120,10 +120,12 @@ export function SchoolKeyGuide({
                   : '로그인 → 왼쪽 아래 API Gateway → API 키 생성 → 복사한 뒤 이 창을 누르세요.'}
               </p>
             )}
-            {failed && <p>인터넷 연결을 확인하고 아래 전북AI 주소를 다시 눌러 주세요.</p>}
+            {failed && !preview && (
+              <p>인터넷 연결을 확인하고 아래 전북AI 주소를 다시 눌러 주세요.</p>
+            )}
           </div>
         )}
-        <ol className="space-y-3">
+        <ol hidden={!!preview} className="space-y-3">
           <li>
             1. 전북교육청 AI교육플랫폼(AIEP) 아이디는 대부분 이미 있습니다. 모르면 학교의 AIEP
             관리자 선생님께 물어보세요. 비밀번호를 잊었으면 관리자 선생님이 바꿔 줍니다.
@@ -196,7 +198,7 @@ export function SchoolKeyGuide({
             </p>
           </li>
         </ol>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p hidden={!!preview} className="mt-2 text-xs text-muted-foreground">
           설명용 그림입니다. 실제 화면과 다를 수 있습니다.
         </p>
         <div className="mt-2">

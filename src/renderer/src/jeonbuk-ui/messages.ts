@@ -14,6 +14,41 @@ export const teacherMessage: Record<string, string> | null = jeonbukUI
   ? {
       'app.recoverableError.rootTitle': `${product.name} 화면에 오류가 발생했습니다.`,
       'app.recoverableError.rootDescription': `화면을 다시 불러오세요. 문제가 계속되면 ${product.name}를 다시 시작하세요.`,
+      'statusBar.attention.orca': product.name,
+      'auto.components.NativeChatResumeToast.stopped': '봇이 하던 일이 끊겼습니다. 이어서 할까요?',
+      'auto.components.NativeChatResumeToast.resume': '이어서 하기',
+      'components.native-chat.interruptedContinue.continue': '이어서 하기',
+      'auto.components.NativeChatResumeToast.dismissAll': '그만두기',
+      'components.native-chat.notices.orcaStopUpdate': '업데이트하느라 프로그램을 다시 켰습니다.',
+      'components.native-chat.notices.orcaStopQuit': '봇이 일하는 중에 프로그램이 꺼졌습니다.',
+      'components.native-chat.notices.orcaStopCrash':
+        '봇이 일하는 중에 프로그램이 갑자기 멈췄습니다.',
+      'components.native-chat.notices.orcaStopRemote':
+        '봇이 일하는 중에 다른 컴퓨터의 프로그램이 멈췄습니다.',
+      'components.native-chat.notices.orcaStopReboot': '봇이 일하는 중에 컴퓨터가 다시 켜졌습니다.',
+      'components.native-chat.notices.orcaStopRebootUnnamed':
+        '봇이 일하는 중에 다른 컴퓨터가 다시 켜졌습니다.',
+      'components.native-chat.notices.restartContinued':
+        '프로그램을 다시 켠 뒤 봇에게 이어서 하라고 했습니다.',
+      'components.native-chat.notices.restartContinueRefused':
+        '프로그램을 다시 켠 뒤 봇이 일을 이어 가지 못했습니다. 이어서 하려면 말을 걸어 주세요.',
+      'components.native-chat.notices.restartContinueUnconfirmed':
+        '프로그램을 다시 켠 뒤 봇에게 이어서 하라고 했지만 시작했는지 확인하지 못했습니다. 다시 부탁하기 전에 마지막 답을 확인해 주세요.',
+      'components.native-chat.notices.restartNotConnected':
+        '프로그램을 다시 켠 뒤 대화에 연결하지 못해 봇에게 이어서 하라고 하지 않았습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.unsupportedShort':
+        '이 봇은 일을 자동으로 이어 갈 수 없습니다.',
+      'components.native-chat.failureWords.writeFailed': '봇에게 말을 전하지 못했습니다.',
+      'components.native-chat.failureWords.hostRestarted':
+        '봇에게 말을 전하기 전에 프로그램이 다시 켜졌습니다.',
+      'components.native-chat.failureWords.hostFault':
+        '프로그램에 문제가 생겨 일을 끝내지 못했습니다.',
+      'components.native-chat.failureWords.hostFaultTryAgain':
+        '프로그램에 문제가 생겨 일을 끝내지 못했습니다. 다시 시도해 주세요.',
+      'components.native-chat.failureWords.hostStopped':
+        '봇이 준비를 마치지 못해 프로그램이 봇을 멈췄습니다.',
+      'components.native-chat.writeNotice.hostReconciling':
+        '프로그램을 다시 켠 뒤 이 대화를 확인하고 있습니다.',
       'auto.components.settings.AppearancePane.7d26ccabe8': '어둡게',
       'auto.components.settings.AppearancePane.fd89b5487c': '밝게',
       'auto.components.settings.AppearancePane.fb0e0b4453': '컴퓨터 설정',

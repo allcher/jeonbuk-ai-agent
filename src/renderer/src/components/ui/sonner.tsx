@@ -11,11 +11,13 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MODAL_OVERLAY_CHILD_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
 import {
   NOTIFICATION_CARD_STACK_BOTTOM,
-  NOTIFICATION_CARD_STACK_HEIGHT_VAR
+  NOTIFICATION_CARD_STACK_HEIGHT_VAR,
+  SCHOOL_NOTIFICATION_TOP
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useTranslate } from '@/i18n/use-translate'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 
 // Why: a short outcome reads best with its action beside it; the toaster's default wraps actions below.
 export const INLINE_ACTION_CLASS_NAMES = {
@@ -49,6 +51,9 @@ function blockModalToastInteraction(event: SyntheticEvent): void {
 }
 
 const TOASTER_OFFSET = {
+  ...(jeonbukUI
+    ? { top: `calc(${SCHOOL_NOTIFICATION_TOP} + var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px))` }
+    : {}),
   bottom: `calc(${NOTIFICATION_CARD_STACK_BOTTOM} + env(safe-area-inset-bottom, 0px) + var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px))`,
   // Why 1rem: the cards' right edge, so a toast above them lines up instead of jutting left.
   right: '1rem'
@@ -100,8 +105,8 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
     >
       <Sonner
         theme={theme as ToasterProps['theme']}
-        position="bottom-right"
-        // Clear the status bar, then any notification cards in this corner, at both breakpoints.
+        position={jeonbukUI ? 'top-right' : 'bottom-right'}
+        // Clear the window chrome and any notification cards in this corner at both breakpoints.
         offset={TOASTER_OFFSET}
         mobileOffset={TOASTER_OFFSET}
         className="toaster group"

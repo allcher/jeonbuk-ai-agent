@@ -1,7 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import {
   NOTIFICATION_CARD_STACK_BOTTOM,
-  NOTIFICATION_CARD_STACK_HEIGHT_VAR
+  NOTIFICATION_CARD_STACK_HEIGHT_VAR,
+  SCHOOL_NOTIFICATION_TOP
 } from '@/lib/notifications/notification-card-stack-height'
 import {
   registerNotificationCardLayoutVarReader,
@@ -9,10 +11,15 @@ import {
 } from '@/lib/notifications/notification-card-layout-vars'
 
 // Why: overflow-visible lets card shadows spread without a clipped rectangular box; scrolling activates only when overflowing.
-const STACK_STYLE: React.CSSProperties = {
-  bottom: NOTIFICATION_CARD_STACK_BOTTOM,
-  maxHeight: `calc(100vh - 2.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM})`
-}
+const STACK_STYLE: React.CSSProperties = jeonbukUI
+  ? {
+      top: SCHOOL_NOTIFICATION_TOP,
+      maxHeight: '25vh'
+    }
+  : {
+      bottom: NOTIFICATION_CARD_STACK_BOTTOM,
+      maxHeight: `calc(100vh - 2.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM})`
+    }
 
 export function NotificationCardStack({ children }: { children: ReactNode }): React.JSX.Element {
   const stackRef = useRef<HTMLDivElement>(null)

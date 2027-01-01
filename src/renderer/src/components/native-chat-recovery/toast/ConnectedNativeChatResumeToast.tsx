@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
+import { useSchoolResumeNames } from '@/jeonbuk-ui/resume-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
@@ -83,8 +84,9 @@ export function ConnectedNativeChatResumeToast({
   useResumeToastAutoDismiss(view.phase === 'finished' && view.counts.needsYou === 0, close, root)
 
   const feed = getStructuredAgentSessionStatusFeed(store.target)
+  const schoolNames = useSchoolResumeNames(remote ? undefined : view.rows)
   const nameFor = (sessionId: string, fallback: string) =>
-    structuredChatShownName(feed, sessionId)?.trim() || fallback
+    schoolNames?.get(sessionId) || structuredChatShownName(feed, sessionId)?.trim() || fallback
   const onOpen = (sessionId: string): void => {
     const row = view.rows.find((entry) => entry.candidate.sessionId === sessionId)
     if (!row) {

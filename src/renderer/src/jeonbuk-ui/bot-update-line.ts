@@ -11,10 +11,9 @@ import { nativeChatBotCardOf } from '#shared/native-chat/bot-cards/native-chat-b
 import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { nativeChatBotUpdateLine } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { jeonbukUI } from './mode'
+import { schoolBotName } from './bot-name'
+import { fixedSubject, schoolMailLine } from './mail-preview'
 import { useListNames } from './workroom-files'
-
-// plugin.mjs puts this subject on every message, so it says nothing and reads like a bot's name.
-const fixedSubject = '수업자료'
 
 /** A request's subject as the teacher should see it: none for the fixed one. */
 export function shownSubject(subject: string) {
@@ -38,9 +37,17 @@ export function useListedUpdateLine(updates: readonly NativeChatMessage[], t: Tr
         return original
       }
       const from = message.from && agentMessagePrimarySender(message.from)
-      if (from?.bot && from.party.orcaSessionId) {
-        const bot = bots.find((item) => item.chatSessionId === from.party.orcaSessionId)
-        return { ...original, sender: (bot && names.get(bot.id)) ?? original.sender }
+      if (message.from) {
+        const bot =
+          from?.bot &&
+          from.party.orcaSessionId &&
+          bots.find((item) => item.chatSessionId === from.party.orcaSessionId)
+        return {
+          sender: from?.bot
+            ? schoolBotName((bot && names.get(bot.id)) || original.sender || '', from.name)
+            : original.sender,
+          line: schoolMailLine(message, original.line)
+        }
       }
       const newest = requestOf(message)
       if (!newest) {
@@ -54,7 +61,7 @@ export function useListedUpdateLine(updates: readonly NativeChatMessage[], t: Tr
         : [newest]
       const listed = new Set(
         [...asked, newest].flatMap((card) =>
-          card ? [names.get(card.toBotId) ?? card.toBotName] : []
+          card ? [schoolBotName(names.get(card.toBotId) ?? card.toBotName, card.toBotName)] : []
         )
       )
       const heading =

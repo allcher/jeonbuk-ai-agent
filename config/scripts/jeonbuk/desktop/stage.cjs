@@ -18,7 +18,8 @@ const {
 } = require('../../../../src/shared/jeonbuk-product.json')
 const { validate, writeGuides } = require('./product.cjs')
 validate({ productName, fileName, shortName, version })
-const binary = `${shortName}.exe`
+const installed = process.argv[4] === '--installed'
+const binary = `${shortName}${installed ? 'App' : ''}.exe`
 // Retain just the filenames in local CodeView and conpty assertion diagnostics.
 function localDebugPaths(file) {
   const bytes = fs.readFileSync(file)
@@ -128,7 +129,7 @@ fs.writeFileSync(
     fileName,
     shortName,
     version,
-    main: 'entry.cjs',
+    main: installed ? 'installed.cjs' : 'entry.cjs',
     private: true
   })
 )
@@ -267,5 +268,14 @@ for (const name of [
 ]) {
   dep(name, root)
 }
-writeGuides(target, { productName, fileName, shortName, version })
+if (installed) {
+  copy(join(__dirname, 'installed.cjs'), join(app, 'installed.cjs'))
+  copy(
+    'src/main/updater/jeonbuk/installed.cjs',
+    join(res, 'src/main/updater/jeonbuk/installed.cjs')
+  )
+  dep('electron-updater', root)
+} else {
+  writeGuides(target, { productName, fileName, shortName, version })
+}
 console.log(version, included.size)

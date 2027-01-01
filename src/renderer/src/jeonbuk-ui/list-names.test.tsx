@@ -6,6 +6,8 @@ import type { Bot } from '#shared/bot-types'
 import type { CreditReading } from '#shared/jeonbuk'
 import type { SchoolDesk, SchoolRequest, SchoolRow } from '#shared/jeonbuk-folders'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { foldedMailCard } from '#shared/agent-session/view/messages/folded-mail-card'
+import { schoolFoldedMail, schoolMailLine, schoolMailView } from './mail-preview'
 import { CreditLine } from '@/components/status-bar/CreditLine'
 import { NativeChatBotRequestCard } from '@/components/native-chat/NativeChatBotRequestCard'
 import { NativeChatBotUpdateFold } from '@/components/native-chat/messages/rows/NativeChatBotUpdateFold'
@@ -117,6 +119,72 @@ beforeEach(() => {
   showRoomFiles({ rows })
 })
 afterEach(cleanup)
+
+function receivedMail(bodies: string[]): NativeChatMessage {
+  let text = ''
+  const messages = bodies.map((body, i) => {
+    text += '──── From: BOT (bot) (handoff) ────\nSubject: '
+    const start = text.length
+    text += '수업자료\n'
+    const at = text.length
+    text += `${body}\n`
+    return {
+      messageId: `msg_${i}`,
+      runId: 'run_test',
+      from: 'bot',
+      content: { subject: [start, at - 1], body: [at, at + body.length] } as const
+    }
+  })
+  return {
+    id: 'received',
+    timestamp: 1,
+    role: 'user',
+    source: 'transcript',
+    blocks: [{ type: 'text', text }],
+    from: {
+      kind: 'agent',
+      senders: [
+        {
+          name: '총괄',
+          bot: true,
+          party: { address: 'bot', orcaSessionId: null, terminalHandle: null }
+        }
+      ],
+      orchestration: { message: 'mail-notice', mailbox: 'bot:class', dispatchId: null, messages }
+    }
+  }
+}
+
+it('받은 쪽지의 미리 보기가 근거와 번호, 경로를 옮기거나 저장된 제목을 바꾸지 않는다', () => {
+  const body =
+    "도서 목록 확인: 35권 msg_aa1122334455 'C:\\임시 폴더\\도서.txt'\n부족한 책은 따로 적으세요."
+  const mail = `${body}\n이번 부탁에만 쓸 근거입니다.\n[{"source":"자료/도서.txt","value":"35권"}]`
+  const message = receivedMail([mail])
+  const before = JSON.stringify(message)
+  const view = schoolMailView(message)
+  expect(view?.body).toBe(body)
+  expect(view?.subject).toContain('도서 목록 확인')
+  expect(view?.subject).not.toMatch(/35권|도서.txt|msg_|임시|부족|근거|source|value/)
+  const long = receivedMail(['기간별 안건 정리 '.repeat(8)])
+  expect(schoolMailView(long)?.subject.length).toBeLessThanOrEqual(40)
+  expect(schoolMailView(receivedMail(['자료 정리 source: 자료/a.txt value: 안건']))?.subject).toBe(
+    '자료 정리'
+  )
+  expect(schoolMailView(receivedMail(['문서 작성\n\n```\n{"schoolMail":"test"}\n```']))?.body).toBe(
+    '문서 작성'
+  )
+  expect(JSON.stringify(message)).toBe(before)
+  const batch = receivedMail([mail, '준비물 확인\n개수를 적어 주세요.'])
+  const original = foldedMailCard(batch.blocks, batch.from!)
+  const shown = schoolFoldedMail(original)
+  expect(shown?.firstSubject).toBe(view?.subject)
+  expect(schoolMailLine(batch, '수업자료')).toBe(view?.subject)
+  expect(shown?.items[1].subject).toBe('준비물 확인')
+  expect(original?.firstSubject).toBe('수업자료')
+  mode.jeonbukUI = false
+  expect(schoolMailView(message)).toBeUndefined()
+  expect(schoolFoldedMail(original)).toBe(original)
+})
 
 it('기본 이름만 바꾸고 같은 봇의 대화와 모델 및 직접 붙인 이름을 보존한다', async () => {
   const lead = { ...bot('lead', '비서'), launch: { model: 'jbai/claude-sonnet-5-6' } }

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -88,14 +89,22 @@ export function NativeChatSessionOptionPickerTrigger({
             <span
               data-composer-compact-icon
               aria-hidden
-              className="-mx-0.5 hidden size-3.5 shrink-0"
+              className={
+                jeonbukUI
+                  ? '-mx-0.5 hidden max-w-20 truncate text-chat-foreground'
+                  : '-mx-0.5 hidden size-3.5 shrink-0'
+              }
             >
               <span
                 key={effort?.step?.value}
                 data-effort-nudge={effort?.step?.direction}
                 className="grid size-full place-items-center"
               >
-                {!props.compactAgentIcon ? (
+                {jeonbukUI ? (
+                  <span className="max-w-full truncate">
+                    {props.modelLabel.replace(/^.*\//, '').replace(/^claude[- ]/i, '')}
+                  </span>
+                ) : !props.compactAgentIcon ? (
                   <SlidersHorizontal className="size-3.5" />
                 ) : isTuiAgent(props.compactAgentIcon) ? (
                   <AgentVariantIcon agent={props.compactAgentIcon} size={14} className="size-3.5" />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { useListNames } from '@/jeonbuk-ui/workroom-files'
+import { schoolBotName } from '@/jeonbuk-ui/bot-name'
 import { jeonbuk, type CreditReading, type JeonbukCredits } from '#shared/jeonbuk'
 
 export function creditText(n: number): string {
@@ -38,7 +39,10 @@ export function CreditLine({ state, label }: { state?: JeonbukCredits; label: st
     bots.some((b) => b.unknown)
   )
   const byBot = bots
-    .map((b) => `${names.get(b.id) ?? b.name} ${amount(b.amount, b.estimated, b.unknown)}`)
+    .map(
+      (b) =>
+        `${schoolBotName(names.get(b.id) ?? b.name, b.name)} ${amount(b.amount, b.estimated, b.unknown)}`
+    )
     .join(' · ')
   return (
     <span role="status" title={`마지막 확인 ${time}\n${byBot}`}>

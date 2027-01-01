@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { execFileSync, spawn } from 'node:child_process'
+import { subscribe } from 'node:diagnostics_channel'
+import { createHash } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
-import { setImmediate as next } from 'node:timers/promises'
+import { setImmediate as next, setTimeout as wait } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { configureSchoolNetwork } from '../../../src/main/jeonbuk/desktop-mode.mjs'
 import { commandScope } from '../../../src/main/jeonbuk/command-scope.mjs'
@@ -16,7 +26,10 @@ import { portableUpdate } from '../../../src/main/updater/jeonbuk/portable.mjs'
 assert.equal(process.platform, 'win32')
 assert.equal(process.env.ORCA_BACKGROUND_LAUNCH, '1')
 assert.ok(process.argv[2])
-const base = mkdtempSync(join(resolve(process.argv[2]), 'update-'))
+const pressing = process.argv[3] === '--press'
+const base = pressing
+  ? resolve(process.argv[2])
+  : mkdtempSync(join(resolve(process.argv[2]), 'update-'))
 const workroom = join(base, '작업실')
 const launcher = join(base, '선생님이 고른 이름 (1).exe')
 const profile = join(base, '개인 설정')
@@ -28,6 +41,63 @@ const options = {
   env: { ...process.env, LOCALAPPDATA: profile, TEMP: base, TMP: base }
 }
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
+if (pressing) {
+  assert.equal(process.cwd(), base)
+  const scenario = process.argv[4]
+  const bytes = readFileSync(join(base, scenario === 'failed' ? 'failed.exe' : 'new.exe'))
+  const data = {
+    tag_name: 'v0.4.0',
+    assets: [
+      {
+        name: 'jeonbuk-ai-agent.exe',
+        state: 'uploaded',
+        id: 7,
+        digest: `sha256:${sha(bytes)}`,
+        size: bytes.length
+      }
+    ]
+  }
+  const app = new EventEmitter()
+  let helper
+  subscribe('child_process', ({ process: child }) => {
+    child.once('spawn', () => {
+      helper = child.pid
+    })
+  })
+  app.quit = () => {
+    assert(helper)
+    process.kill(helper, 0)
+    writeFileSync(join(base, 'started.txt'), String(helper))
+    app.emit('quit')
+    process.exit(0)
+  }
+  const updater = portableUpdate({
+    app,
+    launcher,
+    workroom,
+    env: process.env,
+    node: scenario === 'missing' ? join(base, '없는 도우미.exe') : process.execPath,
+    version: '0.3.0',
+    request: async (id) => (id ? new Response(bytes) : Response.json(data))
+  })
+  let state
+  await updater.connect(
+    (value) => {
+      state = value
+    },
+    () => true
+  )
+  await updater.download()
+  assert(state.automaticInstallHeld)
+  if (scenario === 'readonly') {
+    chmodSync(launcher, 0o444)
+  }
+  assert(updater.install().accepted)
+  await new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('앱 종료 대기 시간 초과')), 12000)
+  )
+}
+
 function compile(name, source, flags = []) {
   writeFileSync(join(base, 'launcher.cs'), `\ufeff${source}`)
   execFileSync(
@@ -75,15 +145,39 @@ const server = createServer((req, res) => {
 try {
   mkdirSync(workroom)
   mkdirSync(profile)
-  const original = tiny('old', 0)
   const updated = tiny('new', 0)
-  const broken = tiny('failed', 2)
+  tiny('failed', 2)
   const code = readFileSync(new URL('./desktop/Portable.cs', import.meta.url), 'utf8')
     .replaceAll('@VERSION@', '0.3.0')
     .replaceAll('@PRODUCT@', '교실')
     .replaceAll('@SHORT@', 'Sample')
     .replaceAll('@EDITION@', '123456789012345678901234')
-  compile('portable', code, ['/define:SINGLE', '/reference:System.IO.Compression.dll'])
+  const flags = ['/define:SINGLE', '/reference:System.IO.Compression.dll']
+  compile('portable', code, flags)
+  mkdirSync(join(base, 'runtime'))
+  mkdirSync(join(base, 'temp'))
+  const original = compile(
+    'old',
+    code
+      .replace(
+        'string dir = CachedProgram();',
+        'string dir = Path.Combine(Environment.CurrentDirectory, "runtime");'
+      )
+      .replace(
+        'if (!AfterStart(child, dir, nonce))',
+        'if (!child.WaitForExit(10000) || child.ExitCode != 0)'
+      )
+      .replace('Console.Error.WriteLine(message);', 'File.WriteAllText("notice.txt", message);'),
+    flags
+  )
+  compile(
+    'runtime/Sample',
+    'using System.IO; class Sample {static void Main(){ File.AppendAllText(@"..\\opened.txt","old "); }}'
+  )
+  compile(
+    'hold',
+    'using System.IO;class Lock {static void Main(string[] args) { using (File.Open(args[0],FileMode.Open,FileAccess.Read,FileShare.Read)) {File.WriteAllText("locked",""); for(int i=0;i<300 && !File.Exists("release");i++)System.Threading.Thread.Sleep(100);}}}'
+  )
   writeFileSync(launcher, original)
   const keep = [
     join(profile, 'key.sample'),
@@ -289,37 +383,70 @@ try {
   assert.equal(states.at(-1).automaticInstallHeld, true)
   await next()
   assert.equal(quits, 0)
-  assert.equal(updater.install().accepted, true)
-  await next()
-  assert.equal(quits, 1)
+  app.emit('quit')
+  assert(!existsSync(pending))
   console.log(
     '접속 불가·구판·해시 없음 무응답, 눌러야 받기, 다른 주소·중단·해시 불일치 거절, 작업 중 재확인 통과'
   )
-  const exited = spawnSync(process.execPath, ['-e', ''], options)
-  assert.equal(exited.status, 0)
-  const swap = (path, expected) =>
-    execFileSync(
-      process.execPath,
-      [
-        resolve('src/main/updater/jeonbuk/swap.mjs'),
-        String(exited.pid),
-        launcher,
-        path,
-        sha(original),
-        sha(expected)
-      ],
-      options
-    )
-  swap(pending, updated)
-  assert.deepEqual(readFileSync(launcher), updated)
   const log = join(base, 'opened.txt')
-  assert.equal(readFileSync(log, 'utf8'), 'new ')
-  writeFileSync(launcher, original)
-  const fail = join(base, `.jbai-${randomUUID()}.part`)
-  writeFileSync(fail, broken)
-  swap(fail, broken)
-  assert.deepEqual(readFileSync(launcher), original)
-  assert.equal(readFileSync(log, 'utf8'), 'new failed old ')
+  const notice = join(base, 'notice.txt')
+  const started = join(base, 'started.txt')
+  const until = async (check) => {
+    for (let i = 0; i < 240; i++) {
+      if (check()) {
+        return
+      }
+      await wait(50)
+    }
+    throw new Error('시험판 다시 켜기 미완료')
+  }
+  const ended = (pid) => {
+    try {
+      process.kill(pid, 0)
+      return false
+    } catch (error) {
+      return error.code === 'ESRCH'
+    }
+  }
+  for (const scenario of ['new', 'failed', 'locked', 'readonly', 'missing']) {
+    writeFileSync(launcher, original)
+    for (const path of [log, notice, started]) {
+      rmSync(path, { force: true })
+    }
+    const holder = scenario === 'locked' ? spawn(join(base, 'hold.exe'), [launcher], options) : null
+    try {
+      if (holder) {
+        await until(() => existsSync(join(base, 'locked')))
+      }
+      execFileSync(process.execPath, [import.meta.filename, base, '--press', scenario], {
+        ...options,
+        env: { ...options.env, TEMP: join(base, 'temp'), TMP: join(base, 'temp') }
+      })
+      const pid = Number(readFileSync(started, 'utf8'))
+      assert(pid > 0)
+      await until(() => ended(pid))
+      assert.equal(
+        readFileSync(log, 'utf8'),
+        scenario === 'new' ? 'new ' : scenario === 'failed' ? 'failed old ' : 'old '
+      )
+      assert.deepEqual(readFileSync(launcher), scenario === 'new' ? updated : original)
+      if (scenario === 'new') {
+        assert(!existsSync(notice))
+      } else {
+        assert.match(readFileSync(notice, 'utf8'), /쓰던 판을 다시 열었습니다/)
+      }
+      assert.equal(readdirSync(base).filter((n) => n.includes('.part')).length, 0)
+      console.log('부모 종료 후 다시 켜기 통과', scenario, pid)
+    } finally {
+      if (holder) {
+        writeFileSync(join(base, 'release'), '')
+        if (holder.exitCode === null) {
+          await once(holder, 'exit')
+        }
+      }
+      chmodSync(launcher, 0o666)
+    }
+  }
   for (const fileName of keep) {
     assert.equal(readFileSync(fileName, 'utf8'), '원본')
   }

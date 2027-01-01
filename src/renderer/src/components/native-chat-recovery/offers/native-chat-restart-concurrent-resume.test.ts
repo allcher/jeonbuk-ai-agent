@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createNativeChatRestartOccurrence } from './native-chat-restart-occurrence'
+import { createNativeChatRestartStore } from './native-chat-restart-runtime-store'
+import { resumeOfferedSchoolChat } from '@/jeonbuk-ui/restart'
 import { startRestartContinue } from './native-chat-restart-action-turn'
 import { resumeRunFailures } from '../runs/native-chat-resume-run-view'
 import { resumeToastView } from '../toast/native-chat-resume-toast-view'
@@ -61,6 +63,50 @@ function scriptHost(initial: ResumeCandidate[]) {
   })
   return host
 }
+
+it.each(['toast', 'chat'])(
+  'admits only one continuation when %s goes first in the teacher app',
+  async (first) => {
+    const host = scriptHost([cut('a')])
+    const store = createNativeChatRestartStore({ kind: 'local' })
+    try {
+      await store.readNativeChatRestartOffer()
+      if (first === 'chat') {
+        expect(resumeOfferedSchoolChat(store, 'a')).toBe(true)
+      }
+      const toast = store.continueNativeChatRestartOffer(['a'])
+      expect(resumeOfferedSchoolChat(store, 'a')).toBe(true)
+      expect(store.getNativeChatRestartResuming()).toEqual(['a'])
+      expect(host.requests).toEqual([{ sessionIds: ['a'] }])
+      host.replies[0].resolve({
+        sessions: [],
+        continued: [{ sessionId: 'a', outcome: 'continued' }]
+      })
+      await toast
+      await vi.waitFor(() => expect(store.getNativeChatRestartResuming()).toEqual([]))
+      expect(store.getNativeChatRestartOffer().candidates).toEqual([])
+      expect(host.requests).toHaveLength(1)
+    } finally {
+      store.dispose()
+    }
+  }
+)
+
+it('dismissing the toast leaves manual continuation to each chat without sending', async () => {
+  const host = scriptHost([cut('a'), cut('b')])
+  const store = createNativeChatRestartStore({ kind: 'local' })
+  try {
+    await store.readNativeChatRestartOffer()
+    host.sessions = []
+    await store.dismissNativeChatRestartOffer()
+    expect(resumeOfferedSchoolChat(store, 'a')).toBe(false)
+    expect(resumeOfferedSchoolChat(store, 'b')).toBe(false)
+    expect(store.getNativeChatRestartOffer().candidates).toEqual([])
+    expect(host.requests).toEqual([])
+  } finally {
+    store.dispose()
+  }
+})
 
 it("resumes a second chat while the first still waits on its provider, and keeps a third's Resume", async () => {
   const host = scriptHost([cut('a'), cut('b'), cut('c')])

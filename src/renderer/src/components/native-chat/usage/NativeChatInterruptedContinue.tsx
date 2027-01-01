@@ -43,6 +43,9 @@ import {
 import type { NativeChatOrcaStopView } from '@/components/native-chat/messages/notices/native-chat-orca-stop-context'
 import { useStructuredAgentSessionHostLabel } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { useNativeChatTargetRestartResuming } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
+import { localNativeChatRestartStore } from '@/components/native-chat-recovery/offers/native-chat-resume-on-restart-store'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { resumeOfferedSchoolChat } from '@/jeonbuk-ui/restart'
 import { useNativeChatLaunchResumePending } from '@/components/native-chat-recovery/offers/native-chat-launch-resume-decision'
 import type { NativeChatComposerNoticeContent } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
@@ -209,6 +212,14 @@ export function useNativeChatInterruptedContinuation(input: {
   )
   const continueNow = useCallback((): void => {
     if (offered === null) {
+      return
+    }
+    if (
+      jeonbukUI &&
+      target.kind === 'local' &&
+      resumeOfferedSchoolChat(localNativeChatRestartStore, sessionId)
+    ) {
+      reportComposerError(null)
       return
     }
     const turnItemId = offered

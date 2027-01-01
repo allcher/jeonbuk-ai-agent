@@ -225,28 +225,70 @@ export function portableUpdate({ app, launcher, workroom, env, node, version, re
     }
     restarting = true
     send({ state: 'downloaded', version: offer.version, installing: true })
-    setImmediate(() => app.quit())
+    void startHelper()
     return { accepted: true }
   }
-  app.once('quit', () => {
-    if (!ready) {
-      return
+
+  function launch(file, args, childEnv, waitForReady) {
+    return new Promise((resolve, reject) => {
+      // Windows closes non-detached children together with their parent's process job.
+      const child = spawn(file, args, {
+        env: childEnv,
+        cwd: dirname(file),
+        detached: true,
+        windowsHide: true,
+        stdio: waitForReady ? ['ignore', 'ignore', 'ignore', 'ipc'] : 'ignore'
+      })
+      child.once('error', reject)
+      child.once('exit', () => reject(new Error('다시 켜기를 준비하지 못했습니다.')))
+      child.once(waitForReady ? 'message' : 'spawn', () => {
+        child.unref()
+        resolve()
+      })
+    })
+  }
+
+  async function startHelper() {
+    const pid = String(process.pid)
+    try {
+      const script = fileURLToPath(new URL('./swap.mjs', import.meta.url))
+      await launch(
+        node,
+        [script, pid, launcher, ready.dest, ready.original, offer.digest],
+        env,
+        true
+      )
+    } catch {
+      try {
+        if ((await checksum(launcher)) !== ready.original) {
+          throw new Error('실행 파일이 바뀌었습니다.')
+        }
+        await launch(launcher, [], { ...env, JBAI_RECOVER_AFTER: pid }, false)
+        await unlink(ready.dest).catch(() => {})
+      } catch {
+        restarting = false
+        await unlink(ready.dest).catch(() => {})
+        ready = undefined
+        send({
+          state: 'error',
+          version: offer.version,
+          failurePhase: 'install',
+          userInitiated: true,
+          message: '새 판으로 바꾸지 못했습니다. 쓰던 판에서 계속 작업해 주세요.'
+        })
+        return
+      }
     }
-    if (!restarting) {
+    app.quit()
+  }
+  app.once('quit', () => {
+    if (ready && !restarting) {
       try {
         unlinkSync(ready.dest)
       } catch {
         /* Never remove another file. */
       }
-      return
     }
-    const script = fileURLToPath(new URL('./swap.mjs', import.meta.url))
-    const child = spawn(
-      node,
-      [script, String(process.pid), launcher, ready.dest, ready.original, offer.digest],
-      { env, windowsHide: true, stdio: 'ignore', cwd: dirname(node) }
-    )
-    child.unref()
   })
   return { connect, download, install }
 }

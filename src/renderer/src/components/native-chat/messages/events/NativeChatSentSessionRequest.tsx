@@ -1,4 +1,5 @@
 import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { schoolBotName } from '@/jeonbuk-ui/bot-name'
 import { Send } from 'lucide-react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
@@ -43,11 +44,15 @@ export function NativeChatSentSessionRequest({
   timestamp: number | null
 }): React.JSX.Element {
   useUiLanguageRevision()
-  const { recipient, subject, purpose } = card
+  const { subject, purpose } = card
+  const recipient = schoolBotName(card.recipient)
   if (jeonbukUI && sentRequestHeading(purpose) === 'handedTo') {
     return (
       <NativeChatEventRow icon={REQUEST_ICON} timestamp={timestamp}>
-        <span className="truncate">{recipient}봇에게 부탁했어요</span>
+        <span className="truncate">
+          {recipient}
+          {recipient.endsWith('봇') ? '' : '봇'}에게 부탁했어요
+        </span>
       </NativeChatEventRow>
     )
   }

@@ -14,6 +14,7 @@ import { expect, it, vi } from 'vitest'
 import { acpStructuredPermissionHandler } from '../acp/requests/acp-structured-permission-handler'
 import { SchoolCommandPermission } from './command-permission'
 import { commandScope } from './command-scope.mjs'
+import { shellPrefix } from './environment.mjs'
 import { reviewOperation } from './command-review.mjs'
 import { deletionPrompt } from './command-copy.mjs'
 import { permitChange } from './command-keeper.mjs'
@@ -26,16 +27,20 @@ import type { RequestPermissionRequest } from '../acp/generated/acp-protocol.gen
 
 const command = "Remove-Item -LiteralPath '수업 초안.txt'"
 
-function directoryRequest(toolCallId: string, directories: string[]): RequestPermissionRequest {
+function directoryRequest(
+  toolCallId: string,
+  directories: string[],
+  text = command
+): RequestPermissionRequest {
   return {
     sessionId: '수업',
     toolCall: {
       toolCallId,
-      title: command,
+      title: text,
       kind: 'other',
       status: 'pending',
       locations: directories.map((path) => ({ path })),
-      rawInput: { command, directories, patterns: directories.map((dir) => join(dir, '*')) }
+      rawInput: { command: text, directories, patterns: directories.map((dir) => join(dir, '*')) }
     },
     options: [
       { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
@@ -90,8 +95,8 @@ it.each(['허락', '거절', '다른 위치', '봇 개인 폴더'])(
       const { title, detail } = deletionPrompt(body, scope, review, plan)
       const approved = await permission.ask(body.callID, title, permission.signal, false, detail)
       expect(prompts[0].options).toEqual([
-        { optionId: 'once', kind: 'allow_once', name: '지우기' },
-        { optionId: 'deny', kind: 'reject_once', name: '그만두기' }
+        { optionId: 'deny', kind: 'reject_once', name: '그만두기' },
+        { optionId: 'once', kind: 'allow_once', name: '지우기' }
       ])
       if (approved) {
         const id = storeCommandOriginals(files, plan, stopped)
@@ -183,6 +188,80 @@ it.each([
     kind === 'shell'
   )
 })
+
+it.each(['그대로', '다른 명령', '다른 폴더 추가', '다른 부름'])(
+  '작업실 밖에서 허락한 명령은 같은 부름과 경로에 한 번만 적용한다 — %s',
+  async (kind) => {
+    const base = mkdtempSync(join(tmpdir(), 'school-outside-'))
+    try {
+      const workroom = join(base, '작업실')
+      const folder = join(base, '추가 자료')
+      mkdirSync(workroom)
+      mkdirSync(folder)
+      const file = join(folder, '문장.txt')
+      writeFileSync(file, '시험 문장')
+      const scope = commandScope({
+        profile: join(base, 'profile'),
+        folder: 'bot',
+        home: join(base, 'home'),
+        program: join(base, 'program'),
+        repo: join(base, 'repo'),
+        teacher: true,
+        workroom,
+        workspace: workroom,
+        registered: workroom
+      })
+      let prompts = 0
+      const permission = new SchoolCommandPermission(async () => ({
+        outcome: { outcome: 'selected', optionId: ++prompts === 1 ? 'once' : 'deny' }
+      }))
+      permission.begin('수업')
+      const args = { command: `Get-Content -LiteralPath '${file}'`, workdir: workroom }
+      const review = await reviewOperation(
+        { tool: 'bash', callID: 'a', args },
+        scope,
+        false,
+        permission
+      )
+      if (!('shell' in review) || !review.shell) {
+        throw new Error('작업실 밖 명령 확인이 빠졌습니다.')
+      }
+      expect(
+        await permission.ask(
+          'a',
+          review.title,
+          permission.signal,
+          review.outside,
+          review.detail,
+          review.shell
+        )
+      ).toBe(true)
+      permission.reviewed('a', scope.inspect, true, workroom)
+      const dirs = [folder, workroom]
+      if (kind === '다른 폴더 추가') {
+        dirs.push(join(base, '다른 곳'))
+      }
+      const request = directoryRequest(
+        kind === '다른 부름' ? 'b' : 'a',
+        dirs,
+        shellPrefix + args.command + (kind === '다른 명령' ? ' -Raw' : '')
+      )
+      const respond = (id: number) =>
+        permission.engineRequest(request, { id, signal: permission.signal })
+      const answer = await respond(7)
+      if (kind === '그대로') {
+        expect(answer.outcome).toEqual({ outcome: 'selected', optionId: 'once' })
+        expect(prompts).toBe(1)
+        expect((await respond(8)).outcome).toEqual({ outcome: 'selected', optionId: 'reject' })
+      } else {
+        expect(answer.outcome).toEqual({ outcome: 'selected', optionId: 'reject' })
+      }
+      expect(prompts).toBe(2)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  }
+)
 
 function answer(permission: SchoolCommandPermission): string {
   let body = ''

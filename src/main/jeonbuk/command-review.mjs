@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { codeWrites } from './command-code-writes.mjs'
 import { reviewCode } from './command-language.mjs'
 import { schoolCommandCopy } from './command-copy.mjs'
-import { emptiesFile, nativePaths, protectedPlace } from './command-scope.mjs'
+import { emptiesFile, nativePaths, outsideFolder, protectedPlace } from './command-scope.mjs'
 import { harmlessGit, knownValues, simplify } from './command-shell-known.mjs'
 import { followShell } from './command-shell-values.mjs'
 import { shellWrites } from './command-shell-writes.mjs'
@@ -571,6 +571,15 @@ export async function reviewOperation(
     decision: 'ask',
     deletion,
     outside,
+    shell:
+      scope.teacher && outside && tool === 'bash'
+        ? {
+            command: args.command,
+            paths: [...seen]
+              .filter(([path, check]) => check.reason === outsideFolder && check.path === path)
+              .map(([path]) => path)
+          }
+        : undefined,
     overwrite: { ...overwrite, targets: [...overwrite.targets] },
     ...schoolCommandCopy({ tool, args }, scope, {
       action,

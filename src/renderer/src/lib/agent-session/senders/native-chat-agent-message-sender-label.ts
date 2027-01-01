@@ -20,6 +20,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { pairedLabelParts } from '../../../../../shared/orchestration/mailbox/sender-address-name'
+import { schoolBotName } from '@/jeonbuk-ui/bot-name'
 import {
   structuredChatTabBySessionId,
   structuredChatWorkspacesBySessionId
@@ -283,7 +284,7 @@ export function useAgentMessageSenderName(
   if (systemLabel !== null) {
     return systemLabel
   }
-  return resolveAgentMessageSenderName({
+  const name = resolveAgentMessageSenderName({
     localChat: Boolean(chat.sessionId),
     // Keep the sender's saved name when its host's catalog has no matching bot.
     botName:
@@ -296,4 +297,5 @@ export function useAgentMessageSenderName(
     tabLabel: chat.tab?.label,
     address: sender.party.address
   })
+  return name && (sender.bot || bot) ? schoolBotName(name, sender.name) : name
 }

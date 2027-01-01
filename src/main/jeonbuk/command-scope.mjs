@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:p
 import { inside } from './locations.mjs'
 
 export const protectedPlace = '설정과 열쇠, 프로그램, 다른 봇의 폴더는 열거나 바꿀 수 없습니다.'
+export const outsideFolder = '작업 폴더 밖에 닿습니다'
 const network = /^[/\\]{2}/
 
 export async function emptiesFile(tool, args, paths, cwd, readScript) {
@@ -91,7 +92,7 @@ export function commandScope({
       return { deny: true, path }
     }
     if (!roots.some((base) => inside(base, path))) {
-      return { reason: '작업 폴더 밖에 닿습니다', path }
+      return { reason: outsideFolder, path }
     }
     if (links > 8) {
       return { reason: '연결된 폴더의 위치를 확인할 수 없습니다', path }

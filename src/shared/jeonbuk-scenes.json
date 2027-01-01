@@ -9,6 +9,7 @@
   "edit": true,
   "fill": true,
   "portableUpdate": true,
+  "installedUpdate": true,
   "standards": true,
   "simpleSettings": true
 }

@@ -4,6 +4,11 @@ import { sceneToolEnabled } from './scenes.mjs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+export const shellPrefix =
+  process.platform === 'win32'
+    ? "[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $PSDefaultParameterValues['*:Encoding']='utf8'; "
+    : ''
+
 export const allowed = [
   'school_history',
   'school_team',

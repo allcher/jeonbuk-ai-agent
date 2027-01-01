@@ -576,11 +576,16 @@ internal static class Portable
 
     static int Fail(string message)
     {
+        Notify(message);
+        return 2;
+    }
+
+    static void Notify(string message)
+    {
         if (Environment.GetEnvironmentVariable("ORCA_BACKGROUND_LAUNCH") == "1")
             Console.Error.WriteLine(message);
         else
             MessageBox.Show(message, Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
-        return 2;
     }
 
     [STAThread]
@@ -596,6 +601,18 @@ internal static class Portable
             try { workroom = Workroom(AppDomain.CurrentDomain.BaseDirectory); }
             catch (Exception) { return Fail("이 위치에서는 작업실 폴더를 만들거나 쓸 수 없습니다. " + MoveNotice); }
 #if SINGLE
+            int previous;
+            bool recovery = Int32.TryParse(Environment.GetEnvironmentVariable("JBAI_RECOVER_AFTER"), out previous);
+            Environment.SetEnvironmentVariable("JBAI_RECOVER_AFTER", null);
+            if (recovery && previous > 0)
+            {
+                try
+                {
+                    using (var process = Process.GetProcessById(previous))
+                        if (!process.WaitForExit(60000)) return Fail("쓰던 판을 닫은 뒤 다시 열어 주세요.");
+                }
+                catch (ArgumentException) { } // The previous app has already closed.
+            }
             Application.EnableVisualStyles();
             string dir = CachedProgram();
             if (dir == null) return 2;
@@ -613,7 +630,12 @@ internal static class Portable
             start.EnvironmentVariables["JBAI_PORTABLE"] = Assembly.GetExecutingAssembly().Location;
             string nonce = Guid.NewGuid().ToString("N");
             start.Arguments = (start.Arguments + " --jbai-launch=" + nonce).TrimStart();
-            using (var child = Process.Start(start)) return AfterStart(child, dir, nonce) ? 0 : 2;
+            using (var child = Process.Start(start))
+            {
+                if (!AfterStart(child, dir, nonce)) return 2;
+            }
+            if (recovery) Notify("새 판으로 바꾸지 못해 쓰던 판을 다시 열었습니다. 파일을 닫고 쓰기 가능한 폴더에서 다시 시도해 주세요.");
+            return 0;
 #else
             Process.Start(start);
             return 0;

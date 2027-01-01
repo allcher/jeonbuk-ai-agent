@@ -2,5 +2,7 @@
   "name": "전북AI에이전트(가제)",
   "fileName": "전북AI 에이전트",
   "shortName": "JeonbukClassroom",
+  "appId": "kr.jeonbukai.classroom.v02",
+  "repository": "allcher/jeonbuk-ai-agent",
   "version": "0.4.0"
 }

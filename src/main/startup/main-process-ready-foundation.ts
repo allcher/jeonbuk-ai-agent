@@ -1,4 +1,5 @@
 import { app, session } from 'electron'
+import { applySchoolDefaults } from '../jeonbuk/school-defaults'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { applyElectronProxySettings } from '../network/proxy-settings'
@@ -181,6 +182,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     migrated: profileState.migrated
   }
   const store = profileState.store
+  await applySchoolDefaults(profile.profileDirectory, store)
   state.store = store
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings

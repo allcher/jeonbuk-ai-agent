@@ -17,9 +17,15 @@ async function waitForExit(pid) {
   return false
 }
 
-function openLauncher(file) {
+function openLauncher(file, recovery = false) {
   return new Promise((resolve) => {
-    const child = spawn(file, [], { cwd: dirname(file), windowsHide: true, stdio: 'ignore' })
+    const child = spawn(file, [], {
+      cwd: dirname(file),
+      env: recovery ? { ...process.env, JBAI_RECOVER_AFTER: '0' } : process.env,
+      detached: true,
+      windowsHide: true,
+      stdio: 'ignore'
+    })
     child.once('error', () => resolve(false))
     child.once('exit', (code) => resolve(code === 0))
   })
@@ -31,9 +37,15 @@ async function swap(pid, launcher, pending, original, expected) {
     !/\.exe$/i.test(launcher) ||
     dirname(launcher) !== dirname(pending) ||
     !/^\.jbai-[0-9a-f-]{36}\.part$/.test(basename(pending)) ||
-    ![original, expected].every((s) => /^[a-f0-9]{64}$/.test(s)) ||
-    !(await waitForExit(Number(pid)))
+    ![original, expected].every((s) => /^[a-f0-9]{64}$/.test(s))
   ) {
+    return
+  }
+  if (process.send) {
+    process.send('ready')
+    process.disconnect()
+  }
+  if (!(await waitForExit(Number(pid)))) {
     return
   }
   const backup = `${pending}.previous`
@@ -75,7 +87,7 @@ async function swap(pid, launcher, pending, original, expected) {
     }
   }
   if ((await checksum(launcher)) === original) {
-    await openLauncher(launcher)
+    await openLauncher(launcher, true)
   }
 }
 

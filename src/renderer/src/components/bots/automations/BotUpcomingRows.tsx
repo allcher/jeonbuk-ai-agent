@@ -2,6 +2,7 @@
 // leading icon is the state (failed, can't run, running, paused), details sit in the hover card, and
 // Pause/Resume, Run now and the row's other commands show on hover or focus. Folded, only trouble stays.
 import { useLayoutEffect, useState } from 'react'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { botTarget } from '@/lib/bot-hosts'
 import {
   ArrowUpRight,
@@ -71,12 +72,14 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
     uiDateTimeFormat(options).format(date)
   )
   const toggle = pauseResume(t, setting.on, (on) => updateBotReporting(bot, { tidyUp: { on } }))
+  const title = t('bots.upcoming.tidyUp', 'Tidy memory')
+  const showPaused = jeonbukUI && !setting.on && rowState
   return (
     <BotPanelRow
       rowKey="tidy-up"
       icon={<BotRowStateIcon state={rowState} kind={<Moon className={ICON} />} />}
-      title={t('bots.upcoming.tidyUp', 'Tidy memory')}
-      state={rowState?.label}
+      title={showPaused ? `${title} · ${showPaused.label}` : title}
+      state={showPaused ? undefined : rowState?.label}
       dimmed={rowState !== null}
       card={{
         state: rowState,

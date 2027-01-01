@@ -1,4 +1,9 @@
 import { useId, useState } from 'react'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import {
+  NOTIFICATION_CARD_STACK_HEIGHT_VAR,
+  SCHOOL_NOTIFICATION_TOP
+} from '@/lib/notifications/notification-card-stack-height'
 import { AlertCircle, CheckCircle2, ChevronDown, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
@@ -192,7 +197,19 @@ export function NativeChatResumeToast({
         )}
       </div>
       {hasList && (
-        <div id={listId} hidden={!expanded}>
+        <div
+          id={listId}
+          hidden={!expanded}
+          className={jeonbukUI ? 'scrollbar-sleek overflow-y-auto' : undefined}
+          style={
+            jeonbukUI
+              ? {
+                  // Allow for the heading, composer and status bar even with an update card above us.
+                  maxHeight: `max(3rem, calc(100vh - ${SCHOOL_NOTIFICATION_TOP} - 13rem - var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px)))`
+                }
+              : undefined
+          }
+        >
           {/* Mounted only while open, so a closed report over hundreds of agents renders no rows. */}
           {expanded && (
             <NativeChatResumeToastList

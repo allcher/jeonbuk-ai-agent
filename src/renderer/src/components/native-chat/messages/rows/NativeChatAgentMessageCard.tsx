@@ -1,4 +1,5 @@
 import { useContext, useMemo } from 'react'
+import { schoolFoldedMail, schoolMailView } from '@/jeonbuk-ui/mail-preview'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { ListTodo, SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -102,7 +103,10 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
   const target = owner?.target ?? runtimeContext?.target
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const folded = useMemo(
-    () => (unfoldedForFind ? null : foldedMailCard(message.blocks, from, message.shortened)),
+    () =>
+      unfoldedForFind
+        ? null
+        : schoolFoldedMail(foldedMailCard(message.blocks, from, message.shortened)),
     [message.blocks, from, message.shortened, unfoldedForFind]
   )
   if (folded) {
@@ -135,9 +139,10 @@ function SingleAgentMessageCard({
 }): React.JSX.Element {
   const t = useTranslate()
   // A sender's status change redraws the row; the body's text and first line are read once per body.
+  const mail = useMemo(() => schoolMailView(message, from), [message, from])
   const text = useMemo(
-    () => agentMessageTranscriptText(message.blocks, from, message.shortened),
-    [message.blocks, from, message.shortened]
+    () => mail?.body ?? agentMessageTranscriptText(message.blocks, from, message.shortened),
+    [mail, message.blocks, from, message.shortened]
   )
   const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
   const sender = agentMessagePrimarySender(from)
@@ -154,7 +159,10 @@ function SingleAgentMessageCard({
   const words = agentMessageRowLead(heading, t)
   const items = message.agentStartItems ?? []
   const forItems = t('components.native-chat.agentMessage.row.forItems', 'for')
-  const preview = useMemo(() => agentMessagePreviewLine(text), [text])
+  const preview = useMemo(
+    () => (mail ? { line: mail.subject, more: true } : agentMessagePreviewLine(text)),
+    [mail, text]
+  )
   const senderName = useAgentMessageSenderName(sender, worktreeId, target, senderDispatchId)
   const label = foldedMailSenderLabel(sender, senderName, agentMessageRowFallback(heading, t))
   const title = agentMessageHeadingNamesRecipient(heading)

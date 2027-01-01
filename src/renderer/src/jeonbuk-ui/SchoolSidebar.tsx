@@ -4,7 +4,7 @@ import { StandardsCard } from './StandardsCard'
 import { SortingCard } from './SortingCard'
 import { roomActionEvent } from './room-actions'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FolderPlus, Pencil, TriangleAlert } from 'lucide-react'
 import { schoolAssistant } from '#shared/jeonbuk'
 import { useBotHomeWorkers } from '@/components/bots/sidebar/ordering/use-bot-sidebar-arrangement'
@@ -21,11 +21,52 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBots, useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWindowWidth } from '@/components/right-sidebar/layout/use-window-width'
+import {
+  RIGHT_SIDEBAR_MIN_NON_SIDEBAR_AREA,
+  RIGHT_SIDEBAR_MIN_WIDTH,
+  selectRightSidebarOccupiedWidth
+} from '@/components/right-sidebar/layout/right-sidebar-width'
 import { useSchoolFolders, matchListNames, school, messageOf } from './use-school-folders'
 
 const groups: never[] = []
 type SchoolFolders = ReturnType<typeof useSchoolFolders>
+
+function useSchoolSidebarFit() {
+  const width = useWindowWidth()
+  const occupied = useAppStoreFields(
+    [
+      'settings',
+      'appRailIntroStage',
+      'appRailPreview',
+      'activeView',
+      'sidebarOpen',
+      'sidebarWidth',
+      'activityBarPosition'
+    ],
+    selectRightSidebarOccupiedWidth
+  )
+  const left = useAppStoreKey('sidebarOpen')
+  const right = useAppStoreKey('rightSidebarOpen')
+  const wasRightOpen = useRef(right)
+  useLayoutEffect(() => {
+    const openedRight = !wasRightOpen.current && right
+    wasRightOpen.current = right
+    if (
+      left &&
+      right &&
+      width !== null &&
+      width - occupied < RIGHT_SIDEBAR_MIN_NON_SIDEBAR_AREA + RIGHT_SIDEBAR_MIN_WIDTH
+    ) {
+      if (openedRight) {
+        appStoreActions.setSidebarOpen(false)
+      } else {
+        appStoreActions.setRightSidebarOpen(false)
+      }
+    }
+  }, [left, right, width, occupied])
+}
 
 function openRoom(bot: Bot, assistant: boolean, onOpen: () => void) {
   openBotFromSidebar(bot, () => {
@@ -139,6 +180,7 @@ function RoomRow({
 }
 
 export function SchoolSidebar({ onOpen }: { onOpen: () => void }) {
+  useSchoolSidebarFit()
   const ready = useAppStoreKey('persistedUIReady')
   const sessionReady = useAppStoreKey('workspaceSessionReady')
   const active = useAppStoreKey('activeWorktreeId')

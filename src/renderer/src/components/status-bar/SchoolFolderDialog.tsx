@@ -153,7 +153,7 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
           }
         }}
       >
-        <DialogContent size="form" busy={busy}>
+        <DialogContent size="form" busy={busy} initialFocus={deleting ? 'cancel' : undefined}>
           <DialogHeader>
             <DialogTitle className="break-words">
               {change?.action === 'move'
@@ -199,7 +199,12 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
             )}
           </div>
           <div className="flex justify-end gap-2">
-            <Button disabled={busy} variant="outline" onClick={() => void run('deny', change?.id)}>
+            <Button
+              data-dialog-cancel={deleting || undefined}
+              disabled={busy}
+              variant="outline"
+              onClick={() => void run('deny', change?.id)}
+            >
               {deleting ? '그만두기' : '아니요'}
             </Button>
             <Button disabled={busy} onClick={() => void run('allow', change?.id)}>

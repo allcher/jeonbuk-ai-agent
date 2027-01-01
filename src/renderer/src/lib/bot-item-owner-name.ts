@@ -1,5 +1,6 @@
 // Per-bot primitive owner-name selector for desktop item-answer cards and settled item notes.
 import { useCallback, useContext, useSyncExternalStore } from 'react'
+import { schoolBotName } from '@/jeonbuk-ui/bot-name'
 import type { Bot } from '../../../shared/bot-types'
 import {
   resolveBotItemOwnerName,
@@ -119,5 +120,6 @@ export function useBotItemOwnerName(
   )
   const read = (): string | null =>
     owner ? resolveBotItemOwnerName(owner, hostBotName(hostId, owner.botId)) : null
-  return useSyncExternalStore(subscribe, read, read)
+  const name = useSyncExternalStore(subscribe, read, read)
+  return name ? schoolBotName(name, owner?.name) : null
 }

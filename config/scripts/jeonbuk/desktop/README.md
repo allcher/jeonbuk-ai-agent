@@ -2,7 +2,7 @@
 
 화면에 보이는 이름은 `src/shared/jeonbuk-product.json`의 `name`만 바꾼다. 내려받는 파일의 `fileName`, 안쪽 실행 파일의 `shortName`, 앱 식별자와 개인 자료 경로는 유지한다. 바꾼 뒤 메인, 프리로드, 화면까지 새로 빌드한다. 교사용 읽어주세요와 소개글은 배포 폴더에 만들고, 표준 내려받기 파일 이름에는 판 번호를 넣지 않는다.
 
-Windows x64에서만 만든다. 원본 Orca의 업데이트 설정과 파일 연결을 가져오지 않도록 별도 설치 스크립트를 사용한다. 설치 및 실행에 전북AI 키 파일은 필요 없다. 첫 실행 후 교사가 앱 안에서 자기 키를 입력한다.
+Windows x64에서만 만든다. 설치 및 실행에 전북AI 키 파일은 필요 없다. 첫 실행 후 교사가 앱 안에서 자기 키를 입력한다.
 
 ## 만들기
 
@@ -21,8 +21,28 @@ python config/scripts/jeonbuk/desktop/portable.py "방금 만든 배포 폴더" 
 node config/scripts/jeonbuk/desktop/installer.mjs "방금 만든 배포 폴더" "설치 준비물 폴더" --prepare-only
 ```
 
-4. 설치 파일을 별도로 만들 때만 --prepare-only 대신 "7za.exe" "makensis.exe" 절대 경로 둘을 준다. 7zip-bin 5.2.0의 64비트 도구와 Nsis7z 및 WinShell이 포함된 electron-builder NSIS 3.12 묶음을 사용한다. 배포 폴더와 결과 폴더는 서로 다른 새 경로여야 한다.
-5. 설치 파일 안에서 7z 데이터를 다시 읽어 푼 뒤 모든 파일의 이름과 SHA-256을 빌드와 대조한다. `verified.json`과 `hashes.json`을 확인하고 `extracted`의 앱으로 시험한다. 이 검사는 설치 프로그램을 실행하지 않는다.
+4. 위 명령은 휴대판을 만든다. 마지막 줄의 `installer.mjs`는 이전 시험판의 설치 준비물만 확인한다. 새 설치판은 아래 절차를 사용한다.
+
+## 설치판을 실행하지 않고 묶기
+
+위 3번에서 화면 빌드까지 한 뒤 같은 환경에서 아래 명령을 사용한다. `ELECTRON_BUILDER_7ZIP_PATH`에는 7zip-bin 5.2.0의 x64 7za.exe, `ELECTRON_BUILDER_NSIS_DIR`에는 NSIS 3.12 묶음에서 Bin과 Plugins가 있는 windows 폴더의 절대 경로를 지정한다. 준비물과 결과물은 각각 새 폴더에 둔다.
+
+```powershell
+node config/scripts/jeonbuk/desktop/stage.cjs "새 설치판 준비 폴더" "Node 라이선스 파일" --installed
+node config/scripts/jeonbuk/desktop/installed-build.cjs "설치판 준비 폴더" "새 결과 폴더"
+node config/scripts/jeonbuk/desktop/installed-check.cjs "설치판 준비 폴더" "결과 폴더"
+```
+
+기존 electron-builder의 NSIS 설정과 위치 선택 화면을 쓴다. app-builder-lib 26.15.3의 기본 Windows 빌드가 중간 실행 파일을 켜는 단계는 같은 도구의 UninstallerReader로 바꿨다. 검사에서 완성된 설치 파일 안의 설치·제거 명령과 문자열을 꺼내고, 본체 압축 파일과 배포 목록의 해시를 대조한다. 결과는 `audit` 폴더에 남는다. 설치 파일이나 제거기를 실행하지 않는다.
+
+설치판은 서명이 없다. `dist` 폴더에서 함께 만든 `latest.yml`과 `jeonbuk-ai-agent-setup.exe`가 한 쌍이다. 공개 전에는 별도 검토가 필요하다. 설치판에서만 electron-updater가 해당 저장소의 정식 버전을 확인한다. 받기와 다시 켜기는 각각 선생님이 누를 때만 한다. 이 기능은 `installedUpdate`로 끌 수 있다.
+
+비교 도구는 Windows에서 Python과 psutil을 사용한다. 옛 프로그램의 파일 내용이나 대화를 읽지 않고 사용자 PATH와 주소 연결은 길이와 지문만 기록한다. 아래 둘째 명령은 앞뒤를 잰 시간만큼 한 번 더 기다렸다가 평소에도 변하는 항목을 표시한다. 두 구간 모두 바뀐 값은 직접 확인한다.
+
+```powershell
+python -X utf8 -I config/scripts/jeonbuk/desktop/compare-orca.py "앞.json"
+python -X utf8 -I config/scripts/jeonbuk/desktop/compare-orca.py "결과.json" --before "앞.json"
+```
 
 ## 단일 실행 파일 업데이트
 
@@ -34,7 +54,7 @@ node config/scripts/jeonbuk/desktop/installer.mjs "방금 만든 배포 폴더" 
 
 ## 확인할 것
 
-- 설치는 현재 사용자만 대상으로 하며 프로그램은 `%LOCALAPPDATA%\Programs\JeonbukClassroom02`, 설정과 대화는 `%LOCALAPPDATA%\JeonbukClassroom02`에 둔다. 제거해도 대화와 키가 남는다.
+- 설치는 현재 사용자만 대상으로 하며 기본 위치는 `%LOCALAPPDATA%\Programs\JeonbukClassroomApp`이다. 두 판 모두 `%LOCALAPPDATA%\JeonbukClassroom02\profile`에서 같은 단일 실행 잠금을 쓴다. 제거해도 작업실과 대화, 설정, 키가 남는다. 공용 PC라면 먼저 앱 안에서 키를 지운다.
 - 실제 계정에서 설치 시험을 하지 않는다. 배경 실행 때는 별도 임시 경로에 빈 사용자 폴더를 만들고 `LOCALAPPDATA`도 그곳으로 바꾼다. 화면 검사는 숨긴 창의 CDP로 진행한다.
 - 비어 있는 PATH에서 키 입력 전 화면과 개인정보 안내, 폴더 추가, 한글 문서와 퀴즈 만들기, 비서의 쪽지, 정리와 되돌리기를 확인한다. 전북AI 외부 통신 여부와 메모리 사용량을 10분 이상 기록한다.
 - 설치 파일 및 풀린 파일에 개인정보, 시험 자료, 빌드 PC 경로, 키가 들어갔는지 검사하고 건수만 남긴다. 가짜 쇼핑몰은 배포판에서 사용할 수 없다.

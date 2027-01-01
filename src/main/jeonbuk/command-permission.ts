@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto'
+import { lstat, realpath } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { isPlainRecord } from '../../shared/validation/plain-record'
 import type { ToolCallUpdate } from '../acp/generated/acp-protocol.generated'
 import { answerLocally } from './tools/answer'
 import { answerChat } from './chat-wire.mjs'
 import { inside } from './locations.mjs'
+import { outsideFolder } from './command-scope.mjs'
+import { shellPrefix } from './environment.mjs'
 import {
   answerAcpPermission,
   type AcpPermissionHandler
@@ -13,6 +16,30 @@ import {
 
 function absolutePath(value: unknown): value is string {
   return typeof value === 'string' && isAbsolute(value) && !/[\0*?]/.test(value)
+}
+
+type OutsideShell = { command: string; paths: string[] }
+
+// A file operand becomes its parent directory in OpenCode's one-command request.
+async function coveredByShell(shell: OutsideShell, path: string): Promise<boolean> {
+  const folder = basename(path) === '*' ? dirname(path) : path
+  for (const target of shell.paths) {
+    if (!absolutePath(target) || (target !== folder && dirname(target) !== folder)) {
+      continue
+    }
+    try {
+      const info = await lstat(target)
+      if (
+        (target === folder ? info.isDirectory() : info.isFile() && info.nlink === 1) &&
+        (await realpath(target)) === target
+      ) {
+        return true
+      }
+    } catch {
+      return false
+    }
+  }
+  return false
 }
 
 // OpenCode 1.19.6 does not send the permission name over ACP. Only its external_directory
@@ -66,10 +93,10 @@ export class SchoolCommandPermission {
   private readonly files = new Set<string>()
   private readonly overwritten = new Set<string>()
   private bulkApproval?: Promise<boolean>
-  private readonly approved = new Set<string>()
+  private readonly approved = new Map<string, OutsideShell | undefined>()
   private readonly directories = new Map<
     string,
-    (path: string) => Promise<{ deny?: boolean; reason?: string }>
+    (path: string, command?: string) => Promise<{ deny?: boolean; reason?: string }>
   >()
 
   constructor(
@@ -177,13 +204,26 @@ export class SchoolCommandPermission {
   ): void {
     if (callId && !this.stopped) {
       if (this.teacher) {
+        const shell = needsApproval && this.approved.get(callId)
         const allowed = this.approved.delete(callId)
         if (needsApproval && !allowed) {
           this.directories.delete(callId)
           return
         }
-        this.directories.set(callId, async (path) => {
+        this.directories.set(callId, async (path, command) => {
           const result = await inspect(path)
+          if (shell && command !== shellPrefix + shell.command && !result.deny) {
+            return { reason: '처음 확인한 명령과 다릅니다' }
+          }
+          if (
+            shell &&
+            !result.deny &&
+            result.reason === outsideFolder &&
+            result.path === path &&
+            (await coveredByShell(shell, path))
+          ) {
+            return {}
+          }
           // The private bot home is readable too, but it is not a workroom directory.
           if (
             !result.deny &&
@@ -205,7 +245,8 @@ export class SchoolCommandPermission {
     title: string,
     signal: AbortSignal,
     outside = false,
-    detail?: { label: string; text: string; deletion?: boolean }
+    detail?: { label: string; text: string; deletion?: boolean },
+    shell?: OutsideShell
   ): Promise<boolean> {
     if (this.stopped || !this.sessionId || signal.aborted) {
       return false
@@ -217,10 +258,15 @@ export class SchoolCommandPermission {
         sessionId: this.sessionId,
         _meta: { 'jeonbuk/confirm': true, ...(detail && { 'jeonbuk/detail': detail }) },
         toolCall: { toolCallId: callId || id, title },
-        options: [
-          { optionId: 'once', kind: 'allow_once', name: deleting ? '지우기' : '한 번 허락' },
-          { optionId: 'deny', kind: 'reject_once', name: deleting ? '그만두기' : '거절' }
-        ]
+        options: deleting
+          ? [
+              { optionId: 'deny', kind: 'reject_once', name: '그만두기' },
+              { optionId: 'once', kind: 'allow_once', name: '지우기' }
+            ]
+          : [
+              { optionId: 'once', kind: 'allow_once', name: '한 번 허락' },
+              { optionId: 'deny', kind: 'reject_once', name: '거절' }
+            ]
       },
       { id, signal },
       this.request,
@@ -235,7 +281,7 @@ export class SchoolCommandPermission {
       return false
     }
     if (callId) {
-      this.approved.add(callId)
+      this.approved.set(callId, outside ? shell : undefined)
     }
     return true
   }
@@ -263,9 +309,12 @@ export class SchoolCommandPermission {
         return { outcome: { outcome: 'cancelled' } }
       }
       let outside = false
+      const input = request.toolCall.rawInput
+      const command =
+        isPlainRecord(input) && typeof input.command === 'string' ? input.command : undefined
       if (inspect && paths) {
         for (const path of paths) {
-          const target = await inspect(path)
+          const target = await inspect(path, command)
           if (turn.aborted || this.stopped || context.signal.aborted) {
             return { outcome: { outcome: 'cancelled' } }
           }
@@ -279,9 +328,6 @@ export class SchoolCommandPermission {
           return { outcome: { outcome: 'selected', optionId: once.optionId } }
         }
       }
-      const input = request.toolCall.rawInput
-      const command =
-        isPlainRecord(input) && typeof input.command === 'string' ? input.command : undefined
       const label = command ? '명령 실행' : paths ? '폴더 접근' : '작업 요청'
       const question = command
         ? '파일을 다루는 명령을 실행하려고 합니다.'

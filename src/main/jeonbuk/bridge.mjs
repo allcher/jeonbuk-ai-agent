@@ -284,7 +284,7 @@ export async function startBridge({
     }
     if (
       review.decision === 'ask' &&
-      !(await permission.ask(body.callID, title, turn, review.outside, detail))
+      !(await permission.ask(body.callID, title, turn, review.outside, detail, review.shell))
     ) {
       return stopMessage
     }
