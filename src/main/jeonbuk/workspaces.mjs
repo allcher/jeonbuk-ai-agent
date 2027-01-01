@@ -6,7 +6,7 @@ import { createSorting } from './intake.mjs'
 import { scenes } from './scenes.mjs'
 import { commandRoot } from './command-backup.mjs'
 import { createCommandKeeper } from './command-keeper.mjs'
-import { hwpxEditState, runHwpxTool, undoHwpxEdit } from './hwpx-tools.mjs'
+import { hwpxEditState, runHwpxTurn, undoHwpxEdit } from './hwpx-tools.mjs'
 import { schoolWorkroom } from './workroom-root.mjs'
 import { createDelegations } from './delegation.mjs'
 import { createPictureStudio } from './picture-studio.mjs'
@@ -397,22 +397,21 @@ export function createWorkspaces({
     }
     switch (tool) {
       case 'school_hwpx_find':
-      case 'school_hwpx_edit':
+      case 'school_hwpx_edit': {
         if (!teacher || !scenes.edit) {
           throw new Error('이 대화에서는 한글 문서를 고칠 수 없습니다.')
         }
-        return runHwpxTool({
+        const context = { turn: current ?? signal, commands, run, permitted, record }
+        return runHwpxTurn(context, {
           repo: hwpxRepo,
           tool,
           root,
           row,
           args,
           parts,
-          run,
-          permitted,
-          record,
           signal: requestSignal ?? signal
         })
+      }
       case 'school_image': {
         if (!pictures) {
           throw new Error('그림 기능을 준비하지 못했습니다. 앱을 다시 열어 주세요.')

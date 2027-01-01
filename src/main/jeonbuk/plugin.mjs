@@ -1,7 +1,7 @@
 import { classroomGuide } from './guide.mjs'
 import { enabledClassroomTools } from './scenes.mjs'
 import { documentFonts } from './hwpx-fonts.mjs'
-import { hwpxTools } from './hwpx-plugin.mjs'
+import { editReply, hwpxTools } from './hwpx-plugin.mjs'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -99,6 +99,12 @@ async function request(tool, args, signal) {
   if (!res.ok) {
     const issue = await res.json().catch(() => null)
     throw new Error(issue?.error ?? denied)
+  }
+  if (tool === 'school_hwpx_edit' || tool === 'school_hwpx_find') {
+    const result = await res.json()
+    return tool === 'school_hwpx_edit' || result.status === 'stopped'
+      ? editReply(result)
+      : JSON.stringify(result)
   }
   if (tool === 'school_move' && Array.isArray(args.choices)) {
     const result = await res.json()

@@ -36,22 +36,142 @@ function analyze(repo, data, signal) {
   })
 }
 
-export async function runHwpxTool({
-  repo,
-  tool,
-  root,
-  row,
-  args,
-  parts,
-  run,
-  permitted,
-  record,
-  signal
-}) {
+const attempts = new WeakMap()
+
+// Resolve old-style ordinals against the most recent list shown for this document.
+function withLastList(args, parts, last) {
+  if (!last || args.tokens !== undefined) {
+    return args
+  }
+  const hits = last.filter(
+    (m) =>
+      m.name === args.name &&
+      m.folders.length === parts.length &&
+      m.folders.every((name, i) => name === parts[i]) &&
+      !m.readOnly
+  )
+  if (!hits.length || (args.revision !== undefined && args.revision !== hits[0].revision)) {
+    return args
+  }
+  const position = (n) => (Number.isSafeInteger(n) && n > 0 ? (hits[n - 1]?.occurrence ?? n) : n)
+  return {
+    ...args,
+    revision: hits[0].revision,
+    occurrence: position(args.occurrence),
+    occurrences: Array.isArray(args.occurrences) ? args.occurrences.map(position) : args.occurrences
+  }
+}
+
+function refused(state, reason, message) {
+  const count = (state.refusals.get(reason) ?? 0) + 1
+  state.refusals.set(reason, count)
+  if (count >= 2) {
+    state.stop = message
+  }
+}
+
+function remember(state, matches) {
+  state.last = matches
+  for (const hit of matches ?? []) {
+    if (hit.token && !hit.readOnly) {
+      state.issued.set(hit.token, hit.token)
+    }
+  }
+}
+
+async function attempt(options, state) {
+  const { tool, args, parts, commands } = options
+  if (state.stop) {
+    commands?.refuse?.(state.stop)
+    return {
+      status: 'stopped',
+      notice: `더 고치지 말고 선생님께 다음 내용을 전하세요. ${state.stop}`
+    }
+  }
+  if (tool === 'school_hwpx_find') {
+    const found = await runHwpxTool(options)
+    remember(state, found.matches)
+    return found
+  }
+  const file = JSON.stringify([...parts, args.name])
+  const numbered = args.occurrence !== undefined || args.occurrences !== undefined
+  const input = numbered && state.originals.has(file) ? args : withLastList(args, parts, state.last)
+  let result
+  try {
+    result = await runHwpxTool({ ...options, args: input }, state, file)
+  } catch (error) {
+    refused(
+      state,
+      error.message,
+      '같은 오류가 두 번 나서 문서 수정을 멈췄습니다. 고칠 글과 위치를 확인해 주세요.'
+    )
+    throw error
+  }
+  if (result.status === 'changed') {
+    state.last = undefined
+    state.refusals.clear()
+  } else if (result.status !== 'declined') {
+    const { name, folders, revision } = result
+    remember(
+      state,
+      result.matches?.map((match) => ({ ...match, name, folders, revision }))
+    )
+    const reason =
+      {
+        missing: '문서에서 고칠 글을 찾지 못했습니다.',
+        stale: '선택한 자리의 글이나 번호표가 달라졌습니다.',
+        readOnly: '옛 한글 문서는 읽기만 됩니다.'
+      }[result.status] ?? '고칠 글과 선택한 자리가 맞지 않습니다.'
+    const target = args.name.replace(/\.hwpx?$/i, '')
+    refused(
+      state,
+      result.notice,
+      `‘${target}’에서 ${reason} 두 번 확인해 수정을 멈췄습니다. 고칠 곳의 제목과 원문을 알려 주세요.`
+    )
+  }
+  return result
+}
+
+export function runHwpxTurn(context, options) {
+  const { turn } = context
+  let state = attempts.get(turn)
+  if (!state) {
+    state = {
+      refusals: new Map(),
+      originals: new Map(),
+      issued: new Map(),
+      queue: Promise.resolve()
+    }
+    attempts.set(turn, state)
+  }
+  const result = state.queue.then(() => attempt({ ...options, ...context }, state))
+  state.queue = result.then(
+    () => {},
+    () => {}
+  )
+  return result
+}
+
+async function runHwpxTool(
+  { repo, tool, root, row, args, parts, run, permitted, record, signal },
+  state,
+  file
+) {
   checkRoom(root)
   const verified = await run('verify')
   checkRoom(verified)
-  const { result, change } = await analyze(repo, { tool, root: verified, parts, args }, signal)
+  const { result, change, issued } = await analyze(
+    repo,
+    {
+      tool,
+      root: verified,
+      parts,
+      args,
+      issued: state?.issued,
+      original: state?.originals.get(file)
+    },
+    signal
+  )
   signal.throwIfAborted()
   if (!change) {
     return result
@@ -85,6 +205,10 @@ export async function runHwpxTool({
   }
   // The existing replace operation uses the same keepOriginal store as command backups.
   await record('apply', '고침', change)
+  if (!state.originals.has(file)) {
+    state.originals.set(file, change.hash)
+  }
+  state.issued = issued
   return result
 }
 

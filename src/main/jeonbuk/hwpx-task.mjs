@@ -86,7 +86,7 @@ function findFiles(root, parts, word) {
         const file = documentPath(root, category, name)
         const bytes = readBytes(file)
         const old = /\.hwp$/i.test(name)
-        const result = old ? legacyMatches(file, bytes, word) : findHwpx(bytes, word)
+        const result = old ? legacyMatches(file, bytes, word) : findHwpx(bytes, word, file)
         lineCount += result.lineCount
         total += result.total
         for (const hit of result.matches) {
@@ -118,7 +118,7 @@ function findFiles(root, parts, word) {
   }
 }
 
-function prepare(root, parts, args) {
+function prepare({ root, parts, args, issued, original }) {
   const { name } = args
   segment(name)
   if (/\.hwp$/i.test(name)) {
@@ -129,12 +129,15 @@ function prepare(root, parts, args) {
   }
   const file = documentPath(root, parts, name)
   const input = readBytes(file)
-  const { bytes, ...result } = editHwpx(input, args)
+  const hash = createHash('sha256').update(input).digest('hex')
+  const shifted = original !== undefined && original !== hash
+  const { bytes, ...result } = editHwpx(input, args, file, { issued, shifted })
   if (!bytes) {
     return { result: { name, folders: parts, ...result } }
   }
   const id = randomUUID()
   return {
+    issued,
     result: { kind: 'hwpx-edit', name, folders: parts, ...result, undoId: `hwpx:${id}` },
     change: {
       id,
@@ -142,7 +145,7 @@ function prepare(root, parts, args) {
       name,
       category: parts,
       action: 'replace',
-      hash: createHash('sha256').update(input).digest('hex'),
+      hash,
       after: documentText(file, bytes),
       output: bytes
     }
@@ -154,7 +157,7 @@ try {
   const value =
     tool === 'school_hwpx_find'
       ? { result: findFiles(root, parts, args.word) }
-      : prepare(root, parts, args)
+      : prepare(workerData)
   parentPort.postMessage(value)
 } catch (error) {
   parentPort.postMessage({ error: explain(error) })

@@ -2,8 +2,11 @@ import sax from 'sax'
 import { createHash } from 'node:crypto'
 import { hwpxArchive } from './hwpx-zip.mjs'
 import { headingStyles, labelLines, labelsFor } from './hwpx-labels.mjs'
+import { maxText, moveTokens, placeToken, uniqueOverlap } from './hwpx-positions.mjs'
 
 const preview = 'Preview/PrvText.txt'
+// An occurrence carries a 1-based document offset and four digits for the matched length.
+const positionScale = 10000
 const symbols = { amp: '&', lt: '<', gt: '>', apos: "'", quot: '"' }
 const entity = /&(amp|lt|gt|apos|quot|#x[\da-fA-F]+|#\d+);/g
 const badXml = '한글 문서의 글자 위치를 확인할 수 없습니다. 원본은 그대로 두었습니다.'
@@ -40,6 +43,7 @@ function readSection(bytes, name, styles) {
   const parser = sax.parser(true, { xmlns: true, strictEntities: true })
   const stack = []
   const groups = []
+  let paragraphs = 0
   let group
   function fragment(start, end, { para, font }) {
     if (end <= start) {
@@ -59,7 +63,7 @@ function readSection(bytes, name, styles) {
       }
     }
     if (!group || group.para !== para) {
-      group = { para, line: para.line, text: '', pieces: [] }
+      group = { para, part: para.parts++, line: para.line, text: '', pieces: [] }
       groups.push(group)
     }
     group.pieces.push({ raw, start, at: group.text.length, end: group.text.length + text.length })
@@ -106,6 +110,9 @@ function readSection(bytes, name, styles) {
     if (local === 'p') {
       frame.para = {
         name,
+        number: ++paragraphs,
+        id: tag.attributes.id?.value,
+        parts: 0,
         line: {
           text: '',
           bold: true,
@@ -152,14 +159,14 @@ function readSection(bytes, name, styles) {
   } catch {
     throw new Error(badXml)
   }
-  return { xml, groups }
+  return { xml, groups, paragraphs }
 }
 
 function validText(value, empty = false) {
   if (
     typeof value !== 'string' ||
     (!empty && !value.trim()) ||
-    value.length > 2000 ||
+    value.length > maxText ||
     !value.isWellFormed() ||
     /[\p{Cc}\uFFFE\uFFFF]/u.test(value)
   ) {
@@ -182,6 +189,7 @@ function nearby(groups, index, at, length, foundLines) {
   const row = para.row !== undefined
   return {
     context: here,
+    startInContext: Math.min(at, 45),
     ...(neighbor(left) && (row || at < 45) ? { previousLine: left.text.slice(-32) } : {}),
     ...(neighbor(right) && (row || text.length - end < 45)
       ? { nextLine: right.text.slice(0, 32) }
@@ -189,18 +197,45 @@ function nearby(groups, index, at, length, foundLines) {
   }
 }
 
-function find(archive, word, requested = new Set()) {
+function find(archive, word, document, numbers = [], tokens = []) {
   validText(word)
   const styles = headingStyles(archive)
+  const pending = numbers.toSorted((a, b) => b - a)
+  const byParagraph = Map.groupBy(tokens, (token) => Number(token.split('.', 1)[0]))
+  let verified = 0
   const matches = []
+  let offset = 1
   let total = 0
   let lineCount = 0
   for (const name of archive.sections) {
     const section = readSection(archive.read(name), name, styles)
+    section.document = document
     labelLines(section.groups)
     const foundLines = new Set()
     const first = matches.length
     for (const [index, group] of section.groups.entries()) {
+      const base = offset
+      offset += group.text.length + 1
+      const targets = new Set()
+      for (const token of byParagraph.get(group.para.number) ?? []) {
+        const [, part, start, length] = token.split('.').map(Number)
+        if (part !== group.part || placeToken(section, group, start, length) !== token) {
+          continue
+        }
+        verified++
+        const at = uniqueOverlap(group.text, word, start, start + length)
+        if (at !== undefined) {
+          targets.add(at)
+        }
+      }
+      while (pending.length && Math.floor(pending.at(-1) / positionScale) < offset) {
+        const position = pending.pop()
+        const start = Math.floor(position / positionScale) - base
+        const at = uniqueOverlap(group.text, word, start, start + (position % positionScale))
+        if (at !== undefined) {
+          targets.add(at)
+        }
+      }
       let from = 0
       while (from < group.text.length) {
         const at = group.text.indexOf(word, from)
@@ -209,17 +244,26 @@ function find(archive, word, requested = new Set()) {
         }
         total++
         foundLines.add(group.line)
-        if (matches.length < 100 || requested.has(total)) {
+        const selected = targets.has(at)
+        if (matches.length < 100 || selected) {
           const { inTable, header } = group.para
           matches.push({
             group,
             at,
             section,
             index,
-            info: { occurrence: total, inTable, header, ...labelsFor(group) }
+            selected,
+            order: total,
+            info: {
+              occurrence: (base + at) * positionScale + word.length,
+              token: placeToken(section, group, at, word.length),
+              inTable,
+              header,
+              ...labelsFor(group)
+            }
           })
         }
-        from = at + word.length
+        from = at + 1
       }
     }
     for (const { index, at, info } of matches.slice(first)) {
@@ -227,19 +271,19 @@ function find(archive, word, requested = new Set()) {
     }
     lineCount += foundLines.size
   }
-  return { matches, total, lineCount }
+  return { matches, total, lineCount, verified }
 }
 
-function searchRevision(input, word) {
-  return createHash('sha256').update(input).update('\0').update(word).digest('hex').slice(0, 24)
+function searchRevision(input) {
+  return createHash('sha256').update(input).digest('hex').slice(0, 24)
 }
 
-export function findHwpx(input, word) {
-  const { matches, total, lineCount } = find(hwpxArchive(input), word)
+export function findHwpx(input, word, document = '') {
+  const { matches, total, lineCount } = find(hwpxArchive(input), word, document)
   return {
     total,
     lineCount,
-    revision: searchRevision(input, word),
+    revision: searchRevision(input),
     matches: matches.map((match) => match.info)
   }
 }
@@ -283,7 +327,7 @@ function textEdits({ group, at }, before, after) {
 }
 
 // All offsets belong to the original XML, including the cache shared by runs in one paragraph.
-function replaceSection(section, selected, before, after, notices) {
+function replaceSection(section, selected, before, after, notices, issued) {
   const changes = []
   const caches = new Set()
   const expected = new Map()
@@ -323,6 +367,7 @@ function replaceSection(section, selected, before, after, notices) {
   if (checked.groups.map((g) => g.text).join('') !== text) {
     throw new Error(badXml)
   }
+  moveTokens(issued, selected, expected, before, after)
   return bytes
 }
 
@@ -404,74 +449,101 @@ function updatePreview(archive, changes, before, after, selected, total) {
   changes.set(preview, Buffer.from(updated.join(''), encoding))
 }
 
-function location({ info }) {
-  const { occurrence, heading, rowLabel, columnLabel, header, inTable } = info
+function location({ info, order }) {
+  const { heading, rowLabel, columnLabel, header, inTable } = info
   const area = header ? '머리말' : inTable ? '표' : '본문'
-  return [`${occurrence}번 ${area}`, heading, rowLabel, columnLabel].filter(Boolean).join(' · ')
+  return [`${order}번 ${area}`, heading, rowLabel, columnLabel].filter(Boolean).join(' · ')
 }
 
-export function editHwpx(input, { before, after, occurrence, occurrences, revision }) {
+export function editHwpx(
+  input,
+  { before, after, occurrence, occurrences, revision, tokens },
+  document = '',
+  { issued, shifted = false } = {}
+) {
   validText(before)
   validText(after, true)
   if (before === after) {
     throw new Error('고치기 전과 후의 글이 같습니다.')
   }
-  const current = searchRevision(input, before)
+  const current = searchRevision(input)
   const numbered = occurrence !== undefined || occurrences !== undefined
-  if ((numbered || revision !== undefined) && revision !== current) {
-    return {
-      status: 'stale',
-      notice:
-        '문서나 찾은 문구가 달라졌거나 찾기 번호가 없습니다. 고치지 않았습니다. before로 다시 찾으세요.'
-    }
-  }
-  const numbers =
-    occurrences === undefined ? [occurrence === undefined ? 1 : occurrence] : occurrences
-  if (
-    !Array.isArray(numbers) ||
-    !numbers.length ||
-    numbers.length > 100 ||
-    (occurrence !== undefined && occurrences !== undefined) ||
-    numbers.some((n) => !Number.isSafeInteger(n) || n < 1) ||
-    new Set(numbers).size !== numbers.length
-  ) {
-    return {
-      status: 'invalid',
-      notice: '고칠 위치 번호를 확인해 주세요. 아무 곳도 고치지 않았습니다.'
-    }
-  }
-  const requested = new Set(numbers)
+  const numbers = occurrences === undefined ? [occurrence] : occurrences
+  const places = tokens === undefined ? numbers : tokens
+  const explicit = numbered || tokens !== undefined
+  const valid =
+    explicit &&
+    Array.isArray(places) &&
+    places.length > 0 &&
+    places.length <= 100 &&
+    !(occurrence !== undefined && occurrences !== undefined) &&
+    !(numbered && tokens !== undefined) &&
+    places.every((n) =>
+      numbered ? Number.isSafeInteger(n) && n > 0 : typeof n === 'string' && n.length <= 80
+    ) &&
+    new Set(places).size === places.length
   const archive = hwpxArchive(input)
-  const { matches, total, lineCount } = find(archive, before, requested)
-  if (!total) {
+  const { matches, total, lineCount, verified } = find(
+    archive,
+    before,
+    document,
+    valid && numbered && !shifted && revision === current ? numbers : [],
+    valid && !numbered ? tokens.map((t) => issued?.get(t) ?? t) : []
+  )
+  function retry(status, notice) {
     return {
-      status: 'missing',
-      total,
-      lineCount,
-      notice: '같은 글을 찾지 못했습니다. 원본은 그대로 두었습니다.'
-    }
-  }
-  if ((total > 1 && !numbered) || numbers.some((n) => n > total)) {
-    return {
-      status: 'choose',
+      status,
       total,
       lineCount,
       revision: current,
-      matches: matches.map((m) => m.info),
-      notice:
-        '아직 고치지 않았습니다. 이름표와 문맥으로 같은 일의 번호를 모두 골라 한 번에 고치세요. 구별할 수 없을 때만 물으세요.'
+      matches: matches.slice(0, 100).map((m) => m.info),
+      notice
     }
   }
-  const selected = matches.filter((m) => requested.has(m.info.occurrence))
-  if (selected.length !== requested.size) {
-    throw new Error(badXml)
+  if (
+    (tokens === undefined && revision !== undefined && revision !== current) ||
+    (tokens && valid && verified !== tokens.length)
+  ) {
+    return retry(
+      'stale',
+      total
+        ? '선택한 자리의 글이나 번호표가 달라 고치지 않았습니다. 아래 목록의 새 번호표로 다시 골라 주세요.'
+        : '문서가 바뀌고 고칠 글도 보이지 않아 그대로 두었습니다. 원문을 확인해 주세요.'
+    )
   }
+  if (!total) {
+    return retry('missing', '같은 글을 찾지 못했습니다. 원본은 그대로 두었습니다.')
+  }
+  if (explicit && !valid) {
+    return retry('invalid', '고치지 않았습니다. 목록의 자리 번호를 중복 없이 골라 주세요.')
+  }
+  if (numbered && (shifted || revision === undefined)) {
+    return retry(
+      'choose',
+      '순서가 바뀌었을 수 있어 고치지 않았습니다. 아래 목록의 새 번호표로 골라 주세요.'
+    )
+  }
+  const selected = explicit ? matches.filter((m) => m.selected) : matches
+  const overlap = selected.some(
+    ({ group, at }, i) =>
+      i > 0 && selected[i - 1].group === group && selected[i - 1].at + before.length > at
+  )
+  if ((explicit ? selected.length !== places.length : total !== 1) || overlap) {
+    return retry(
+      'choose',
+      '고칠 자리를 하나씩 짚을 수 없어 그대로 두었습니다. 아래 목록에서 같은 일의 번호표를 모두 골라 주세요. 구별이 어려울 때만 물으세요.'
+    )
+  }
+  const orders = new Set(selected.map((m) => m.order))
   const changes = new Map()
   const notices = new Set()
   for (const [section, items] of Map.groupBy(selected, (m) => m.section)) {
-    changes.set(items[0].group.para.name, replaceSection(section, items, before, after, notices))
+    changes.set(
+      items[0].group.para.name,
+      replaceSection(section, items, before, after, notices, issued)
+    )
   }
-  updatePreview(archive, changes, before, after, requested, total)
+  updatePreview(archive, changes, before, after, orders, total)
   return {
     status: 'changed',
     before,
@@ -480,7 +552,7 @@ export function editHwpx(input, { before, after, occurrence, occurrences, revisi
     changedCount: selected.length,
     unchangedCount: total - selected.length,
     changedLocations: selected.map(location),
-    unchangedLocations: matches.filter((m) => !requested.has(m.info.occurrence)).map(location),
+    unchangedLocations: matches.filter((m) => !orders.has(m.order)).map(location),
     notice: [...notices].join('\n') || undefined,
     bytes: archive.replace(changes)
   }

@@ -15,6 +15,7 @@ import { startBridge } from '../../../src/main/jeonbuk/bridge.mjs'
 import { loadReader } from '../../../src/main/jeonbuk/documents.mjs'
 import { makeHwpx, renderHangul } from '../../../src/main/jeonbuk/hwpx.mjs'
 import { editHwpx, findHwpx } from '../../../src/main/jeonbuk/hwpx-edit.mjs'
+import { checkEditTurns, fakeModel } from './hwpx-edit-turns.mjs'
 
 const section = 'Contents/section0.xml'
 const preview = 'Preview/PrvText.txt'
@@ -154,13 +155,12 @@ const open = () =>
     sessionBot: () => bot.id,
     lookup: () => bot,
     requireKey() {},
-    forward() {
-      throw new Error('외부 요청은 허용하지 않습니다.')
-    }
+    forward: fakeModel
   })
 let bridge = await open()
 try {
   bridge.rooms.catalog.attach(root, bot)
+  await checkEditTurns(bridge, root)
   const ticket = bridge.tickets.issue('sample', root)
   bridge.tickets.started(ticket, { onExit() {} })
   const call = (tool, args) => bridge.rooms.operate(ticket, tool, args, () => true)
@@ -183,16 +183,14 @@ try {
   const mixed = await call('school_hwpx_find', { word: '4월 8일' })
   assert.equal(mixed.lineCount, 2)
   assert.deepEqual(
-    mixed.matches.map((m) => [m.occurrence, m.inTable]),
-    [
-      [1, false],
-      [2, true]
-    ]
+    mixed.matches.map((m) => m.inTable),
+    [false, true]
   )
+  assert.notEqual(mixed.matches[0].occurrence, mixed.matches[1].occurrence)
   const edited = editHwpx(trip, {
     before: '4월 8일',
     after: '4월 9일',
-    occurrence: 2,
+    occurrence: mixed.matches[1].occurrence,
     revision: mixed.matches[1].revision
   })
   assert.equal(findHwpx(edited.bytes, '4월 8일').matches[0].inTable, false)
@@ -216,25 +214,35 @@ try {
     ['회의', '회의', '연수']
   )
   const revision = lookup.matches[0].revision
+  const [first, secondPlace] = lookup.matches.map((m) => m.occurrence)
+  const begin = () => bridge.rooms.turn(bridge.tickets.require(ticket).signal, Symbol())
   const apply = (args) => call('school_hwpx_edit', { ...day, revision, ...args })
-  for (const occurrences of [[1, 4], [1, 1], [], [2, 0]]) {
+  for (const occurrences of [[first, 4], [first, first], [], [secondPlace, 0]]) {
+    begin()
     assert.notEqual((await apply({ occurrences })).status, 'changed')
     assert.equal(key(readFileSync(path)), key(three))
   }
-  assert.equal((await apply({ occurrence: 1, revision: undefined })).status, 'stale')
-  assert.equal((await apply({ occurrence: 1, before: '12일' })).status, 'stale')
+  begin()
+  assert.equal((await apply({ occurrence: first, revision: undefined })).status, 'choose')
+  const shorter = await apply({ occurrence: first, before: '12일', after: '15일' })
+  assert.equal(shorter.status, 'changed')
+  await bridge.desk.handle({ action: 'undo', id: shorter.undoId })
   const revised = makeHwpx([event('다른 행사'), para(dateLine), para(dateLine), para(dateLine)])
   writeFileSync(path, revised)
-  assert.equal((await apply({ occurrences: [1, 2] })).status, 'stale')
+  const stale = await apply({ occurrences: [first, secondPlace] })
+  assert.equal(stale.status, 'stale')
+  assert.notEqual(stale.revision, revision)
+  assert.equal(stale.matches.length, 3)
+  assert.equal(stale.matches[0].heading, '다른 행사')
   assert.equal(key(readFileSync(path)), key(revised))
   writeFileSync(path, three)
-  const once = await apply({ occurrence: 1 })
+  const once = await apply({ occurrence: first })
   assert.equal(once.status, 'changed')
   const held = key(readFileSync(path))
-  assert.equal((await apply({ occurrence: 2 })).status, 'stale')
+  assert.equal((await apply({ occurrence: secondPlace })).status, 'stale')
   assert.equal(key(readFileSync(path)), held)
   await bridge.desk.handle({ action: 'undo', id: once.undoId })
-  const both = await apply({ occurrences: [2, 1] })
+  const both = await apply({ occurrences: [secondPlace, first] })
   assert.equal(both.changedCount, 2)
   assert.equal(both.unchangedCount, 1)
   assert.deepEqual(both.changedLocations, ['1번 본문 · 회의', '2번 본문 · 회의'])
@@ -286,7 +294,11 @@ try {
       ['봄 일정', '연수', '일시']
     ]
   )
-  const firstRow = editHwpx(agenda, { ...day, revision: inCells.revision, occurrences: [1] })
+  const firstRow = editHwpx(agenda, {
+    ...day,
+    revision: inCells.revision,
+    occurrences: [inCells.matches[0].occurrence]
+  })
   assert.equal(findHwpx(firstRow.bytes, day.after).matches[0].rowLabel, '회의')
   assert.equal(findHwpx(firstRow.bytes, day.before).matches[0].rowLabel, '연수')
   const LegacyReader = loadReader()
@@ -311,7 +323,7 @@ try {
     before: '배구',
     after: '탁구 연습',
     revision: positions.revision,
-    occurrences: [1, 3]
+    occurrences: [positions.matches[0].occurrence, positions.matches[2].occurrence]
   })
   assert.equal(findHwpx(two.bytes, '배구').matches[0].context, '탁구 연습 배구 탁구 연습')
   console.log('제목과 표, 번호 이동 방지, 여러 곳을 한 번에 고치고 원본 복원 확인')
@@ -422,7 +434,7 @@ try {
   const picked = editHwpx(repeated, {
     before: '과학',
     after: '국어',
-    occurrence: 2,
+    occurrence: same.matches[1].occurrence,
     revision: same.revision
   })
   assert.equal(findHwpx(picked.bytes, '국어').matches[0].context, '과학, 국어')
@@ -433,7 +445,12 @@ try {
   assert.equal(dates.bytes, undefined)
   assert.equal(dates.matches[0].previousLine, '연구 회의')
   assert.equal(dates.matches[1].previousLine, '연구 발표')
-  const second = editHwpx(lines, { before, after, occurrence: 2, revision: dates.revision })
+  const second = editHwpx(lines, {
+    before,
+    after,
+    occurrence: dates.matches[1].occurrence,
+    revision: dates.revision
+  })
   assert.equal(findHwpx(second.bytes, before).matches[0].previousLine, '연구 회의')
   assert.equal(findHwpx(second.bytes, after).matches[0].previousLine, '연구 발표')
   const pair = makeHwpx([heading, para('모임 1월 12일'), para('발표 1월 12일(화)')])
@@ -441,7 +458,12 @@ try {
   assert.equal(options.status, 'choose')
   assert.equal(options.matches.length, 2)
   assert.equal(options.bytes, undefined)
-  const choice = editHwpx(pair, { before, after, occurrence: 2, revision: options.revision })
+  const choice = editHwpx(pair, {
+    before,
+    after,
+    occurrence: options.matches[1].occurrence,
+    revision: options.revision
+  })
   assert.match(choice.notice, /연도/)
   assert.match(findHwpx(choice.bytes, before).matches[0].context, /모임/)
   assert.match(findHwpx(choice.bytes, after).matches[0].context, /발표/)
