@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { workerData, parentPort } from 'node:worker_threads'
 import { documentPath, folder, segment, withFile } from './folder.mjs'
-import { documentText } from './documents.mjs'
+import { documentText, loadReader } from './documents.mjs'
 import { findHwpx, editHwpx } from './hwpx-edit.mjs'
 import { explain } from './locations.mjs'
 
@@ -11,6 +11,17 @@ const legacy =
 const readBytes = (file) => withFile(file, 200 * 1024 * 1024, (fd) => readFileSync(fd))
 
 function legacyMatches(file, bytes, word) {
+  // Inspect styles and cells in memory only. Older documents remain read-only.
+  const Reader = loadReader()
+  let doc
+  try {
+    doc = new Reader(bytes)
+    return findHwpx(doc.exportHwpx(), word)
+  } catch {
+    // Some legacy controls can be read as text but cannot be converted.
+  } finally {
+    doc?.free()
+  }
   const text = documentText(file, bytes)
   const matches = []
   let from = 0
@@ -24,8 +35,7 @@ function legacyMatches(file, bytes, word) {
     matches.push({
       occurrence: matches.length + 1,
       context: text.slice(Math.max(start, index - 45), index + word.length + 45).split(/[\r\n]/)[0],
-      inTable: text.slice(start, index).includes('|'),
-      readOnly: true
+      inTable: text.slice(start, index).includes('|')
     })
     from = index + word.length
   }
@@ -84,7 +94,12 @@ function findFiles(root, parts, word) {
             more = true
             break
           }
-          matches.push({ name, folders: category, ...hit, ...(old ? { notice: legacy } : {}) })
+          matches.push({
+            name,
+            folders: category,
+            ...hit,
+            ...(old ? { readOnly: true, notice: legacy } : { revision: result.revision })
+          })
         }
       } catch (error) {
         skipped.push({ name, folders: category, notice: explain(error) })

@@ -222,7 +222,8 @@ function compose(doc, blocks, worksheet, { font: name = defaultFont, photo } = {
     const align = title || type === 'photo' ? 'center' : type === 'signature' ? 'right' : 'left'
     const signature = type === 'signature'
     const previous = blocks[index - 1]?.type
-    const separated = previous === 'blank' || boxed.has(previous) || nextPage
+    const separated =
+      !(polished && heading) && (previous === 'blank' || boxed.has(previous) || nextPage)
     const answer =
       worksheet && type === 'paragraph' && blocks[index + 1]?.type === 'blank'
         ? blocks[index + 1].lines
@@ -308,7 +309,7 @@ function compose(doc, blocks, worksheet, { font: name = defaultFont, photo } = {
       pairs.push({ start: section, next, section: true })
     }
     if (draw && (start ?? p) > 0) {
-      pairs.push({ start: start ?? p, next, small: true, whole: polished })
+      pairs.push({ start: start ?? p, next, small: true, whole: polished, table: type === 'table' })
     }
     if (draw || type === 'photo') {
       section = undefined

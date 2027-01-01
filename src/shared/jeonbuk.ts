@@ -41,6 +41,7 @@ export type SchoolChange = {
   name: string
   category: string
   action: 'replace' | 'delete' | 'move'
+  hwpxScope?: string
   before: string
   after?: string
 }

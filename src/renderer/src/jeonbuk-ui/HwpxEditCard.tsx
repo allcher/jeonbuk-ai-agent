@@ -74,9 +74,24 @@ export function HwpxEditCard({ change }: { change: HwpxEdit }) {
           {change.name}
         </span>
         <span className="shrink-0 text-xs text-muted-foreground">
-          {change.header ? '머리말' : change.inTable ? '표 안' : '본문'}
+          {change.changedCount
+            ? `고친 곳 ${change.changedCount}곳`
+            : change.header
+              ? '머리말'
+              : change.inTable
+                ? '표 안'
+                : '본문'}
         </span>
       </div>
+      {change.changedLocations?.length ? (
+        <p className="mt-1 break-words text-xs">{change.changedLocations.join(', ')}</p>
+      ) : null}
+      {change.unchangedCount && change.unchangedLocations ? (
+        <p className="mt-1 break-words text-xs text-muted-foreground">
+          그대로 둔 곳 {change.unchangedCount}곳 · {change.unchangedLocations.join(', ')}
+          {change.unchangedLocations.length < change.unchangedCount ? ' 외' : ''}
+        </p>
+      ) : null}
       <dl className="my-2 grid grid-cols-2 gap-3">
         <div className="min-w-0">
           <dt className="text-xs text-muted-foreground">고치기 전</dt>

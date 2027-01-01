@@ -1,5 +1,7 @@
 import sax from 'sax'
+import { createHash } from 'node:crypto'
 import { hwpxArchive } from './hwpx-zip.mjs'
+import { headingStyles, labelLines, labelsFor } from './hwpx-labels.mjs'
 
 const preview = 'Preview/PrvText.txt'
 const symbols = { amp: '&', lt: '<', gt: '>', apos: "'", quot: '"' }
@@ -30,7 +32,7 @@ function offset(raw, index) {
   return pos
 }
 
-function readSection(bytes, name) {
+function readSection(bytes, name, styles) {
   const xml = bytes.toString('utf8')
   if (!Buffer.from(xml).equals(bytes) || /<!DOCTYPE|<!ENTITY/i.test(xml)) {
     throw new Error(badXml)
@@ -39,7 +41,7 @@ function readSection(bytes, name) {
   const stack = []
   const groups = []
   let group
-  function fragment(start, end, para) {
+  function fragment(start, end, { para, font }) {
     if (end <= start) {
       return
     }
@@ -48,6 +50,14 @@ function readSection(bytes, name) {
       throw new Error(badXml)
     }
     const text = plain(raw)
+    if (styles) {
+      const line = para.line
+      line.text = (line.text + text).slice(0, 61)
+      if (text.trim()) {
+        line.bold &&= Boolean(font?.bold)
+        line.height = Math.min(line.height, font?.height || 0)
+      }
+    }
     if (!group || group.para !== para) {
       group = { para, line: para.line, text: '', pieces: [] }
       groups.push(group)
@@ -59,7 +69,7 @@ function readSection(bytes, name) {
     const parent = stack.at(-1)
     const start = parser.startTagPosition - 1
     if (parent?.textAt !== undefined) {
-      fragment(parent.textAt, start, parent.para)
+      fragment(parent.textAt, start, parent)
     }
     const local = tag.local
     const frame = {
@@ -67,19 +77,48 @@ function readSection(bytes, name) {
       start,
       para: parent?.para,
       table: parent?.table ?? false,
+      cell: parent?.cell,
+      font: parent?.font,
       row: local === 'tr' ? start : parent?.row,
       header: parent?.header ?? false
     }
     if (local === 'tbl') {
-      frame.table = true
+      frame.table = { first: new Map(), top: new Map() }
+      frame.cell = undefined
+    } else if (local === 'tc' && frame.table) {
+      frame.cell = { table: frame.table, text: '' }
+    } else if (local === 'cellAddr' && frame.cell) {
+      const row = Number(tag.attributes.rowAddr?.value)
+      const col = Number(tag.attributes.colAddr?.value)
+      Object.assign(frame.cell, { row, col })
+      if (col === 0) {
+        frame.table.first.set(row, frame.cell)
+      }
+      if (row === 0) {
+        frame.table.top.set(col, frame.cell)
+      }
+    } else if (local === 'run') {
+      frame.font = styles?.fonts.get(tag.attributes.charPrIDRef?.value)
     }
     if (local === 'header') {
       frame.header = true
     }
     if (local === 'p') {
-      frame.para = { name, line: start, inTable: frame.table, row: frame.row, header: frame.header }
+      frame.para = {
+        name,
+        line: {
+          text: '',
+          bold: true,
+          height: Infinity,
+          title: styles?.titles.has(tag.attributes.styleIDRef?.value)
+        },
+        inTable: Boolean(frame.table),
+        cell: frame.cell,
+        row: frame.row,
+        header: frame.header
+      }
     } else if (local === 'lineBreak' && frame.para) {
-      frame.para.line = start
+      frame.para.line = { text: '', bold: true, height: Infinity }
     }
     if (local === 't' && parent?.local === 'run' && frame.para && !tag.isSelfClosing) {
       frame.textAt = parser.position
@@ -96,7 +135,7 @@ function readSection(bytes, name) {
     const frame = stack.pop()
     const parent = stack.at(-1)
     if (frame.textAt !== undefined) {
-      fragment(frame.textAt, parser.startTagPosition - 1, frame.para)
+      fragment(frame.textAt, parser.startTagPosition - 1, frame)
     }
     if (parent?.textAt !== undefined) {
       parent.textAt = parser.position
@@ -150,13 +189,15 @@ function nearby(groups, index, at, length, foundLines) {
   }
 }
 
-function find(archive, word, requested) {
+function find(archive, word, requested = new Set()) {
   validText(word)
+  const styles = headingStyles(archive)
   const matches = []
   let total = 0
   let lineCount = 0
   for (const name of archive.sections) {
-    const section = readSection(archive.read(name), name)
+    const section = readSection(archive.read(name), name, styles)
+    labelLines(section.groups)
     const foundLines = new Set()
     const first = matches.length
     for (const [index, group] of section.groups.entries()) {
@@ -168,14 +209,14 @@ function find(archive, word, requested) {
         }
         total++
         foundLines.add(group.line)
-        if (matches.length < 100 || total === requested) {
+        if (matches.length < 100 || requested.has(total)) {
           const { inTable, header } = group.para
           matches.push({
             group,
             at,
             section,
             index,
-            info: { occurrence: total, inTable, header }
+            info: { occurrence: total, inTable, header, ...labelsFor(group) }
           })
         }
         from = at + word.length
@@ -189,12 +230,21 @@ function find(archive, word, requested) {
   return { matches, total, lineCount }
 }
 
-export function findHwpx(input, word) {
-  const { matches, total, lineCount } = find(hwpxArchive(input), word)
-  return { total, lineCount, matches: matches.map((match) => match.info) }
+function searchRevision(input, word) {
+  return createHash('sha256').update(input).update('\0').update(word).digest('hex').slice(0, 24)
 }
 
-function replaceText({ group, at, section }, before, after) {
+export function findHwpx(input, word) {
+  const { matches, total, lineCount } = find(hwpxArchive(input), word)
+  return {
+    total,
+    lineCount,
+    revision: searchRevision(input, word),
+    matches: matches.map((match) => match.info)
+  }
+}
+
+function textEdits({ group, at }, before, after) {
   const edits = []
   const source = Array.from(before)
   const chars = Array.from(after)
@@ -229,15 +279,51 @@ function replaceText({ group, at, section }, before, after) {
       edits.push({ start: piece.start + start, end: piece.start + end, value: escaped(next) })
     }
   }
-  // Hangul recalculates line positions only when this paragraph's cached layout is absent.
-  if (group.para.lines) {
-    edits.push({ ...group.para.lines, value: '' })
+  return edits
+}
+
+// All offsets belong to the original XML, including the cache shared by runs in one paragraph.
+function replaceSection(section, selected, before, after, notices) {
+  const changes = []
+  const caches = new Set()
+  const expected = new Map()
+  for (const match of selected) {
+    const { group, at } = match
+    const line = expected.get(group) ?? group.text
+    const start = at + (line.length - group.text.length)
+    if (line.slice(start, start + before.length) !== before) {
+      throw new Error(badXml)
+    }
+    const next = line.slice(0, start) + after + line.slice(start + before.length)
+    expected.set(group, next)
+    const notice = weekdayNotice(next, start, start + after.length)
+    if (notice) {
+      notices.add(notice)
+    }
+    changes.push(...textEdits(match, before, after))
+    if (group.para.lines) {
+      caches.add(group.para.lines)
+    }
   }
-  let body = section.xml
-  for (const edit of edits.sort((a, b) => b.start - a.start)) {
-    body = body.slice(0, edit.start) + edit.value + body.slice(edit.end)
+  for (const lines of caches) {
+    changes.push({ ...lines, value: '' })
   }
-  return Buffer.from(body)
+  let offset = 0
+  const body = []
+  for (const { start, end, value } of changes.sort((a, b) => a.start - b.start)) {
+    if (start < offset) {
+      throw new Error(badXml)
+    }
+    body.push(section.xml.slice(offset, start), value)
+    offset = end
+  }
+  const bytes = Buffer.from(body.join('') + section.xml.slice(offset))
+  const checked = readSection(bytes, selected[0].group.para.name)
+  const text = section.groups.map((g) => expected.get(g) ?? g.text).join('')
+  if (checked.groups.map((g) => g.text).join('') !== text) {
+    throw new Error(badXml)
+  }
+  return bytes
 }
 
 const calendar =
@@ -283,7 +369,7 @@ export function weekdayNotice(line, start, end) {
 }
 
 // For repeated text only change a preview occurrence when it can be paired unambiguously.
-function updatePreview(archive, changes, before, after, occurrence, total) {
+function updatePreview(archive, changes, before, after, selected, total) {
   if (!archive.has(preview)) {
     return
   }
@@ -314,18 +400,49 @@ function updatePreview(archive, changes, before, after, occurrence, total) {
     )
     return
   }
-  parts.splice(occurrence - 1, 2, parts[occurrence - 1] + after + parts[occurrence])
-  changes.set(preview, Buffer.from(parts.join(before), encoding))
+  const updated = parts.map((part, i) => (i ? (selected.has(i) ? after : before) + part : part))
+  changes.set(preview, Buffer.from(updated.join(''), encoding))
 }
 
-export function editHwpx(input, { before, after, occurrence }) {
+function location({ info }) {
+  const { occurrence, heading, rowLabel, columnLabel, header, inTable } = info
+  const area = header ? '머리말' : inTable ? '표' : '본문'
+  return [`${occurrence}번 ${area}`, heading, rowLabel, columnLabel].filter(Boolean).join(' · ')
+}
+
+export function editHwpx(input, { before, after, occurrence, occurrences, revision }) {
   validText(before)
   validText(after, true)
   if (before === after) {
     throw new Error('고치기 전과 후의 글이 같습니다.')
   }
+  const current = searchRevision(input, before)
+  const numbered = occurrence !== undefined || occurrences !== undefined
+  if ((numbered || revision !== undefined) && revision !== current) {
+    return {
+      status: 'stale',
+      notice:
+        '문서나 찾은 문구가 달라졌거나 찾기 번호가 없습니다. 고치지 않았습니다. before로 다시 찾으세요.'
+    }
+  }
+  const numbers =
+    occurrences === undefined ? [occurrence === undefined ? 1 : occurrence] : occurrences
+  if (
+    !Array.isArray(numbers) ||
+    !numbers.length ||
+    numbers.length > 100 ||
+    (occurrence !== undefined && occurrences !== undefined) ||
+    numbers.some((n) => !Number.isSafeInteger(n) || n < 1) ||
+    new Set(numbers).size !== numbers.length
+  ) {
+    return {
+      status: 'invalid',
+      notice: '고칠 위치 번호를 확인해 주세요. 아무 곳도 고치지 않았습니다.'
+    }
+  }
+  const requested = new Set(numbers)
   const archive = hwpxArchive(input)
-  const { matches, total, lineCount } = find(archive, before, occurrence)
+  const { matches, total, lineCount } = find(archive, before, requested)
   if (!total) {
     return {
       status: 'missing',
@@ -334,31 +451,37 @@ export function editHwpx(input, { before, after, occurrence }) {
       notice: '같은 글을 찾지 못했습니다. 원본은 그대로 두었습니다.'
     }
   }
-  if (
-    (total > 1 && occurrence === undefined) ||
-    (occurrence !== undefined &&
-      (!Number.isInteger(occurrence) || occurrence < 1 || occurrence > total))
-  ) {
+  if ((total > 1 && !numbered) || numbers.some((n) => n > total)) {
     return {
       status: 'choose',
       total,
       lineCount,
+      revision: current,
       matches: matches.map((m) => m.info),
-      notice: '고칠 곳을 골라 주세요. 원본은 그대로 두었습니다.'
+      notice:
+        '아직 고치지 않았습니다. 이름표와 문맥으로 같은 일의 번호를 모두 골라 한 번에 고치세요. 구별할 수 없을 때만 물으세요.'
     }
   }
-  const selected = matches.find((match) => match.info.occurrence === (occurrence ?? 1))
-  const { at, group, info } = selected
-  const next = group.text.slice(0, at) + after + group.text.slice(at + before.length)
-  const notice = weekdayNotice(next, at, at + after.length)
-  const name = group.para.name
-  const nextSection = replaceText(selected, before, after)
-  const checked = readSection(nextSection, name)
-  const expected = selected.section.groups.map((g) => (g === group ? next : g.text)).join('')
-  if (checked.groups.map((g) => g.text).join('') !== expected) {
+  const selected = matches.filter((m) => requested.has(m.info.occurrence))
+  if (selected.length !== requested.size) {
     throw new Error(badXml)
   }
-  const changes = new Map([[name, nextSection]])
-  updatePreview(archive, changes, before, after, info.occurrence, total)
-  return { status: 'changed', before, after, ...info, notice, bytes: archive.replace(changes) }
+  const changes = new Map()
+  const notices = new Set()
+  for (const [section, items] of Map.groupBy(selected, (m) => m.section)) {
+    changes.set(items[0].group.para.name, replaceSection(section, items, before, after, notices))
+  }
+  updatePreview(archive, changes, before, after, requested, total)
+  return {
+    status: 'changed',
+    before,
+    after,
+    ...(selected.length === 1 ? selected[0].info : {}),
+    changedCount: selected.length,
+    unchangedCount: total - selected.length,
+    changedLocations: selected.map(location),
+    unchangedLocations: matches.filter((m) => !requested.has(m.info.occurrence)).map(location),
+    notice: [...notices].join('\n') || undefined,
+    bytes: archive.replace(changes)
+  }
 }

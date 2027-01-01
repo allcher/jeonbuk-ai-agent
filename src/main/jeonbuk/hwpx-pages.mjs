@@ -22,6 +22,7 @@ export function tableCells(doc, args) {
 }
 
 const maxGap = 0.25
+const minGap = 0.04
 
 /** Keep a section whole when possible. Only then try a page turn immediately before its table. */
 export function keepTogether(Reader, bytes, pairs, polished = false) {
@@ -29,10 +30,11 @@ export function keepTogether(Reader, bytes, pairs, polished = false) {
     return pairs.length ? settle(Reader, bytes, pairs).bytes : bytes
   }
   const sections = pairs.filter((pair) => pair.section)
+  const tables = pairs.filter((pair) => pair.table)
   let best
   const possible = []
-  for (const spacing of [160, 150, 145, 140]) {
-    const prepared = spacing === 160 ? bytes : closerLines(Reader, bytes, spacing, sections)
+  for (const spacing of [160, 150, 145, 140, 135]) {
+    const prepared = spacing === 160 ? bytes : closerLines(Reader, bytes, spacing, tables)
     const found = settle(Reader, prepared, pairs, sections)
     if (found.canSeparate) {
       possible.push(prepared)
@@ -40,7 +42,7 @@ export function keepTogether(Reader, bytes, pairs, polished = false) {
     if (!best || prefer(found, best)) {
       best = found
     }
-    if (!best.left && !best.excess) {
+    if (!best.left && !best.excess && !best.shortfall) {
       return best.bytes
     }
   }
@@ -49,7 +51,7 @@ export function keepTogether(Reader, bytes, pairs, polished = false) {
     if (prefer(found, best)) {
       best = found
     }
-    if (!best.left && !best.excess) {
+    if (!best.left && !best.excess && !best.shortfall) {
       break
     }
   }
@@ -60,10 +62,14 @@ function prefer(found, best) {
   if (found.left !== best.left) {
     return found.left < best.left
   }
+  if (!!found.shortfall !== !!best.shortfall) {
+    return !found.shortfall
+  }
   if (found.pages !== best.pages) {
     return found.pages < best.pages
   }
-  return found.excess !== best.excess ? found.excess < best.excess : found.moves < best.moves
+  const difference = found.shortfall + found.excess - (best.shortfall + best.excess)
+  return difference ? difference < 0 : found.moves < best.moves
 }
 
 /** Move from the top down, since every move shifts what comes after it. */
@@ -167,21 +173,80 @@ function settle(Reader, bytes, pairs, sections, separate = false) {
       }
     }
     lines(preview.getParagraphCount(0))
-    const gaps = sections ? bottomGaps(preview) : []
+    let output = changed ? preview.exportHwpx() : bytes
+    const pages = preview.pageCount()
+    const printed = sections ? printedPages(preview) : []
+    let gaps = printed.map((page) => page.gap)
+    if (!apart && (gaps.some((gap) => gap < minGap) || gaps.length > 1)) {
+      const adjusted = fitSpacing(Reader, preview, printed)
+      if (adjusted) {
+        output = adjusted.bytes
+        gaps = adjusted.gaps
+      }
+    }
     const excess = gaps.reduce((sum, gap, i) => {
       const limit = i === gaps.length - 1 ? 2 / 3 : maxGap
       return sum + Math.max(0, gap - limit)
     }, 0)
     return {
-      bytes: changed ? preview.exportHwpx() : bytes,
+      bytes: output,
       moves,
       left: apart,
-      pages: preview.pageCount(),
+      pages,
       canSeparate,
+      shortfall: gaps.reduce((sum, gap) => sum + Math.max(0, minGap - gap), 0),
       excess: gaps.length > 1 ? excess : 0
     }
   } finally {
     preview.free()
+  }
+}
+
+// Use a single spacing throughout. The fullest page limits how far all the lines can open up.
+function fitSpacing(Reader, doc, pages) {
+  const height = bodyBox(doc).height / unitsPerPixel
+  let spacing = 160
+  let current
+  for (const [i, { start, paras, lines, gap }] of pages.entries()) {
+    if (start === undefined || pages[i - 1]?.paras.has(start)) {
+      return
+    }
+    if (!lines.size) {
+      continue
+    }
+    const total = [...lines.values()].reduce((sum, h) => sum + h, 0)
+    current ??= JSON.parse(doc.getParaPropertiesAt(0, paras.values().next().value)).lineSpacing
+    spacing = Math.min(spacing, current + Math.floor(((gap - minGap) * height * 100) / total))
+  }
+  spacing = Math.max(135, spacing)
+  if (!current || spacing === current) {
+    return
+  }
+  doc.beginBatch()
+  for (const [i, { start, paras }] of pages.entries()) {
+    if (i) {
+      doc.applyParaFormat(0, start, JSON.stringify({ pageBreakBefore: true }))
+    }
+    for (const p of paras) {
+      doc.applyParaFormat(0, p, JSON.stringify({ lineSpacing: spacing }))
+    }
+  }
+  doc.endBatch()
+  const bytes = doc.exportHwpx()
+  const saved = new Reader(bytes)
+  try {
+    if (saved.pageCount() === pages.length) {
+      const after = printedPages(saved)
+      if (
+        after.every(
+          ({ start, gap }, i) => start === pages[i].start && gap >= Math.min(minGap, pages[i].gap)
+        )
+      ) {
+        return { bytes, gaps: after.map((page) => page.gap) }
+      }
+    }
+  } finally {
+    saved.free()
   }
 }
 
@@ -192,43 +257,43 @@ const lastPageOf = (doc, { paraIdx, controlIdx }) =>
   Math.max(...JSON.parse(doc.getTableCellBboxes(0, paraIdx, controlIdx)).map((c) => c.pageIndex))
 
 // Reopen before deciding page breaks. The saved HWPX can paginate differently in rhwp.
-function closerLines(Reader, bytes, spacing, sections) {
+function closerLines(Reader, bytes, spacing, tables) {
   const doc = new Reader(bytes)
   try {
-    setSpacing(doc, spacing, sections)
+    setSpacing(doc, spacing, tables)
     return doc.exportHwpx()
   } finally {
     doc.free()
   }
 }
 
-function setSpacing(doc, lineSpacing, sections) {
+function setSpacing(doc, lineSpacing, tables) {
   // Otherwise every paragraph lays the whole document out again.
   doc.beginBatch()
   for (let p = 0; p < doc.getParagraphCount(0); p++) {
     const text = lengthOf(doc, p)
     let spacingBefore
-    if (lineSpacing === 140) {
+    if (lineSpacing <= 140) {
       const props = JSON.parse(doc.getParaPropertiesAt(0, p))
       if (!text && props.lineSpacing === 70) {
         doc.applyParaFormat(0, p, JSON.stringify({ lineSpacing: 40 }))
       }
       if (text && props.keepWithNext && props.spacingBefore > 0) {
-        spacingBefore = 800
+        spacingBefore = 700
       }
     }
     if (text) {
       doc.applyParaFormat(0, p, JSON.stringify({ lineSpacing, spacingBefore }))
     }
   }
-  if (lineSpacing === 140) {
-    for (const { next } of sections) {
+  if (lineSpacing <= 140) {
+    for (const { next } of tables) {
       const args = [0, next.paraIdx, next.controlIdx]
       doc.setTableProperties(...args, JSON.stringify({ paddingTop: 240, paddingBottom: 240 }))
       for (const { cellIdx } of tableCells(doc, args)) {
         const { height } = JSON.parse(doc.getCellProperties(...args, cellIdx))
         if (height === standardRow) {
-          doc.setCellProperties(...args, cellIdx, JSON.stringify({ height: 2200 }))
+          doc.setCellProperties(...args, cellIdx, JSON.stringify({ height: 2000 }))
         }
       }
     }
@@ -306,28 +371,48 @@ export function linesOf(doc, p) {
 }
 const linePages = (doc, p) => linesOf(doc, p).map(({ page }) => page)
 
-/** Fraction of each printable page below its last visible line or table edge. */
-export function bottomGaps(doc, first = 0) {
+function printedPages(doc, first = 0) {
   const { marginTop, marginHeader } = JSON.parse(doc.getPageDef(0))
   const { height } = bodyBox(doc)
-  const bottom = Array(doc.pageCount() - first).fill(0)
-  for (let i = 0; i < bottom.length; i++) {
-    for (const { text, y, h } of JSON.parse(doc.getPageTextLayout(first + i)).runs) {
+  const pages = Array.from({ length: doc.pageCount() - first }, () => ({
+    bottom: 0,
+    lines: new Map(),
+    paras: new Set()
+  }))
+  for (const [i, page] of pages.entries()) {
+    for (const { text, y, h, parentParaIdx, paraIdx } of JSON.parse(
+      doc.getPageTextLayout(first + i)
+    ).runs) {
       if (text.trim()) {
-        bottom[i] = Math.max(bottom[i], y + h)
+        page.bottom = Math.max(page.bottom, y + h)
+        page.start ??= parentParaIdx ?? paraIdx
+        if (parentParaIdx === undefined) {
+          page.lines.set(y, h)
+          page.paras.add(paraIdx)
+        }
       }
     }
   }
   for (const { section, para, control } of JSON.parse(doc.getControlCodes('["표"]'))) {
     for (const { pageIndex, y, h } of JSON.parse(doc.getTableCellBboxes(section, para, control))) {
       if (pageIndex >= first) {
-        bottom[pageIndex - first] = Math.max(bottom[pageIndex - first], y + h)
+        const page = pages[pageIndex - first]
+        page.bottom = Math.max(page.bottom, y + h)
       }
     }
   }
-  return bottom.map((edge) =>
-    Math.min(1, Math.max(0, 1 - (edge * unitsPerPixel - marginTop - marginHeader) / height))
-  )
+  for (const page of pages) {
+    page.gap = Math.min(
+      1,
+      Math.max(0, 1 - (page.bottom * unitsPerPixel - marginTop - marginHeader) / height)
+    )
+  }
+  return pages
+}
+
+/** Fraction of each printable page below its last visible line or table edge. */
+export function bottomGaps(doc, first = 0) {
+  return printedPages(doc, first).map((page) => page.gap)
 }
 
 export function shortLastPage(doc) {
@@ -363,7 +448,8 @@ function keepLines(doc, breakBefore, sections, from, end) {
     const pages =
       first.pageIndex === endOfParagraph.pageIndex ? [first.pageIndex] : linePages(doc, p)
     const over = pages.filter((page) => page > pages[0]).length
-    if (over && (over === 1 || pages.length - over === 1)) {
+    // A short paragraph can move as a unit, leaving each page free to set its own spacing.
+    if (over && (pages.length <= 8 || over === 1 || pages.length - over === 1)) {
       move(p)
       continue
     }

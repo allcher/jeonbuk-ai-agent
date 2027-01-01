@@ -61,6 +61,14 @@ export async function runHwpxTool({
     name: change.name,
     category: [row.name, ...parts].join(' / '),
     action: 'replace',
+    hwpxScope: [
+      `고칠 곳 ${result.changedCount}곳 · ${result.changedLocations.join(', ')}`,
+      result.unchangedCount
+        ? `그대로 둘 곳 ${result.unchangedCount}곳 · ${result.unchangedLocations.join(', ')}${result.unchangedLocations.length < result.unchangedCount ? ' 외' : ''}`
+        : ''
+    ]
+      .filter(Boolean)
+      .join('\n'),
     before: result.before,
     after: result.after
   }

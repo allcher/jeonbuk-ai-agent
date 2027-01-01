@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readChat } from '../../../src/main/jeonbuk/chat-wire.mjs'
-import { documentText } from '../../../src/main/jeonbuk/documents.mjs'
+import { bodyBox, bottomGaps, linesOf, tableCells } from '../../../src/main/jeonbuk/hwpx-pages.mjs'
+import { documentText, loadReader } from '../../../src/main/jeonbuk/documents.mjs'
 import { makeHwpx } from '../../../src/main/jeonbuk/hwpx.mjs'
 import { createWorkspaces } from '../../../src/main/jeonbuk/workspaces.mjs'
 
@@ -113,6 +114,75 @@ bookChanges[table].rows[1][1] = ''
 bookChanges.splice(table, 0, bookChanges.splice(table - 1, 1)[0])
 bookChanges.splice(-1, 0, { type: 'pageBreak' })
 export async function checkFollowUps({ base, service, check, original }) {
+  await check('쪽 끝을 4% 남기고 글자 폭이 1.5% 넓어져도 문단과 표가 같은 쪽에 남음', () => {
+    const Reader = loadReader()
+    const doc = new Reader(makeHwpx(saved))
+    try {
+      const tables = JSON.parse(doc.getControlCodes('["표"]')).map(({ section, para, control }) => [
+        section,
+        para,
+        control
+      ])
+      const groups = () => [
+        doc.pageCount(),
+        ...Array.from({ length: doc.getParagraphCount(0) }, (_, p) => [
+          ...new Set(linesOf(doc, p).map((line) => line.page))
+        ]),
+        ...tables.map((args) => tableCells(doc, args).map((cell) => cell.pageIndex))
+      ]
+      assert.equal(doc.pageCount(), 2)
+      assert.ok(bottomGaps(doc).every((gap) => gap >= 0.04))
+      const spacing = new Set()
+      const headings = new Set()
+      for (let p = 0; p < doc.getParagraphCount(0); p++) {
+        if (doc.getParagraphLength(0, p)) {
+          const props = JSON.parse(doc.getParaPropertiesAt(0, p))
+          spacing.add(props.lineSpacing)
+          if (p && props.keepWithNext) {
+            headings.add([props.spacingBefore, props.spacingAfter].join('/'))
+          }
+        }
+      }
+      assert.equal(spacing.size, 1)
+      assert.ok([...spacing][0] >= 135)
+      assert.equal(headings.size, 1)
+      const before = groups()
+      // 장평은 정수만 받으므로 본문과 각 칸의 글이 들어갈 너비를 1.015로 나눈다.
+      const reduceBy = (width) => Math.ceil(width - width / 1.015)
+      const { left, right } = bodyBox(doc)
+      const page = JSON.parse(doc.getPageDef(0))
+      doc.beginBatch()
+      doc.setPageDef(
+        0,
+        JSON.stringify({ ...page, marginRight: page.marginRight + reduceBy(right - left) })
+      )
+      for (const args of tables) {
+        const table = JSON.parse(doc.getTableProperties(...args))
+        for (const { cellIdx } of tableCells(doc, args)) {
+          const cell = JSON.parse(doc.getCellProperties(...args, cellIdx))
+          const { paddingLeft, paddingRight, paddingTop, paddingBottom } = cell.applyInnerMargin
+            ? cell
+            : table
+          doc.setCellProperties(
+            ...args,
+            cellIdx,
+            JSON.stringify({
+              applyInnerMargin: true,
+              paddingLeft,
+              paddingTop,
+              paddingBottom,
+              paddingRight: paddingRight + reduceBy(cell.width - paddingLeft - paddingRight)
+            })
+          )
+        }
+      }
+      doc.endBatch()
+      assert.deepEqual(groups(), before)
+    } finally {
+      doc.free()
+    }
+  })
+
   async function start(source = original, blocks = saved) {
     const folder = mkdtempSync(join(base, '이어쓰기-'))
     const root = join(folder, '글'),

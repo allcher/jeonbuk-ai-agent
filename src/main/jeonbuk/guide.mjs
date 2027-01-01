@@ -20,7 +20,7 @@ const folderTools = [
     '쪽지로 파일 이름과 쓸 내용을 받아 저장을 부탁받으면, 해당 이름이 없을 때 새 파일을 만들어 저장하세요. 일반 글은 school_create로 저장합니다. 기존 파일을 찾거나 고치라는 부탁이면 없는 파일을 새로 만들지 말고 알려 주세요.',
   scenes.sort && sortingGuide,
   scenes.edit &&
-    '기존 한글 문서의 일부를 고칠 때는 school_hwpx_find로 해당 문구와 앞뒤를 찾고 school_hwpx_edit로 그곳만 바꾸세요. 같은 문구가 여럿이면 먼저 어느 곳인지 묻습니다. 날짜와 요일을 대조하세요. .hwp는 읽기만 됩니다. 실패해도 새 문서로 다시 만들거나 덮어쓰지 마세요.',
+    '한글은 school_hwpx_find로 찾아 부탁한 일만 모두 school_hwpx_edit로 한 번에 고치세요. 모호할 때만 묻고 날짜와 요일을 대조하세요. .hwp는 읽기 전용입니다. 실패해도 새로 만들거나 덮어쓰지 마세요.',
   scenes.standards &&
     '교사가 가르칠 단원, 성취기준 또는 단원 평가를 말하면 먼저 school_standards의 query에 학년·과목·단원 말을 그대로 넣으세요. 카드에서 선생님이 고른 뒤에만 school_assessment로 만듭니다. 성취기준 번호와 원문을 지어내거나 옮겨 쓰지 마세요. school_assessment가 파일 두 개를 모두 저장하고 firstLine과 files를 반환한 경우에만 답 첫 줄에 firstLine 값을 인사나 꾸밈 없이 한 글자도 바꾸지 않고 그대로 넣으세요. 둘째 줄에는 files의 두 파일명을 확장자까지 그대로 적으세요. 선택·취소·부분 저장·실패 때는 이 형식을 쓰지 마세요.',
   scenes.standards &&

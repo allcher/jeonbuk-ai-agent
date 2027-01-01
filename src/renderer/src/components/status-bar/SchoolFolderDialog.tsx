@@ -166,16 +166,23 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-80 overflow-auto text-sm">
+            {change?.hwpxScope && (
+              <p className="mb-2 whitespace-pre-wrap break-words">{change.hwpxScope}</p>
+            )}
             <strong>{change?.action === 'move' ? '파일과 옮길 곳' : '현재 내용'}</strong>
             <pre className="whitespace-pre-wrap break-all">{change?.before}</pre>
             {change?.action === 'replace' && (
               <>
                 <strong>
-                  {/\.hwpx$/i.test(change.name)
-                    ? '새 한글 문서로 바꾸면 원래 글꼴, 그림, 표 모양이 사라집니다. 다른 이름으로 저장하면 원본을 유지할 수 있습니다.'
-                    : '새 내용 (UTF-8)'}
+                  {change.hwpxScope
+                    ? '고친 뒤'
+                    : /\.hwpx$/i.test(change.name)
+                      ? '새 한글 문서로 바꾸면 원래 글꼴, 그림, 표 모양이 사라집니다. 다른 이름으로 저장하면 원본을 유지할 수 있습니다.'
+                      : '새 내용 (UTF-8)'}
                 </strong>
-                <pre className="whitespace-pre-wrap break-all">{change.after}</pre>
+                <pre className="whitespace-pre-wrap break-all">
+                  {change.hwpxScope && !change.after ? '지움' : change.after}
+                </pre>
               </>
             )}
           </div>

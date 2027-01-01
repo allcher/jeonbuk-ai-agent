@@ -14,6 +14,22 @@ export type HwpxEdit = {
   inTable?: boolean
   header?: boolean
   notice?: string
+  changedCount?: number
+  unchangedCount?: number
+  changedLocations?: string[]
+  unchangedLocations?: string[]
+}
+
+function validLocations(count: unknown, locations: unknown): boolean {
+  return (
+    (count === undefined && locations === undefined) ||
+    (typeof count === 'number' &&
+      Number.isSafeInteger(count) &&
+      count >= 0 &&
+      Array.isArray(locations) &&
+      locations.length <= count &&
+      locations.every((s) => typeof s === 'string'))
+  )
 }
 
 /** What one card adds to its row, gap included; the row is measured once drawn. */
@@ -33,6 +49,8 @@ function changedFile(output: string): HwpxEdit | undefined {
       typeof result.after === 'string' &&
       typeof result.undoId === 'string' &&
       /^hwpx:[0-9a-f-]{36}$/.test(result.undoId) &&
+      validLocations(result.changedCount, result.changedLocations) &&
+      validLocations(result.unchangedCount, result.unchangedLocations) &&
       (result.notice === undefined || typeof result.notice === 'string')
     ) {
       return result

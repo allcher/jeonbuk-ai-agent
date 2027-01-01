@@ -101,8 +101,8 @@ export function registerSchool(store: Store): void {
         }
       }
       pending = { id: change.id, owner, answer }
-      const { id, name, category, action, before, after } = change
-      owner.send('app:school-change', { id, name, category, action, before, after })
+      const { id, name, category, action, before, after, hwpxScope } = change
+      owner.send('app:school-change', { id, name, category, action, before, after, hwpxScope })
     })
   }
   bindJeonbukStorage(profile, guardedSafeStorage, {
