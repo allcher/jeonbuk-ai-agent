@@ -21,33 +21,36 @@ export function tableCells(doc, args) {
   return [...cells.values()]
 }
 
-/**
- * Keeps together what belongs together. A polished report first tries slightly closer lines:
- * that shows less than a gap at the foot of a page or one line left over on the next.
- */
+const maxGap = 0.25
+
+/** Keep a section whole when possible. Only then try a page turn immediately before its table. */
 export function keepTogether(Reader, bytes, pairs, polished = false) {
   if (!polished) {
     return pairs.length ? settle(Reader, bytes, pairs).bytes : bytes
   }
+  const sections = pairs.filter((pair) => pair.section)
   let best
-  let shortAt
-  for (const spacing of [160, 150, 145]) {
-    const found = settle(Reader, bytes, pairs, spacing)
-    if (found.short) {
-      shortAt = found.pages
+  const possible = []
+  for (const spacing of [160, 150, 145, 140]) {
+    const prepared = spacing === 160 ? bytes : closerLines(Reader, bytes, spacing, sections)
+    const found = settle(Reader, prepared, pairs, sections)
+    if (found.canSeparate) {
+      possible.push(prepared)
     }
     if (!best || prefer(found, best)) {
       best = found
     }
-    if (!best.left && !best.moves && !best.short) {
-      break
+    if (!best.left && !best.excess) {
+      return best.bytes
     }
   }
-  // The roomiest layout may have moved a whole section onto an otherwise short last page.
-  if (shortAt === best.pages) {
-    const tighter = settle(Reader, bytes, pairs, 140)
-    if (tighter.pages < best.pages && tighter.left <= best.left) {
-      return tighter.bytes
+  for (const prepared of possible) {
+    const found = settle(Reader, prepared, pairs, sections, true)
+    if (prefer(found, best)) {
+      best = found
+    }
+    if (!best.left && !best.excess) {
+      break
     }
   }
   return best.bytes
@@ -60,22 +63,11 @@ function prefer(found, best) {
   if (found.pages !== best.pages) {
     return found.pages < best.pages
   }
-  return found.short !== best.short ? !found.short : found.moves < best.moves
+  return found.excess !== best.excess ? found.excess < best.excess : found.moves < best.moves
 }
 
 /** Move from the top down, since every move shifts what comes after it. */
-function settle(Reader, bytes, pairs, spacing) {
-  const sections = pairs.filter((pair) => pair.section)
-  // The saved HWPX can paginate differently in rhwp even with keepWithNext.
-  if (spacing !== undefined && spacing !== 160) {
-    const spaced = new Reader(bytes)
-    try {
-      setSpacing(spaced, spacing, sections)
-      bytes = spaced.exportHwpx()
-    } finally {
-      spaced.free()
-    }
-  }
+function settle(Reader, bytes, pairs, sections, separate = false) {
   const preview = new Reader(bytes)
   try {
     const page = (p) => JSON.parse(preview.getPageOfPosition(0, p)).page
@@ -85,9 +77,10 @@ function settle(Reader, bytes, pairs, spacing) {
     let changed = false
     let moves = 0
     let apart = 0
+    let canSeparate = false
     let done = 1
     const lines = (end) => {
-      if (spacing === undefined || end <= done) {
+      if (!sections || end <= done) {
         return
       }
       const { moved, left } = keepLines(preview, breakBefore, sections, done, end)
@@ -99,6 +92,19 @@ function settle(Reader, bytes, pairs, spacing) {
     for (const { start, next, small, whole, list, section } of pairs) {
       lines(start)
       if (section) {
+        const last = lastPageOf(preview, next)
+        if (placeOf(preview, start).pageIndex === last) {
+          continue
+        }
+        if (roomForExplanation(preview, start, next)) {
+          canSeparate = true
+          if (separate) {
+            breakBefore(next.paraIdx, true)
+            changed = true
+            moves++
+            continue
+          }
+        }
         const { moved, left } = keepSection(
           preview,
           start,
@@ -129,7 +135,7 @@ function settle(Reader, bytes, pairs, spacing) {
         const rows = cells.filter((cell) => cell.col === 0)
         const tall = rows.reduce((sum, cell) => sum + cell.h, 0) * unitsPerPixel
         const split = rows.some((cell) => cell.pageIndex !== rows[0].pageIndex)
-        if (split && tall <= height * (whole ? 0.6 : 1 / 3)) {
+        if (split && tall <= height * (whole ? 1 : 1 / 3)) {
           const count = preview.pageCount()
           breakBefore(start, true)
           if (!whole && preview.pageCount() > count) {
@@ -137,6 +143,8 @@ function settle(Reader, bytes, pairs, spacing) {
           } else {
             changed = true
           }
+        } else if (split && whole) {
+          apart++
         }
         continue
       }
@@ -159,12 +167,18 @@ function settle(Reader, bytes, pairs, spacing) {
       }
     }
     lines(preview.getParagraphCount(0))
+    const gaps = sections ? bottomGaps(preview) : []
+    const excess = gaps.reduce((sum, gap, i) => {
+      const limit = i === gaps.length - 1 ? 2 / 3 : maxGap
+      return sum + Math.max(0, gap - limit)
+    }, 0)
     return {
       bytes: changed ? preview.exportHwpx() : bytes,
       moves,
       left: apart,
       pages: preview.pageCount(),
-      short: spacing !== undefined && shortLastPage(preview)
+      canSeparate,
+      excess: gaps.length > 1 ? excess : 0
     }
   } finally {
     preview.free()
@@ -177,27 +191,69 @@ const placeOf = (doc, p, at = 0) => JSON.parse(doc.getCursorRect(0, p, at))
 const lastPageOf = (doc, { paraIdx, controlIdx }) =>
   Math.max(...JSON.parse(doc.getTableCellBboxes(0, paraIdx, controlIdx)).map((c) => c.pageIndex))
 
+// Reopen before deciding page breaks. The saved HWPX can paginate differently in rhwp.
+function closerLines(Reader, bytes, spacing, sections) {
+  const doc = new Reader(bytes)
+  try {
+    setSpacing(doc, spacing, sections)
+    return doc.exportHwpx()
+  } finally {
+    doc.free()
+  }
+}
+
 function setSpacing(doc, lineSpacing, sections) {
   // Otherwise every paragraph lays the whole document out again.
   doc.beginBatch()
   for (let p = 0; p < doc.getParagraphCount(0); p++) {
-    if (lengthOf(doc, p)) {
-      doc.applyParaFormat(0, p, JSON.stringify({ lineSpacing }))
+    const text = lengthOf(doc, p)
+    let spacingBefore
+    if (lineSpacing === 140) {
+      const props = JSON.parse(doc.getParaPropertiesAt(0, p))
+      if (!text && props.lineSpacing === 70) {
+        doc.applyParaFormat(0, p, JSON.stringify({ lineSpacing: 40 }))
+      }
+      if (text && props.keepWithNext && props.spacingBefore > 0) {
+        spacingBefore = 800
+      }
+    }
+    if (text) {
+      doc.applyParaFormat(0, p, JSON.stringify({ lineSpacing, spacingBefore }))
     }
   }
   if (lineSpacing === 140) {
     for (const { next } of sections) {
       const args = [0, next.paraIdx, next.controlIdx]
-      doc.setTableProperties(...args, JSON.stringify({ paddingTop: 330, paddingBottom: 330 }))
+      doc.setTableProperties(...args, JSON.stringify({ paddingTop: 240, paddingBottom: 240 }))
       for (const { cellIdx } of tableCells(doc, args)) {
         const { height } = JSON.parse(doc.getCellProperties(...args, cellIdx))
         if (height === standardRow) {
-          doc.setCellProperties(...args, cellIdx, JSON.stringify({ height: 2500 }))
+          doc.setCellProperties(...args, cellIdx, JSON.stringify({ height: 2200 }))
         }
       }
     }
   }
   doc.endBatch()
+}
+
+function roomForExplanation(doc, start, next) {
+  const from = placeOf(doc, start)
+  const { marginTop, marginHeader } = JSON.parse(doc.getPageDef(0))
+  const used = from.y * unitsPerPixel - marginTop - marginHeader
+  if (used >= bodyBox(doc).height * (1 - maxGap)) {
+    return false
+  }
+  let lines = 0
+  for (let p = start; p < next.paraIdx; p++) {
+    const length = lengthOf(doc, p)
+    if (!length || placeOf(doc, p, length).pageIndex !== from.pageIndex) {
+      return false
+    }
+    if (!JSON.parse(doc.getParaPropertiesAt(0, p)).keepWithNext) {
+      lines += placeOf(doc, p, 1).y === placeOf(doc, p, length).y ? 1 : 2
+    }
+  }
+  return lines >= 2
 }
 
 /**
@@ -211,7 +267,8 @@ function keepSection(doc, start, lastPage, breakBefore) {
   }
   const { marginTop, marginHeader } = JSON.parse(doc.getPageDef(0))
   const used = from.y * unitsPerPixel - marginTop - marginHeader
-  if (used >= bodyBox(doc).height * 0.4) {
+  // A large gap is preferable to leaving a heading with just one line. Never empty a page.
+  if (used > bodyBox(doc).height * 0.02) {
     breakBefore(start, true)
     if (placeOf(doc, start).pageIndex === lastPage()) {
       return { moved: 1, left: 0 }
@@ -249,23 +306,33 @@ export function linesOf(doc, p) {
 }
 const linePages = (doc, p) => linesOf(doc, p).map(({ page }) => page)
 
-/** Measure the printed bottom edge, including the last table and gaps under tables. */
+/** Fraction of each printable page below its last visible line or table edge. */
+export function bottomGaps(doc, first = 0) {
+  const { marginTop, marginHeader } = JSON.parse(doc.getPageDef(0))
+  const { height } = bodyBox(doc)
+  const bottom = Array(doc.pageCount() - first).fill(0)
+  for (let i = 0; i < bottom.length; i++) {
+    for (const { text, y, h } of JSON.parse(doc.getPageTextLayout(first + i)).runs) {
+      if (text.trim()) {
+        bottom[i] = Math.max(bottom[i], y + h)
+      }
+    }
+  }
+  for (const { section, para, control } of JSON.parse(doc.getControlCodes('["표"]'))) {
+    for (const { pageIndex, y, h } of JSON.parse(doc.getTableCellBboxes(section, para, control))) {
+      if (pageIndex >= first) {
+        bottom[pageIndex - first] = Math.max(bottom[pageIndex - first], y + h)
+      }
+    }
+  }
+  return bottom.map((edge) =>
+    Math.min(1, Math.max(0, 1 - (edge * unitsPerPixel - marginTop - marginHeader) / height))
+  )
+}
+
 export function shortLastPage(doc) {
   const last = doc.pageCount() - 1
-  if (last <= 0) {
-    return false
-  }
-  const { marginTop, marginHeader } = JSON.parse(doc.getPageDef(0))
-  const limit = (marginTop + marginHeader + bodyBox(doc).height / 3) / unitsPerPixel
-  const past = ({ y, h }) => y + h > limit
-  if (JSON.parse(doc.getPageTextLayout(last)).runs.some(past)) {
-    return false
-  }
-  return !JSON.parse(doc.getControlCodes('["표"]')).some(({ section, para, control }) =>
-    JSON.parse(doc.getTableCellBboxes(section, para, control)).some(
-      (cell) => cell.pageIndex === last && past(cell)
-    )
-  )
+  return last > 0 && bottomGaps(doc, last)[0] >= 2 / 3
 }
 
 /** No page begins or ends with one line of a paragraph, or holds only the last line of a section. */
@@ -288,7 +355,13 @@ function keepLines(doc, breakBefore, sections, from, end) {
     if (!isText(p) || isHeading(p)) {
       continue
     }
-    const pages = linePages(doc, p)
+    const first = placeOf(doc, p, 1)
+    const endOfParagraph = placeOf(doc, p, lengthOf(doc, p))
+    if (first.pageIndex === endOfParagraph.pageIndex && first.y !== endOfParagraph.y) {
+      continue
+    }
+    const pages =
+      first.pageIndex === endOfParagraph.pageIndex ? [first.pageIndex] : linePages(doc, p)
     const over = pages.filter((page) => page > pages[0]).length
     if (over && (over === 1 || pages.length - over === 1)) {
       move(p)
@@ -299,7 +372,7 @@ function keepLines(doc, breakBefore, sections, from, end) {
       continue
     }
     if (isText(p - 1)) {
-      if (!isHeading(p - 1) && linePages(doc, p - 1).at(-1) < pages[0]) {
+      if (!isHeading(p - 1) && placeOf(doc, p - 1, lengthOf(doc, p - 1)).pageIndex < pages[0]) {
         move(p - 1)
       }
       continue

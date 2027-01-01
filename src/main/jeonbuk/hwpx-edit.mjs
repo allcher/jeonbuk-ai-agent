@@ -49,7 +49,7 @@ function readSection(bytes, name) {
     }
     const text = plain(raw)
     if (!group || group.para !== para) {
-      group = { para, text: '', pieces: [] }
+      group = { para, line: para.line, text: '', pieces: [] }
       groups.push(group)
     }
     group.pieces.push({ raw, start, at: group.text.length, end: group.text.length + text.length })
@@ -77,7 +77,9 @@ function readSection(bytes, name) {
       frame.header = true
     }
     if (local === 'p') {
-      frame.para = { name, inTable: frame.table, row: frame.row, header: frame.header }
+      frame.para = { name, line: start, inTable: frame.table, row: frame.row, header: frame.header }
+    } else if (local === 'lineBreak' && frame.para) {
+      frame.para.line = start
     }
     if (local === 't' && parent?.local === 'run' && frame.para && !tag.isSelfClosing) {
       frame.textAt = parser.position
@@ -126,7 +128,7 @@ function validText(value, empty = false) {
   }
 }
 
-function nearby(groups, index, at, length) {
+function nearby(groups, index, at, length, foundLines) {
   const { text, para } = groups[index]
   const end = at + length
   const here = text.slice(Math.max(0, at - 45), end + 45)
@@ -134,25 +136,29 @@ function nearby(groups, index, at, length) {
   const right = groups[index + 1]
   const neighbor = (other) =>
     other &&
+    !foundLines.has(other.line) &&
     other.para.row === para.row &&
     other.para.header === para.header &&
     other.para.inTable === para.inTable
   const row = para.row !== undefined
-  return [
-    neighbor(left) && (row || at < 45) ? left.text.slice(-32) : '',
-    here,
-    neighbor(right) && (row || text.length - end < 45) ? right.text.slice(0, 32) : ''
-  ]
-    .filter(Boolean)
-    .join(row ? ' | ' : '\n')
+  return {
+    context: here,
+    ...(neighbor(left) && (row || at < 45) ? { previousLine: left.text.slice(-32) } : {}),
+    ...(neighbor(right) && (row || text.length - end < 45)
+      ? { nextLine: right.text.slice(0, 32) }
+      : {})
+  }
 }
 
 function find(archive, word, requested) {
   validText(word)
   const matches = []
   let total = 0
+  let lineCount = 0
   for (const name of archive.sections) {
     const section = readSection(archive.read(name), name)
+    const foundLines = new Set()
+    const first = matches.length
     for (const [index, group] of section.groups.entries()) {
       let from = 0
       while (from < group.text.length) {
@@ -161,26 +167,31 @@ function find(archive, word, requested) {
           break
         }
         total++
+        foundLines.add(group.line)
         if (matches.length < 100 || total === requested) {
           const { inTable, header } = group.para
-          const context = nearby(section.groups, index, at, word.length)
           matches.push({
             group,
             at,
             section,
-            info: { occurrence: total, context, inTable, header }
+            index,
+            info: { occurrence: total, inTable, header }
           })
         }
         from = at + word.length
       }
     }
+    for (const { index, at, info } of matches.slice(first)) {
+      Object.assign(info, nearby(section.groups, index, at, word.length, foundLines))
+    }
+    lineCount += foundLines.size
   }
-  return { matches, total }
+  return { matches, total, lineCount }
 }
 
 export function findHwpx(input, word) {
-  const { matches, total } = find(hwpxArchive(input), word)
-  return { total, matches: matches.map((match) => match.info) }
+  const { matches, total, lineCount } = find(hwpxArchive(input), word)
+  return { total, lineCount, matches: matches.map((match) => match.info) }
 }
 
 function replaceText({ group, at, section }, before, after) {
@@ -314,11 +325,12 @@ export function editHwpx(input, { before, after, occurrence }) {
     throw new Error('고치기 전과 후의 글이 같습니다.')
   }
   const archive = hwpxArchive(input)
-  const { matches, total } = find(archive, before, occurrence)
+  const { matches, total, lineCount } = find(archive, before, occurrence)
   if (!total) {
     return {
       status: 'missing',
       total,
+      lineCount,
       notice: '같은 글을 찾지 못했습니다. 원본은 그대로 두었습니다.'
     }
   }
@@ -330,6 +342,7 @@ export function editHwpx(input, { before, after, occurrence }) {
     return {
       status: 'choose',
       total,
+      lineCount,
       matches: matches.map((m) => m.info),
       notice: '고칠 곳을 골라 주세요. 원본은 그대로 두었습니다.'
     }

@@ -14,17 +14,22 @@ function legacyMatches(file, bytes, word) {
   const text = documentText(file, bytes)
   const matches = []
   let from = 0
+  let lineCount = 0
   let index
   while ((index = text.indexOf(word, from)) >= 0 && matches.length < 100) {
+    const start = Math.max(text.lastIndexOf('\n', index), text.lastIndexOf('\r', index)) + 1
+    if (!matches.length || start > from) {
+      lineCount++
+    }
     matches.push({
       occurrence: matches.length + 1,
-      context: text.slice(Math.max(0, index - 45), index + word.length + 45),
-      inTable: text.slice(text.lastIndexOf('\n', index) + 1, index).includes('|'),
+      context: text.slice(Math.max(start, index - 45), index + word.length + 45).split(/[\r\n]/)[0],
+      inTable: text.slice(start, index).includes('|'),
       readOnly: true
     })
     from = index + word.length
   }
-  return { matches, total: matches.length }
+  return { matches, total: matches.length, lineCount }
 }
 
 function findFiles(root, parts, word) {
@@ -34,6 +39,8 @@ function findFiles(root, parts, word) {
   const matches = []
   const skipped = []
   let checked = 0
+  let lineCount = 0
+  let total = 0
   let directories = 0
   let more = false
   function visit(category) {
@@ -70,6 +77,8 @@ function findFiles(root, parts, word) {
         const bytes = readBytes(file)
         const old = /\.hwp$/i.test(name)
         const result = old ? legacyMatches(file, bytes, word) : findHwpx(bytes, word)
+        lineCount += result.lineCount
+        total += result.total
         for (const hit of result.matches) {
           if (matches.length >= 40) {
             more = true
@@ -86,6 +95,8 @@ function findFiles(root, parts, word) {
   return {
     status: matches.length ? 'found' : 'missing',
     checked,
+    total,
+    lineCount,
     matches,
     ...(more ? { notice: '일부만 확인했습니다. 폴더나 찾을 말을 더 좁혀 주세요.' } : {}),
     ...(skipped.length ? { skipped: skipped.slice(0, 10) } : {})
