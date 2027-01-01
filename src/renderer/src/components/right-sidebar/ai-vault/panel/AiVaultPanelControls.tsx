@@ -1,3 +1,4 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import type React from 'react'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
@@ -153,9 +154,11 @@ export function VaultScopeSwitch({
       >
         <span className="min-w-0 truncate">{projectLabel}</span>
       </ToggleGroupItem>
-      <ToggleGroupItem value="all" className={VAULT_SCOPE_TOGGLE_ITEM_CLASS} title={allLabel}>
-        <span className="min-w-0 truncate">{allLabel}</span>
-      </ToggleGroupItem>
+      {jeonbukUI ? null : (
+        <ToggleGroupItem value="all" className={VAULT_SCOPE_TOGGLE_ITEM_CLASS} title={allLabel}>
+          <span className="min-w-0 truncate">{allLabel}</span>
+        </ToggleGroupItem>
+      )}
     </ToggleGroup>
   )
 }
@@ -289,52 +292,56 @@ export function VaultViewMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" sideOffset={6} className="w-56">
-        <div className="flex items-center justify-between px-2 py-1">
-          <span className="text-[11px] font-semibold text-muted-foreground">
-            {t('auto.components.right.sidebar.AiVaultPanelControls.agents', 'Agents')}
-          </span>
-          {/* Use menu items so Radix arrow navigation can reach Select all/Clear. */}
-          <div className="flex items-center gap-1">
-            <DropdownMenuItem
-              disabled={allAgentsSelected}
-              // Why: preventDefault keeps the menu open for further multi-select.
-              onSelect={(event) => {
-                event.preventDefault()
-                onAllAgentsEnabledChange(true)
-              }}
-              className={AGENT_BULK_ACTION_CLASS}
-            >
-              {t(
-                'auto.components.right.sidebar.AiVaultPanelControls.selectAllAgents',
-                'Select all'
-              )}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={noAgentsSelected}
-              onSelect={(event) => {
-                event.preventDefault()
-                onAllAgentsEnabledChange(false)
-              }}
-              className={AGENT_BULK_ACTION_CLASS}
-            >
-              {t('auto.components.right.sidebar.AiVaultPanelControls.clearAgents', 'Clear')}
-            </DropdownMenuItem>
-          </div>
-        </div>
-        {AI_VAULT_AGENTS.map((agent) => (
-          <DropdownMenuCheckboxItem
-            key={agent}
-            checked={agents.includes(agent)}
-            onCheckedChange={(checked) => onAgentEnabledChange(agent, checked === true)}
-            onSelect={(event) => event.preventDefault()}
-          >
-            <AgentIcon agent={agent} size={14} />
-            {agentLabel(agent)}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {jeonbukUI ? null : (
+          <>
+            <div className="flex items-center justify-between px-2 py-1">
+              <span className="text-[11px] font-semibold text-muted-foreground">
+                {t('auto.components.right.sidebar.AiVaultPanelControls.agents', 'Agents')}
+              </span>
+              {/* Use menu items so Radix arrow navigation can reach Select all/Clear. */}
+              <div className="flex items-center gap-1">
+                <DropdownMenuItem
+                  disabled={allAgentsSelected}
+                  // Why: preventDefault keeps the menu open for further multi-select.
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    onAllAgentsEnabledChange(true)
+                  }}
+                  className={AGENT_BULK_ACTION_CLASS}
+                >
+                  {t(
+                    'auto.components.right.sidebar.AiVaultPanelControls.selectAllAgents',
+                    'Select all'
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={noAgentsSelected}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    onAllAgentsEnabledChange(false)
+                  }}
+                  className={AGENT_BULK_ACTION_CLASS}
+                >
+                  {t('auto.components.right.sidebar.AiVaultPanelControls.clearAgents', 'Clear')}
+                </DropdownMenuItem>
+              </div>
+            </div>
+            {AI_VAULT_AGENTS.map((agent) => (
+              <DropdownMenuCheckboxItem
+                key={agent}
+                checked={agents.includes(agent)}
+                onCheckedChange={(checked) => onAgentEnabledChange(agent, checked === true)}
+                onSelect={(event) => event.preventDefault()}
+              >
+                <AgentIcon agent={agent} size={14} />
+                {agentLabel(agent)}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </>
+        )}
         {!searching && (
           <>
-            <DropdownMenuSeparator />
+            {jeonbukUI ? null : <DropdownMenuSeparator />}
             <DropdownMenuLabel>
               {t('auto.components.right.sidebar.AiVaultPanelControls.group', 'Group')}
             </DropdownMenuLabel>

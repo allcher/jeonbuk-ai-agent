@@ -1,4 +1,5 @@
 import { documentFonts } from './hwpx-fonts.mjs'
+import { droppedLines, leadProblem, nameNumbers } from './hwpx-lead.mjs'
 import { isPicture } from './hwpx-photo.mjs'
 import { arrange, comparePolished, readOriginal, restoreMarks } from './hwpx-polish.mjs'
 import { printable, sourceIssues } from './print-fields.mjs'
@@ -245,7 +246,8 @@ function checkBlocks(blocks, report, source) {
       if (bad) {
         report(block, `${quote(text)}에 ${bad}`)
       }
-      if (type === 'lead' && text.length > 80) {
+      // The bot is asked for 80; a little more still fits and is not worth another call.
+      if (type === 'lead' && text.length > 100) {
         report(block, `lead가 ${text.length}자입니다. 무엇인지 한 줄 80자 이내로 줄여 주세요.`)
       }
       if (text.length > 3000) {
@@ -303,10 +305,11 @@ function inspect(input, worksheet, name, source, options = {}) {
   const readable = checkBlocks(blocks, report, source)
   let notes = []
   if (options.polish) {
-    if (!readable.some((block) => block.type === 'lead')) {
-      report(undefined, 'title 다음에 lead를 한 줄 넣어, 이 문서가 무엇을 다루는지 알려 주세요.')
+    if (!blocks.some((block) => block.type === 'lead')) {
+      report(undefined, leadProblem(undefined, readOriginal(options.polish.text)))
     }
-    notes = comparePolished(readable, options.polish, { ...options, report })
+    const unread = blocks.filter((block) => !readable.some(({ at }) => at === block.at))
+    notes = comparePolished(readable, options.polish, { ...options, report, unread })
   }
   for (const { name: photo, type, at } of blocks) {
     if (type === 'photo' && options.pictures && !options.pictures.includes(photo)) {
@@ -359,8 +362,11 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
   const { polish, pictures, refused = new Map() } = found
   let written = blocks
   let restored = 0
+  let kept = []
   if (polish && Array.isArray(blocks)) {
-    ;({ blocks: written, count: restored } = restoreMarks(blocks, readOriginal(polish.text)))
+    const original = readOriginal(polish.text)
+    ;({ blocks: written, count: restored } = restoreMarks(nameNumbers(blocks, original), original))
+    kept = droppedLines(original, written)
   }
   const { notes } = inspect(
     written,
@@ -382,5 +388,5 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
       )
     }
   )
-  return { blocks: polish ? arrange(written) : written, notes, restored }
+  return { blocks: polish ? arrange(written, kept) : written, notes, restored, kept }
 }

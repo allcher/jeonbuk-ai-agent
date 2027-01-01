@@ -4,6 +4,8 @@ import { codeWrites } from './command-code-writes.mjs'
 import { reviewCode } from './command-language.mjs'
 import { schoolCommandCopy } from './command-copy.mjs'
 import { protectedPlace } from './command-scope.mjs'
+import { harmlessGit, knownValues, simplify } from './command-shell-known.mjs'
+import { followShell } from './command-shell-values.mjs'
 import { shellWrites } from './command-shell-writes.mjs'
 
 const remove =
@@ -18,7 +20,7 @@ const dynamic =
   /\[(?!math\])[\w.]+\]\s*::|\b(?:New-Object\s+-ComObject|Invoke-Expression|iex|Join-Path|Resolve-Path|Start-Process|eval|exec|spawn|subprocess|os\.system|os\.path\.join|path\.join|path\.resolve|getenv|environ)\b|-(?:EncodedCommand|enc)\b|\$\{[^}]*:|(?:^|[\s"'=(])~(?:[\\/]|$)|\$(?:HOME\b|env:)|%[^%\s]+%/i
 const shellWords = /"[^"]*"|'[^']*'|[;|&(){}\r\n]|[^\s"';&|(){}]+/g
 const localCommand =
-  /^(?:orca|orca\.cmd|group-object|compare-object|compress-archive|expand-archive|cd|chdir|sl|pushd|popd|pwd|ls|dir|gci|cat|type|gc|sc|echo|findstr|more|sort|where|select|sls|copy|cp|move|mv|mkdir|md|ren|robocopy|tree|rg|grep|head|tail|wc|git|node|python\d*(?:\.\d+)?|py|pwsh|powershell|cmd|(?:Get|Set|New|Copy|Move|Rename|Test|Push|Pop|Add|Out|Write|Select|Sort|Measure|Format|ConvertTo|ConvertFrom|ForEach|Where|Export|Import)-(?:ChildItem|Item|ItemProperty|Content|Location|Path|File|FileHash|Output|Host|Object|String|Date|Command|Table|List|Json|Csv|Clixml))$/i
+  /^(?:orca|orca\.cmd|chcp|group-object|compare-object|compress-archive|expand-archive|cd|chdir|sl|pushd|popd|pwd|ls|dir|gci|cat|type|gc|sc|echo|findstr|more|sort|where|select|sls|copy|cp|move|mv|mkdir|md|ren|robocopy|tree|rg|grep|head|tail|wc|git|node|python\d*(?:\.\d+)?|py|pwsh|powershell|cmd|(?:Get|Set|New|Copy|Move|Rename|Test|Push|Pop|Add|Out|Write|Select|Sort|Measure|Format|ConvertTo|ConvertFrom|ForEach|Where|Export|Import)-(?:ChildItem|Item|ItemProperty|Content|Location|Path|File|FileHash|Output|Host|Object|String|Date|Command|Table|List|Json|Csv|Clixml))$/i
 const script = /\.(?:[mc]?js|pyw?|ps1|bat|cmd|sh)$/i
 const fileTools = new Set([
   'read',
@@ -127,7 +129,10 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
   const seen = new Map()
   const scripts = new Set()
   function ask(why, path) {
-    overwrite.loose ||= /^(?:실행할 (?:때|명령|파일|프로그램|코드)|코드가 쓸|불러올)/.test(why)
+    overwrite.loose ||=
+      /^(?:실행할 (?:때|명령|파일|프로그램|코드)|코드가 쓸|불러올|파일 위치를 계산|변수의 값)/.test(
+        why
+      )
     reason ??= why
     where ??= path
   }
@@ -219,6 +224,11 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     const ext = extname(name)
     await scan(code, /\.pyw?$/i.test(ext) ? 'python' : /js$/i.test(ext) ? 'js' : false)
   }
+  function makesPlaces(text) {
+    // '%Y-%m-%d' is a date shape, not a variable of the computer.
+    const undated = text.replace(/\bstrftime\(\s*'[^'"]*'/g, 'strftime(')
+    return dynamic.test(restricted ? undated.replace(/\b(?:os\.)?path\.join\b/gi, '') : undated)
+  }
   async function scan(text, code = false) {
     if (
       /\b(?:NODE_OPTIONS|PYTHONPATH|PYTHONHOME)\b|--(?:no-)?(?:experimental-)?permission\b|--allow-[\w-]+/.test(
@@ -251,10 +261,7 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
       action = '자료 보내기'
       ask('자료가 인터넷이나 다른 컴퓨터로 나갈 수 있습니다')
     }
-    // '%Y-%m-%d' is a date shape, not a variable of the computer.
-    const undated = text.replace(/\bstrftime\(\s*'[^'"]*'/g, 'strftime(')
-    const checkedText = restricted ? undated.replace(/\b(?:os\.)?path\.join\b/gi, '') : undated
-    if (dynamic.test(code ? checkedText : checkedText.replace(/\[string\]::Join\s*(?=\()/gi, ''))) {
+    if (code && makesPlaces(text)) {
       ask('실행할 때 파일 위치나 명령을 만듭니다')
     }
     if (
@@ -264,17 +271,22 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     ) {
       deny = true
     }
+    const flow = code ? undefined : followShell(text, cwd)
     // Also inspect literal paths inside expressions and quoted script arguments.
     for (const match of text.matchAll(
       /(?:[a-z]:[\\/]|(?<!:)[\\/]{2}|\.\.[\\/])[^\s"'`;|&<>{}(),]*/gi
     )) {
       const raw = match[0]
+      // A followed line already names its own '../' places, seen from the folder it is in then.
+      if (flow && !flow.why && raw.startsWith('..')) {
+        continue
+      }
       await pathOf(raw.startsWith('\\\\') ? raw : raw.replaceAll('\\\\', '\\'))
     }
 
     if (code) {
       if (
-        /\b(?:homedir|tmpdir|expanduser|chdir|fromCharCode|child_process|subprocess|ctypes|winreg|os\.exec\w*|process\.env|path\.dirname|\.parent)\b/i.test(
+        /\b(?:homedir|userInfo|tmpdir|expanduser|chdir|fromCharCode|child_process|subprocess|ctypes|winreg|os\.exec\w*|process\.env|path\.dirname|\.parent)\b/i.test(
           text
         ) ||
         /(?:from\s+|import\s+|require\s*\(\s*['"])(?:node:)?(?:net|tls|http|https|dgram|ftplib|smtplib|httpx)\b/i.test(
@@ -293,25 +305,49 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
       await reviewCode(text, { python: code === 'python', pathOf, reviewScript, ask, restricted })
       return
     }
+    if (flow.why) {
+      ask(flow.why)
+      await reviewLine(text)
+      await reviewWrites(text)
+      return
+    }
+    const start = cwd
+    for (const place of flow.places) {
+      cwd = place.cwd
+      await pathOf(place.path)
+    }
+    for (const native of flow.natives) {
+      cwd = native.cwd
+      await reviewLine(native.text)
+    }
+    cwd = start
+    await reviewWrites(text)
+    cwd = flow.cwd
+  }
+  async function reviewWrites(line) {
+    const { vars, shell } = knownValues(simplify(line))
+    const start = cwd
+    await shellWrites(shell, {
+      vars,
+      write: (value, more) => writeTo(value, { from: more?.from, wild: true }),
+      cd: (value) => {
+        if (value) {
+          cwd = resolve(cwd, value)
+        }
+      },
+      unclear: (kind) =>
+        kind === 'read' ? ask('어느 파일을 열지 미리 알 수 없습니다') : unclearWrite()
+    })
+    cwd = start
+  }
+  async function reviewLine(text) {
+    if (makesPlaces(text.replace(/\[string\]::Join\s*(?=\()/gi, ''))) {
+      ask('실행할 때 파일 위치나 명령을 만듭니다')
+    }
     if (/['"][^'"\r\n]*\.\.[^'"\r\n]*['"]\s*\*/.test(text)) {
       ask('상위 폴더 경로를 계산합니다')
     }
-    // Only simplify known value expressions for inspection. The shell receives the original text.
-    text = text
-      .replace(/"[^"\r\n]*"/g, (value) =>
-        value
-          .replace(/`[nt]/g, ' ')
-          .replace(/\$\((\$\w+\.(?:Count|Name|Length|Year|Month|Day))\)/gi, '$1')
-      )
-      .replace(
-        /\bfor\s*\(\s*(\$\w+)\s*=\s*(\d+)\s*;\s*\1\s+-(?:lt|le)\s+\d+\s*;\s*\1\+\+\s*\)/gi,
-        ';$1=$2;'
-      )
-      .replace(/\$_\.Trim\(\)\s*(?=}\s*\|\s*Set-Content\b)/gi, '$_')
-      .replace(
-        /-replace\s+(?:'[^']*'|"[^"$]*")\s*,\s*(?:'[^']*'|"[^"$]*")\s*(?=\|\s*Set-Content\b)/gi,
-        ''
-      )
+    text = simplify(text)
     if (
       /[`^]|\$(?:\(|\{)|\b(?:Env|Variable|Function):|\.(?:Parent|PSDrive|Substring)\b|\bSplit-Path\b|(?:^|\s)-(?:replace|join|f)\b/i.test(
         text
@@ -319,34 +355,7 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
     ) {
       ask('실행할 때 파일 위치나 명령을 만듭니다')
     }
-    const vars = new Map([
-      ['$_', ''],
-      ['$psitem', ''],
-      ['$true', ''],
-      ['$false', ''],
-      ['$null', '']
-    ])
-    let shell = text.replace(
-      /(?:^|[;\r\n])\s*(\$\w+)\s*=\s*('[^']*'|"[^"$]*"|\d+)\s*(?=[;\r\n]|$)/g,
-      (_, key, value) => {
-        vars.set(key.toLowerCase(), value.replace(/^(["'])(.*)\1$/, '$2'))
-        return ';'
-      }
-    )
-    const output = new Set()
-    shell = shell.replace(
-      /(^|[;\r\n])\s*(\$\w+)\s*=\s*(?=(?:Get-Content|Get-ChildItem|Get-Date|Import-Csv|gc|gci)\b)/gi,
-      (_, separator, name) => {
-        output.add(name.toLowerCase())
-        vars.set(name.toLowerCase(), '')
-        return separator
-      }
-    )
-    for (const match of shell.matchAll(
-      /\bforeach\s*\(\s*(\$\w+)\s+in\s+(?:Get-ChildItem|gci|ls|dir|\d+\.\.\d+)\b/gi
-    )) {
-      vars.set(match[1].toLowerCase(), '')
-    }
+    const { vars, output, shell } = knownValues(text)
     const items =
       /(?:\b\d+\.\.\d+|(?:@\(\s*)?(?:'[^'$\\/.]*'|"[^"$\\/.]*")(?:\s*,\s*(?:'[^'$\\/.]*'|"[^"$\\/.]*"))*\s*\)?)\s*\|\s*(?:ForEach-Object|%)/i.test(
         shell
@@ -376,26 +385,13 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
         await pathOf(value)
       }
     }
-    const start = cwd
-    await shellWrites(shell, {
-      vars,
-      write: (value, more) => writeTo(value, { from: more?.from, wild: true }),
-      cd: (value) => {
-        if (value) {
-          cwd = resolve(cwd, value)
-        }
-      },
-      unclear: (kind) =>
-        kind === 'read' ? ask('어느 파일을 열지 미리 알 수 없습니다') : unclearWrite()
-    })
-    cwd = start
     let first = true
     let interpreter
     let inline = false
     let preload = false
     let changing = false
     let currentCommand
-    const words = shell.match(shellWords) ?? []
+    const words = shell.replace(/\s2>&1(?=[\s;|)}]|$)/g, '').match(shellWords) ?? []
     for (const [index, raw] of words.entries()) {
       if (/^[;|&(){}\r\n]$/.test(raw)) {
         if (raw === '&' || interpreter) {
@@ -440,7 +436,8 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
           name.toLowerCase() === 'git' &&
           !/^(?:--version|init|status|log|show|diff|branch|ls-files|rev-parse|blame|grep|add|commit|push|pull|fetch|tag)$/i.test(
             words[index + 1]
-          )
+          ) &&
+          !harmlessGit(words.slice(index + 1))
         ) {
           ask('저장소나 컴퓨터 설정을 바꿀 수 있습니다')
         }
@@ -457,7 +454,10 @@ export async function reviewOperation({ tool, args = {} }, scope, restricted = f
         interpreter = undefined
         continue
       }
-      if (interpreter && /^(?:-[ce]|--eval|-command|\/c)$/i.test(word)) {
+      if (
+        (interpreter === 'node' && /^(?:-p|--print)$/.test(word)) ||
+        (interpreter && /^(?:-[ce]|--eval|-command|\/c)$/i.test(word))
+      ) {
         inline = true
         continue
       }

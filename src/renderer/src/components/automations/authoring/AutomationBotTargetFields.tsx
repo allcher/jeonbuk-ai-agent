@@ -22,6 +22,7 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
+import { hideTeacherConnectors } from '@/jeonbuk-ui/mode'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
@@ -109,37 +110,43 @@ export function AutomationBotTargetFields({
               {chatLabel}
             </SelectItem>
             {/* A thread answer needs its own conversation each run, and an event that has a thread. */}
-            <SelectItem value="thread" disabled={!threadReady && choice !== 'thread'}>
-              {threadReady
-                ? t('automations.botTarget.resultsToThread', "The event's thread")
-                : threadReplies
-                  ? t(
-                      'automations.botTarget.resultsToThreadNeedsEvents',
-                      "The event's thread (only events, new conversation)"
-                    )
-                  : t(
-                      'automations.botTarget.resultsToThreadUnsupported',
-                      "The event's thread (Orca Cloud doesn't support this yet)"
-                    )}
-            </SelectItem>
+            {hideTeacherConnectors() && choice !== 'thread' ? null : (
+              <SelectItem value="thread" disabled={!threadReady && choice !== 'thread'}>
+                {threadReady
+                  ? t('automations.botTarget.resultsToThread', "The event's thread")
+                  : threadReplies
+                    ? t(
+                        'automations.botTarget.resultsToThreadNeedsEvents',
+                        "The event's thread (only events, new conversation)"
+                      )
+                    : t(
+                        'automations.botTarget.resultsToThreadUnsupported',
+                        "The event's thread (Orca Cloud doesn't support this yet)"
+                      )}
+              </SelectItem>
+            )}
             {/* A channel post goes through the bot's Slack app, so it needs one. */}
-            <SelectItem value="channel" disabled={!bot?.slack && choice !== 'channel'}>
-              {bot?.slack
-                ? t('automations.botTarget.resultsToChannel', 'A channel')
-                : t(
-                    'automations.botTarget.resultsToChannelNeedsSlack',
-                    'A channel (connect Slack first)'
-                  )}
-            </SelectItem>
+            {hideTeacherConnectors() && choice !== 'channel' ? null : (
+              <SelectItem value="channel" disabled={!bot?.slack && choice !== 'channel'}>
+                {bot?.slack
+                  ? t('automations.botTarget.resultsToChannel', 'A channel')
+                  : t(
+                      'automations.botTarget.resultsToChannelNeedsSlack',
+                      'A channel (connect Slack first)'
+                    )}
+              </SelectItem>
+            )}
             {/* A comment goes through Orca's Linear app, so the bot must be on Linear. */}
-            <SelectItem value="linear" disabled={!bot?.linear && choice !== 'linear'}>
-              {bot?.linear
-                ? t('automations.botTarget.resultsToLinear', 'A Linear issue')
-                : t(
-                    'automations.botTarget.resultsToLinearNeedsLinear',
-                    'A Linear issue (connect Linear first)'
-                  )}
-            </SelectItem>
+            {hideTeacherConnectors() && choice !== 'linear' ? null : (
+              <SelectItem value="linear" disabled={!bot?.linear && choice !== 'linear'}>
+                {bot?.linear
+                  ? t('automations.botTarget.resultsToLinear', 'A Linear issue')
+                  : t(
+                      'automations.botTarget.resultsToLinearNeedsLinear',
+                      'A Linear issue (connect Linear first)'
+                    )}
+              </SelectItem>
+            )}
             {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
             {target.resultsTo === 'owner' ? (
               <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>

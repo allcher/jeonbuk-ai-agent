@@ -6,6 +6,7 @@ import {
 } from '@/components/cmd-j/palette-extra-results'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
+import { hideTeacherConnectors } from '@/jeonbuk-ui/mode'
 import { BOT_TEMPLATES } from '../../../../../shared/bots/create/bot-templates'
 import { botTemplateWord } from '../../../../../shared/bots/create/bot-template-text'
 import { BotTemplateMascot } from './BotTemplateMascot'
@@ -26,6 +27,9 @@ export function useBotTemplatePaletteSource({
       return []
     }
     return BOT_TEMPLATES.flatMap((template, order): PaletteExtraResult[] => {
+      if (hideTeacherConnectors() && template.connectors.length) {
+        return []
+      }
       const id = `bot-template:${template.id}`
       const name = botTemplateWord(template, 'name', t)
       const line = botTemplateWord(template, 'line', t)

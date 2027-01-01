@@ -1,4 +1,5 @@
 import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
@@ -187,6 +188,9 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         activeView: state.previousViewBeforeMobile
       })),
     openPluginsPage: () => {
+      if (hiddenSettingsPane('plugins')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'plugins' })
         return

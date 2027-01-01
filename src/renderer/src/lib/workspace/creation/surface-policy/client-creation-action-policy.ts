@@ -1,3 +1,4 @@
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
@@ -97,8 +98,9 @@ export function resolveClientCreationActionPolicy(args: {
       },
       // A shared workspace's host from before collaborators could stream its simulator refuses them.
       'mobile-emulator':
-        args.sharedWorkspaceHost &&
-        !args.runtimeStatus?.capabilities?.includes(EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY)
+        jeonbukUI ||
+        (args.sharedWorkspaceHost &&
+          !args.runtimeStatus?.capabilities?.includes(EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY))
           ? { state: 'hidden', reason: getSharedHostEmulatorUnavailableMessage() }
           : { state: 'enabled', provider: 'local-client' }
     }

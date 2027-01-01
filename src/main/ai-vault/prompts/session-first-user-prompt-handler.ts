@@ -2,12 +2,18 @@ import type {
   AiVaultFirstUserPromptArgs,
   AiVaultFirstUserPromptResult
 } from '#shared/ai-vault/contracts/ai-vault-types'
+import { mayOpenHistory } from '../../jeonbuk/history-fence'
 import { readAiVaultFirstUserPromptInBackground } from '../scan-service/session-scanner-background'
 
 export function handleAiVaultGetFirstUserPrompt(
   args?: AiVaultFirstUserPromptArgs
 ): Promise<AiVaultFirstUserPromptResult> {
-  if (!args || typeof args.filePath !== 'string' || typeof args.agent !== 'string') {
+  if (
+    !args ||
+    typeof args.filePath !== 'string' ||
+    typeof args.agent !== 'string' ||
+    !mayOpenHistory(args.filePath)
+  ) {
     return Promise.resolve({ prompt: null })
   }
   return readAiVaultFirstUserPromptInBackground({

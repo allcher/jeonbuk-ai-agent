@@ -1,4 +1,4 @@
-import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { hideSchoolFeature, hideTeacherConnectors } from '@/jeonbuk-ui/mode'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -120,14 +120,16 @@ export function ExperimentalPane({
           <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
-        <HostExperimentalSetting
-          id="experimental-slack-question-cards"
-          settingKey="experimentalSlackQuestionCards"
-          entry={getExperimentalSearchEntry(t).slackQuestionCards}
-          hostScope={hostScope}
-          settings={settings}
-          updateSettings={updateSettings}
-        />
+        {hideTeacherConnectors() ? null : (
+          <HostExperimentalSetting
+            id="experimental-slack-question-cards"
+            settingKey="experimentalSlackQuestionCards"
+            entry={getExperimentalSearchEntry(t).slackQuestionCards}
+            hostScope={hostScope}
+            settings={settings}
+            updateSettings={updateSettings}
+          />
+        )}
 
         <HostExperimentalSetting
           id="experimental-shallow-clone-repack"

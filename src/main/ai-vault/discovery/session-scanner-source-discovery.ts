@@ -32,6 +32,9 @@ export async function discoverAiVaultSessionSources(args: {
   excludeArchivedClaude?: boolean
 }): Promise<SessionFileDiscovery[]> {
   const { options, limitPerAgent, issues, unlimitedIndex } = args
+  if (options.ownChatsOnly) {
+    return orcaJournalDiscoveries(options, limitPerAgent, issues, [])
+  }
   if (options.wslOpenCodeReaders) {
     configureOpenCodeWslReaders(options.wslOpenCodeReaders)
   }

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { mayOpenHistory } from '../../jeonbuk/history-fence'
 import { getAiVaultWslHomeDirs } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import { listAiVaultSubagentSessionsInBackground } from '../../ai-vault/scan-service/session-scanner-background'
 import { claudeProjectsRootDirs } from '../../ai-vault/discovery/session-scanner-roots'
@@ -19,7 +20,8 @@ export async function listAiVaultSubagentSessions(
     !args ||
     (args.agent !== 'claude' && args.agent !== 'omp') ||
     typeof args.parentFilePath !== 'string' ||
-    !args.parentFilePath.trim()
+    !args.parentFilePath.trim() ||
+    !mayOpenHistory(args.parentFilePath)
   ) {
     return { sessions: [], issues: [] }
   }

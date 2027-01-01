@@ -63,7 +63,12 @@ export function createDrafts() {
       const polish = original ? found : undefined
       // The conversation may hold only the request, or an excerpt of a long original.
       const facts = polish ? `${source}\n${polish.text}` : source
-      const { blocks, notes, restored } = checkDraft(args, facts, {
+      const {
+        blocks,
+        notes,
+        restored,
+        kept: putBack
+      } = checkDraft(args, facts, {
         polish,
         pictures: found.pictures,
         refused,
@@ -74,6 +79,7 @@ export function createDrafts() {
       }
       const kept = documentFonts.includes(found.font) ? found.font : undefined
       const lines = [
+        ...putBack.map((line) => `원문의 ‘${line}’ 줄이 빠져 첫 줄 아래에 그대로 넣었습니다.`),
         ...(restored ? [`원문처럼 ‘(예시)’ 같은 표시를 ${restored}곳에 다시 붙였습니다.`] : []),
         ...(notes.length
           ? [

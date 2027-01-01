@@ -1,5 +1,6 @@
 import { OrcaHangulPreview } from '@/jeonbuk-ui/OrcaHangulPreview'
 import { hideSchoolFeature, schoolDesktop } from '@/jeonbuk-ui/mode'
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
@@ -381,7 +382,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             document.body
           )
         : null}
-      {shouldMountDictation && (
+      {shouldMountDictation && !hiddenSettingsPane('voice') && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
             <DictationController />

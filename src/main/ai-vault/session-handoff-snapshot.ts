@@ -41,6 +41,7 @@ import {
   isZstdTranscriptPath,
   zstdTranscriptStream
 } from '../native-chat/transcript-streaming/transcript-zstd-decompression'
+import { mayOpenHistory } from '../jeonbuk/history-fence'
 import { asRecord } from './parsing/session-record-fields'
 import { kimiPrimaryAgentWirePath } from './scanners/kimi/session-scanner-kimi-paths'
 
@@ -153,6 +154,9 @@ async function prepareTranscriptFile(
 export async function writeAiVaultSessionHandoffSnapshot(
   args: Pick<AiVaultSessionHandoffArgs, 'agent' | 'filePath' | 'sessionId'>
 ): Promise<AiVaultSessionHandoffResult> {
+  if (!mayOpenHistory(args.filePath)) {
+    return {}
+  }
   if (!isAiVaultDatabaseAgent(args.agent) && args.agent !== 'devin') {
     return isHostPreparedAiVaultHandoff(args) ? prepareTranscriptFile(args) : {}
   }

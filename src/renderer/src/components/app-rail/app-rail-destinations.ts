@@ -1,4 +1,5 @@
 import { hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
@@ -69,7 +70,8 @@ export function isRailDestinationShown(
 ): boolean {
   if (
     (id === 'mobile' && hideSchoolFeature('mobile')) ||
-    (id === 'artifacts' && hideSchoolFeature('sharing'))
+    (id === 'artifacts' && hideSchoolFeature('sharing')) ||
+    (id === 'plugins' && hiddenSettingsPane('plugins'))
   ) {
     return false
   }

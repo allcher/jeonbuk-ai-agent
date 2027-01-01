@@ -1,5 +1,6 @@
 import { AiVaultPrepareSessionResumeParams } from '../../../shared/rpc-contract/ai-vault/ai-vault-params'
 import { prepareStructuredChatCliFork } from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { mayOpenHistory } from '../../jeonbuk/history-fence'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AiVaultPrepareSessionResumeRequest,
@@ -63,6 +64,9 @@ export async function prepareAiVaultSessionResume(
       options.invalidateMultiHostListCache?.()
     }
     return result
+  }
+  if (!('sourceChat' in args) && 'filePath' in args && !mayOpenHistory(args.filePath)) {
+    throw new Error('작업실 밖의 대화는 열 수 없습니다.')
   }
   if ('sourceChat' in args) {
     const parsed = AiVaultPrepareSessionResumeParams.parse(args)

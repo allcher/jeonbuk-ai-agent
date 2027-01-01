@@ -1,3 +1,4 @@
+import { hiddenShortcut } from '@/jeonbuk-ui/settings-navigation'
 import { isFloatingWorkspaceKeybindingActionId } from '../../../../../shared/settings/floating-workspace-cohort'
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -58,6 +59,7 @@ export function getShortcutsPaneSearchEntries(options?: {
     ...getShortcutDefinitionSearchEntries()
       .filter(
         ({ actionId }) =>
+          !hiddenShortcut(actionId) &&
           (includeManagedBrowser ||
             (actionId !== 'tab.newBrowser' && actionId !== 'tab.newBrowserSplitRight')) &&
           (includeMobileEmulator || actionId !== 'tab.newSimulator') &&

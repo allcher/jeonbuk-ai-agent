@@ -1,3 +1,4 @@
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import React from 'react'
 import {
   DropdownMenu,
@@ -32,7 +33,9 @@ export function StatusBarVisibilityMenu({
   } = controller
   // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
   const showPlugins =
-    !useAppStoreFields(['settings', 'appRailIntroStage'], isAppRailOn) && !isPairedWebClientWindow()
+    !useAppStoreFields(['settings', 'appRailIntroStage'], isAppRailOn) &&
+    !isPairedWebClientWindow() &&
+    !hiddenSettingsPane('plugins')
 
   return (
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>

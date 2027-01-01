@@ -261,6 +261,12 @@ const fileCall =
 const literal = (word) => /^(['"])[\s\S]*\1$/.test(word ?? '')
 const askCode = '코드가 쓸 파일과 동작을 확인해야 합니다'
 
+// 'sys' also reaches folders and modules, so only its everyday parts pass.
+const onlyTalks = (text) =>
+  !/\bsys\b(?!\.(?:version|version_info|stdout|stderr|stdin|exit|argv|maxsize)\b)/.test(
+    text.replace(/\bimport\s+sys\b(?!\s+as\b)/g, '')
+  )
+
 // Recognise a small, literal subset. Never evaluate code to learn the paths it uses.
 export async function reviewCode(text, { python, pathOf, reviewScript, ask, restricted }) {
   const unknown = () => {
@@ -273,6 +279,10 @@ export async function reviewCode(text, { python, pathOf, reviewScript, ask, rest
   const strings = new Map()
   const stringOf = (word) => (literal(word) ? word.slice(1, -1) : strings.get(word))
   async function loadModule(name) {
+    if (python && name === 'sys' && onlyTalks(text)) {
+      known.add(name)
+      return
+    }
     if (!name) {
       ask(askCode)
       return

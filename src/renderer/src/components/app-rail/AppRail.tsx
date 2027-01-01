@@ -1,4 +1,5 @@
 import { hideSchoolFeature, jeonbukUI } from '@/jeonbuk-ui/mode'
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -281,7 +282,7 @@ export function AppRail({
     (id) =>
       (id !== 'mobile' || !hideSchoolFeature('mobile')) &&
       (id !== 'artifacts' || !hideSchoolFeature('sharing')) &&
-      (id !== 'plugins' || !isWebClientLocation()) &&
+      (id !== 'plugins' || (!isWebClientLocation() && !hiddenSettingsPane('plugins'))) &&
       (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,

@@ -1,3 +1,4 @@
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { isProjectGroupHookTrustKey } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../../../shared/file-listing/file-explorer-display-root'
 import type { AppState } from '../../types'
@@ -126,7 +127,7 @@ export function sanitizeHydratedActiveView(
     return 'terminal'
   }
   // Why: a paired web client reads the desktop's last view, but plugins run only in the desktop app.
-  if (value === 'plugins' && webClient) {
+  if (value === 'plugins' && (webClient || hiddenSettingsPane('plugins'))) {
     return 'terminal'
   }
   return value

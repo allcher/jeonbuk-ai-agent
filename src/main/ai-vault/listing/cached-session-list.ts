@@ -38,6 +38,8 @@ import {
   type AiVaultSessionDepth
 } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { fenceHistoryList } from '../../jeonbuk/history-fence'
+import { isTeacherMode } from '../../jeonbuk/mode'
 
 // Desktop and runtime RPC share this cache to avoid duplicate scans when mobile and desktop open together.
 const AI_VAULT_CACHE_TTL_MS = 60_000
@@ -71,9 +73,13 @@ let cacheGeneration = 0
 let forcedRefreshEpoch = 0
 
 export async function listAiVaultSessions(
-  args?: AiVaultListArgs,
+  requested?: AiVaultListArgs,
   options: { signal?: AbortSignal } = {}
 ): Promise<AiVaultListResult> {
+  const args = fenceHistoryList(requested)
+  if (args === null) {
+    return { sessions: [], issues: [], scannedAt: new Date().toISOString() }
+  }
   const key = aiVaultLocalScanScopeKey(args)
   const depth = requestedAiVaultSessionDepth(args)
   const scanKey = aiVaultLocalScanKey(args)
@@ -133,6 +139,7 @@ export async function listAiVaultSessions(
           scopePaths: args?.scopePaths ? scope.scanScopePaths : undefined,
           scopeOnly: args?.scopeOnly,
           ...roots,
+          ownChatsOnly: isTeacherMode(),
           // Listing only: search has no conversation to index in these sessions.
           cursorAcpSessions: cursorChatAcpSessions()
         },

@@ -1,3 +1,4 @@
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { Mic } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -23,13 +24,16 @@ export function NativeChatDictationButton({
   onHoldEnd: () => void
   /** Compact 24px button for inline fields such as Needs-you "Other…" rows. */
   compact?: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const label = isDictating
     ? t('components.native-chat.composer.stopDictation', 'Stop dictation')
     : t('components.native-chat.composer.startDictation', 'Start voice input')
   const shortcut = useOptionalShortcutLabel('voice.dictation')
   const holds = isHoldMode && !disabled
+  if (hiddenSettingsPane('voice')) {
+    return null
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>

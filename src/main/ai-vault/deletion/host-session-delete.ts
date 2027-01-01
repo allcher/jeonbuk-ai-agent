@@ -22,6 +22,7 @@ import type {
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { mayOpenHistory } from '../../jeonbuk/history-fence'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { deleteHostCodexSession } from './codex-session-delete'
 import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
@@ -48,6 +49,13 @@ export async function deleteHostAiVaultSession(
   args: AiVaultDeleteSessionArgs | undefined,
   deps: HostAiVaultSessionDeleteDeps
 ): Promise<AiVaultDeleteSessionResult> {
+  if (!mayOpenHistory(args?.filePath)) {
+    return {
+      outcome: 'rejected',
+      agent: args?.agent as AiVaultAgent,
+      reason: 'path-outside-known-roots'
+    }
+  }
   // Default absent payload fields because the validator destructures its input.
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const agent = args?.agent as AiVaultAgent

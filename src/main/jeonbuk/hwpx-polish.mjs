@@ -1,5 +1,6 @@
 import { isBeforeAfter, numberTexts } from './hwpx-cards.mjs'
 import { lostFacts } from './hwpx-facts.mjs'
+import { leadProblem } from './hwpx-lead.mjs'
 
 /** Compares a polished document with the one it came from, so facts cannot quietly go missing. */
 const units =
@@ -256,16 +257,29 @@ const program = /프로그램|소프트웨어|웹\s?앱|누리집|게임을 만/
  * Everything the polished document lost or made up. A problem the bot explains in `moved` passes
  * and becomes a line for the teacher; so does one it could not solve after two refusals.
  */
-export function comparePolished(blocks, { text, pictures }, { moved, asked, refused, report }) {
+export function comparePolished(
+  blocks,
+  { text, pictures },
+  { moved, asked, refused, report, unread = [] }
+) {
   const original = readOriginal(text)
+  // A number block that was refused for its shape still shows its numbers.
+  const unnamed = unread.filter((block) => block.type === 'numbers')
+  const shownAnyway = unnamed.flatMap(({ bars, unit = '', total }) =>
+    [total, ...(Array.isArray(bars) ? bars.map((bar) => bar?.value) : [])].map(
+      (value) => `${value}${unit}`
+    )
+  )
   const known = amountKeys(asked)
   const found = [
     ...missingRows(original, blocks),
     ...missingRules(original, blocks),
-    ...missingAmounts(original, blocks, known)
+    ...missingAmounts(original, blocks, known).filter(
+      (item) => item.kind !== '수' || !shownAnyway.includes(squeeze(item.text))
+    )
   ]
   const change = findChange(original)
-  if (change && !blocks.some(isNumbers)) {
+  if (change && !blocks.some(isNumbers) && !unnamed.length) {
     found.push({
       kind: '앞뒤의 수',
       text: change,
@@ -281,6 +295,14 @@ export function comparePolished(blocks, { text, pictures }, { moved, asked, refu
     })
   }
   const notes = []
+  const lead = blocks.find((block) => block.type === 'lead')
+  const unclear = lead && leadProblem(lead.text, original)
+  if (unclear && (refused.get('lead') ?? 0) < 2) {
+    refused.set('lead', (refused.get('lead') ?? 0) + 1)
+    report(lead, unclear)
+  } else if (unclear) {
+    notes.push('첫 줄에 무엇을 만들었는지 잘 드러나는지 확인해 주세요.')
+  }
   for (const item of found) {
     const name = squeeze(item.text)
     const why = moved.find((entry) => {
@@ -321,9 +343,16 @@ export function comparePolished(blocks, { text, pictures }, { moved, asked, refu
   return notes
 }
 
-/** The line about what was made and its number belong right under the title. */
-export function arrange(blocks) {
+/**
+ * The line about what was made and its number belong right under the title, and below them the
+ * subtitle and remarks of the original that were left out.
+ */
+export function arrange(blocks, kept = []) {
   const top = ['title', 'lead', 'numbers'].map((type) => blocks.findIndex((b) => b.type === type))
   const picked = new Set(top.filter((index) => index >= 0))
-  return [...[...picked].map((index) => blocks[index]), ...blocks.filter((_, i) => !picked.has(i))]
+  return [
+    ...[...picked].map((index) => blocks[index]),
+    ...kept.map((text) => ({ type: 'paragraph', text })),
+    ...blocks.filter((_, i) => !picked.has(i))
+  ]
 }

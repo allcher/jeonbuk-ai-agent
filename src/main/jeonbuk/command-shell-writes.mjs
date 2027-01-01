@@ -1,7 +1,7 @@
 // Reads a shell line as commands and arguments, and reports the files whose contents it replaces.
 import { basename } from 'node:path'
 
-const aliases = {
+export const aliases = {
   sc: 'set-content',
   ac: 'add-content',
   tee: 'tee-object',
@@ -137,8 +137,8 @@ const valueOnly =
 const keyword =
   /^(?:if|else|elseif|foreach|for|while|do|try|catch|finally|switch|function|until|begin|process|end)$/i
 
-const inText = /\$(\w+)(\.(?:Count|Name|Length|Year|Month|Day)\b)?/gi
-const alone = /\$(\w+)((?:\.\w+)+)?/g
+const inText = /\$([\p{L}\p{N}_]+)(\.(?:Count|Name|Length|Year|Month|Day)\b)?/giu
+const alone = /\$([\p{L}\p{N}_]+)((?:\.[\p{L}\p{N}_]+)+)?/gu
 
 function tokenize(text, vars) {
   const tokens = []

@@ -6,6 +6,7 @@ import {
   type AiVaultSessionTitlesResult
 } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { isCodexSessionRolloutFileName } from '../../codex/history/rollouts/codex-session-file-listing'
+import { isTeacherMode } from '../../jeonbuk/mode'
 import { resolveAiVaultSessionTitlesInBackground } from '../scan-service/session-scanner-background'
 
 const TRANSCRIPT_PATH_MAX_LENGTH = 32_768
@@ -32,6 +33,10 @@ export async function resolveLocalAiVaultSessionTitles(
   requests: AiVaultSessionTitleRequest[],
   signal?: AbortSignal
 ): Promise<AiVaultSessionTitlesResult> {
+  // Only Claude, Codex and Antigravity have titles to look up, and those are other programs' files.
+  if (isTeacherMode()) {
+    return { titles: [] }
+  }
   const deduped = new Map<string, AiVaultSessionTitleRequest>()
   for (const request of requests.slice(0, AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT)) {
     const normalized = normalizeRequest(request)

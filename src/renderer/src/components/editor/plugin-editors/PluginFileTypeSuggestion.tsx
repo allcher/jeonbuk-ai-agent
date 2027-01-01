@@ -1,4 +1,5 @@
 // @protected-copy: plugin catalog suggestion banner.
+import { hiddenSettingsPane } from '@/jeonbuk-ui/settings-navigation'
 import { useEffect, useState } from 'react'
 import { Puzzle } from 'lucide-react'
 import type { PluginFileTypeHostSuggestion } from '../../../../../preload/api/plugins/plugin-host-api'
@@ -31,6 +32,7 @@ export function PluginFileTypeSuggestion({
   const [hiddenFileType, setHiddenFileType] = useState<string | null>(null)
   const dismissed = settings?.pluginDismissedFileTypes ?? []
   const active =
+    !hiddenSettingsPane('plugins') &&
     fileType !== null &&
     settings?.pluginSystemEnabled === true &&
     settings.pluginFileTypeSuggestions !== false &&

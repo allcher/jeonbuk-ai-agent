@@ -18,6 +18,10 @@ mkdirSync(images)
 const drafts = JSON.parse(
   readFileSync(new URL('./hwpx-polish-drafts.json', import.meta.url), 'utf8')
 )
+// 진짜 봇(소넷)이 2027년 1월 1일에 처음 보낸 요청 그대로. 원문도 지어낸 보고서다.
+const request = JSON.parse(
+  readFileSync(new URL('./hwpx-polish-request.json', import.meta.url), 'utf8')
+)
 const Reader = loadReader()
 const state = join(base, '상태')
 mkdirSync(state)
@@ -43,7 +47,10 @@ function open(key, { font, said = ask } = {}) {
   const profile = join(state, `${opened}`)
   mkdirSync(root)
   mkdirSync(profile)
-  writeFileSync(join(root, '초안.hwpx'), makeHwpx(drafts[key].original, false, '', { font }))
+  writeFileSync(
+    join(root, '초안.hwpx'),
+    makeHwpx((drafts[key] ?? request).original, false, '', { font })
+  )
   const id = `bot${opened}`
   const workspace = createWorkspaces({
     profile,
@@ -64,7 +71,7 @@ function open(key, { font, said = ask } = {}) {
     workspace.operate(
       ticket,
       'school_hwpx',
-      { name: '다듬은 글.hwpx', original: '초안.hwpx', blocks: drafts[key].polished, ...args },
+      { name: '다듬은 글.hwpx', original: '초안.hwpx', blocks: drafts[key]?.polished, ...args },
       () => true
     )
   return {
@@ -184,6 +191,63 @@ for (const key of Object.keys(drafts)) {
     assert.equal(tables.length, { 물: 5, 책: 3, 규칙: 2 }[key])
   })
 }
+const introduced = (blocks, lead) =>
+  change(blocks, says('적용 기록 ·'), (b) => ({ ...b, text: lead }))
+const good =
+  '초등학교 4학년이 온도 막대를 움직이며 물의 상태를 살피고 그 근거를 찾아 적는 과학 프로그램'
+await check('진짜 봇의 첫 요청: 첫 줄 하나만 짚고, 그것만 고치면 저장됨', async () => {
+  const it = open('진짜 요청')
+  const refused = await it.refusal({ blocks: request.first })
+  assert.match(refused, /고칠 곳 1군데[^]*lead[^]*부제를 옮긴 줄[^]*무엇을 배우는 프로그램/)
+  for (const word of ['초등학교 4학년', '온도 조절 막대 움직이기', '근거를 직접 찾아 적을 수']) {
+    assert.ok(refused.includes(word), word)
+  }
+  assert.doesNotMatch(refused, /앞뒤의 수|하지 않은 것|moved/)
+  const { result } = await it.save({ blocks: introduced(request.first, good) })
+  assert.match(result, /좌우 끝 맞음/)
+  const text = it.text()
+  assert.ok(text.indexOf(good) < text.indexOf('수업과 수치는 모두 예시입니다'), '부제가 사라짐')
+  assert.match(text, /상태와 근거를 모두 씀[^]*9명\(예시\)[^]*17명\(예시\)/)
+  pages(it.bytes(), '진짜 요청 뒤')
+})
+await check('첫 줄과 무엇의 수인지를 바르게 넣은 같은 요청은 한 번에 저장됨', async () => {
+  const it = open('진짜 요청')
+  await it.save({ blocks: introduced(request.second, good) })
+  assert.match(it.text(), /상태와 근거를 모두 쓴 학생 수/)
+})
+await check('무엇의 수인지 알 수 없으면 그것만 묻고 앞뒤의 수를 또 말하지 않음', async () => {
+  const it = open('진짜 요청')
+  const blocks = change(introduced(request.first, good), isTable('학생 수'), (b) => b).map((b) =>
+    b.type === 'numbers' ? { ...b, bars: [{ name: '보기 전', value: 9 }, b.bars[1]] } : b
+  )
+  const refused = await it.refusal({ blocks })
+  assert.match(refused, /고칠 곳 1군데[^]*무엇의 수인지/)
+})
+await check('첫 줄이 제목이나 부제와 거의 같거나 만든 것이 없으면 막음', async () => {
+  for (const [key, lead] of [
+    ['진짜 요청', '온도에 따른 물의 상태 관찰 프로그램'],
+    ['진짜 요청', '4학년 학생 24명(예시)이 물의 상태를 살핀 수업'],
+    ['규칙', '우리 반 약속 만들기 이야기']
+  ]) {
+    const blocks = drafts[key]?.polished ?? request.first
+    const sent = blocks.map((b) => (b.type === 'lead' ? { ...b, text: lead } : b))
+    const refused = await open(key).refusal({ blocks: sent })
+    assert.match(refused, /고칠 곳 1군데[^]*80자 이내 한 문장/, lead)
+    assert.equal(/프로그램’인지/.test(refused), key !== '규칙')
+  }
+})
+await check('첫 줄이 조금 길거나 낯선 물건 이름으로 끝나도 막지 않고 본문 안에 그림', async () => {
+  for (const lead of [
+    '초등학교 4학년 학생들이 과학 시간에 온도 조절 막대를 움직이며 얼음과 물의 모습을 살펴보고 그렇게 생각한 근거를 직접 찾아 적는 법을 배우는 교육용 소프트웨어',
+    '4학년이 온도를 바꾸며 얼음과 물의 모습을 살피고 근거를 적는 온도 무대'
+  ]) {
+    const it = open('진짜 요청')
+    const { result } = await it.save({ blocks: introduced(request.first, lead) })
+    assert.match(result, /좌우 끝 맞음/)
+    const { edges } = pages(it.bytes(), '긴 첫 줄')
+    assert.ok(edges.from > -0.3 && edges.to < 0.3, JSON.stringify(edges))
+  }
+})
 await check('막대의 길이가 수의 비율과 같음', async () => {
   const it = open('물')
   await it.save()

@@ -1,3 +1,4 @@
+import { hiddenShortcut } from '@/jeonbuk-ui/settings-navigation'
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
 import type {
   KeybindingActionId,
@@ -21,7 +22,7 @@ export function groupDefinitions(
   const hiddenActionIds = new Set<KeybindingActionId>(inactiveActionIds)
   const groups = new Map<string, KeybindingDefinition[]>()
   for (const definition of [...KEYBINDING_DEFINITIONS, ...additionalDefinitions]) {
-    if (hiddenActionIds.has(definition.id)) {
+    if (hiddenActionIds.has(definition.id) || hiddenShortcut(definition.id)) {
       continue
     }
     const localized = localizeKeybindingDefinition(definition)

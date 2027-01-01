@@ -4,7 +4,7 @@ import { RelayAdmission } from '../../bots/tool-relay/bot-tool-relay-admission'
 import { header, readBody } from '../../bots/tool-relay/bot-tool-relay-requests'
 import { acpMcpServer } from '../../acp/launch/acp-mcp-server'
 import type { McpServer } from '../../acp/generated/acp-protocol.generated'
-import { isSchoolToolQuestion, type ToolNotice, type ToolPrompt } from '#shared/jeonbuk-tools'
+import type { ToolNotice, ToolPrompt } from '#shared/jeonbuk-tools'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { ToolChoices } from './choices'
 import type { Gateway } from './gateway'
@@ -23,23 +23,6 @@ import { omitDisconnectedCalls } from './history'
 
 const serverName = 'jbtools'
 const prefix = `${serverName}_`
-function asksForSchool(messages: unknown) {
-  const last = Array.isArray(messages) ? messages.at(-1) : null
-  if (!isPlainRecord(last) || last.role !== 'user') {
-    return false
-  }
-  const content = last.content
-  return typeof content === 'string'
-    ? isSchoolToolQuestion(content)
-    : Array.isArray(content) &&
-        content.some(
-          (part) =>
-            isPlainRecord(part) &&
-            part.type === 'text' &&
-            typeof part.text === 'string' &&
-            isSchoolToolQuestion(part.text)
-        )
-}
 type ToolHooks = {
   gateway: Gateway
   school?: SchoolProgram
@@ -161,22 +144,6 @@ export class ToolHub {
     omitDisconnectedCalls(body.messages, hidden)
     if (body.tools) {
       body.tools = body.tools.filter(({ name }) => !hidden(name))
-    }
-    if (
-      asksForSchool(body.messages) &&
-      !body.tools?.some(
-        (t) =>
-          this.accepts(lease, t.name) &&
-          state?.allowed.get(t.name.slice(prefix.length))?.source === 'school'
-      )
-    ) {
-      answer(
-        res,
-        body.model,
-        !!body.stream,
-        '이 대화에서는 학교 도구를 쓸 수 없습니다. 도구 연결에서 필요한 도구를 고르고 새 대화를 열어 주세요.'
-      )
-      return true
     }
     if (!state) {
       return false

@@ -9,6 +9,7 @@ import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
+import { hideTeacherConnectors } from '@/jeonbuk-ui/mode'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { NewBotDialog } from '../create/NewBotDialog'
 import { openBotShareLink } from '../sharing/bot-share-receive-open'
@@ -74,6 +75,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const label = (category: BotTemplateCategory) => botTemplateCategoryLabel(category, t)
   const results = new Map<string, BotTemplateMatch>()
   const matches = botTemplateGroups((template) => {
+    if (hideTeacherConnectors() && template.connectors.length) {
+      return false
+    }
     const match = botTemplateMatch(template, query, label, (english) => botTemplateText(english, t))
     if (match) {
       results.set(template.id, match)

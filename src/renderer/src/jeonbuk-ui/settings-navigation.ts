@@ -1,5 +1,6 @@
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import type { SchoolFeature } from '#shared/jeonbuk-visibility'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import { hideSchoolFeature, schoolDesktop, jeonbukUI } from './mode'
 
 const sections = new Map<string, SchoolFeature>([
@@ -18,12 +19,31 @@ const sections = new Map<string, SchoolFeature>([
   ['linear', 'connectors']
 ])
 
+// 받아쓰기(voice)는 고르기에 따라 소리나 글이 바깥 회사로 나갈 수 있어 선생님 화면에서 뺀다.
+const teacherHiddenPanes = new Set([
+  'mobile-emulator',
+  'tasks',
+  'git',
+  'git-review',
+  'session-history',
+  'plugins',
+  'computer-use',
+  'voice'
+])
+
 export function hiddenSettingsPane(id: string): boolean {
-  if (jeonbukUI && ['mobile-emulator', 'tasks', 'git', 'git-review'].includes(id)) {
+  if (jeonbukUI && teacherHiddenPanes.has(id)) {
     return true
   }
   const feature = sections.get(id)
   return !!feature && hideSchoolFeature(feature)
+}
+
+export function hiddenShortcut(id: KeybindingActionId): boolean {
+  return (
+    (id === 'view.plugins' && hiddenSettingsPane('plugins')) ||
+    (id === 'voice.dictation' && hiddenSettingsPane('voice'))
+  )
 }
 
 // Settings search and the jump palette both index entries outside the rendered pane.
