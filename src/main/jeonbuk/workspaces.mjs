@@ -11,9 +11,7 @@ import { schoolWorkroom } from './workroom-root.mjs'
 import { createDelegations } from './delegation.mjs'
 import { createPictureStudio } from './picture-studio.mjs'
 import { randomUUID } from 'node:crypto'
-import { isPaged, pageAnswer } from './page-reader.mjs'
-import { checkCitations } from './citations.mjs'
-import { createDrafts } from './hwpx-source.mjs'
+import { createDocumentTools } from './workspace-documents.mjs'
 import { Activity } from './activity.mjs'
 import { lessonSource } from './lesson-library.mjs'
 import { createPost, MailLimit } from './post.mjs'
@@ -69,25 +67,11 @@ export function createWorkspaces({
   const delegations = createDelegations(activity, profile, undefined, filesChanged)
   const post = createPost(catalog, activity, mailLimit, delegations)
   const standards = teacher && scenes.standards ? createStandards(filesChanged) : undefined
-  const sources = new WeakMap()
-  const references = new Map()
-  async function verifyCitations(text) {
-    const documents = []
-    for (const { id, parts, name } of references.values()) {
-      try {
-        const row = binding(id)
-        const pages = await folders.run(rootOf(row), 'pages', [parts, name])
-        if (catalog.byBot(row.botId)?.id === row.id) {
-          documents.push({ name, pages })
-        }
-      } catch {
-        continue
-      }
-    }
-    return checkCitations(text, documents)
-  }
+  const documents = createDocumentTools(
+    { folders, catalog, binding, rootOf },
+    { teacher, standards, filesChanged }
+  )
   const scans = new WeakMap()
-  const drafts = createDrafts()
   const turns = new WeakMap()
   function turn(signal, id) {
     let current = turns.get(signal)
@@ -480,30 +464,11 @@ export function createWorkspaces({
         return files
       }
       case 'school_search':
-        if (
-          typeof args.word !== 'string' ||
-          !args.word.trim() ||
-          /[\\/]|[.]{2}|:/.test(args.word)
-        ) {
-          throw new Error(
-            '찾을 낱말이 올바르지 않습니다. 경로나 기호 대신 문서에 있는 낱말을 넣어 주세요.'
-          )
-        }
-        return (await run('inspect', parts)).filter((x) => x.text?.includes(args.word))
-      case 'school_read': {
-        if (!isPaged(args.name)) {
-          return run('read', parts, args.name, args.offset)
-        }
-        const pages = await run('pages', parts, args.name)
-        const others = Array.from(references.values(), (x) => x.name)
-        const reply = pageAnswer(args.name, pages, args, others)
-        const key = JSON.stringify([row.id, parts, args.name])
-        references.set(key, { id: row.id, parts, name: args.name })
-        if (references.size > 12) {
-          references.delete(references.keys().next().value)
-        }
-        return reply
-      }
+        return documents.search(run, parts, args.word)
+      case 'school_read':
+        return documents.read(lease, args, parts, run)
+      case 'school_hwpx':
+        return documents.write(lease, args, parts, run, record, permitted, declined)
       case 'school_create': {
         const addExtension =
           typeof args.name === 'string' &&
@@ -527,34 +492,8 @@ export function createWorkspaces({
         return record('mkdir', '폴더 만듦', parts, args.name)
       case 'school_slides':
       case 'school_quiz':
-      case 'school_hwpx':
       case 'school_replace':
       case 'school_delete': {
-        let hwpx
-        if (tool === 'school_hwpx') {
-          if (!teacher && args.replace === true) {
-            throw new Error('원본을 보관하도록 다른 이름의 새 한글 문서로 만들어 주세요.')
-          }
-          standards?.check(args)
-          hwpx = await drafts.check(args, sources.get(signal) ?? '', signal, (original) =>
-            run('hwpxSource', parts, original)
-          )
-          args = { ...args, blocks: hwpx.blocks, font: hwpx.font }
-        }
-        if (tool === 'school_hwpx' && args.replace !== true) {
-          const result = await record(
-            'hwpx',
-            '만듦',
-            parts,
-            args.name,
-            args.blocks,
-            false,
-            args.worksheet,
-            args.font
-          )
-          filesChanged()
-          return { result, name: args.name, folders: parts, tell: hwpx.tell }
-        }
         let lesson
         let oldText
         const slides = tool === 'school_slides'
@@ -589,16 +528,13 @@ export function createWorkspaces({
         if (pictures && tool === 'school_replace' && /\.html$/i.test(args.name)) {
           args.text = await pictures.embed(row, args.text, requestSignal ?? signal)
         }
-        const change =
-          tool === 'school_hwpx'
-            ? await run('hwpx', parts, args.name, args.blocks, true, args.worksheet, args.font)
-            : await run(
-                'prepare',
-                tool === 'school_delete' ? 'delete' : 'replace',
-                parts,
-                args.name,
-                args.text
-              )
+        const change = await run(
+          'prepare',
+          tool === 'school_delete' ? 'delete' : 'replace',
+          parts,
+          args.name,
+          args.text
+        )
         if (lesson && change.before !== oldText) {
           throw new Error('수업 자료가 바뀌었습니다. 다시 읽고 요청해 주세요.')
         }
@@ -623,9 +559,7 @@ export function createWorkspaces({
         }
         return tool === 'school_replace'
           ? savedLesson(result, change.name, change.after, inspectLesson, false)
-          : tool === 'school_hwpx'
-            ? [`${result}${change.tables}`, hwpx.tell].filter(Boolean).join('\n')
-            : result
+          : result
       }
       default:
         throw new Error('지원하지 않는 작업입니다. 사용 가능한 도구를 확인해 주세요.')
@@ -636,7 +570,7 @@ export function createWorkspaces({
     pictures,
     catalog,
     mailLimit,
-    sources,
+    sources: documents.sources,
     delegations,
     activity,
     tickets,
@@ -651,7 +585,7 @@ export function createWorkspaces({
     attach,
     remove,
     operate,
-    verifyCitations,
+    verifyCitations: documents.verifyCitations,
     turn,
     idle(signal, id) {
       const current = turns.get(signal)

@@ -43,7 +43,7 @@ export function joinScraps(blocks) {
 
 const noun = '표|결과|기록|한계|방법|기준|까닭|계획'
 const between = '(?:(?:있는|나오는|나온|실은|적은|말한|밝힌|본|설명한|정리한) )?'
-// "읽은 뒤에" and "수업 뒤의" tell a time, so 뒤 and 앞 only count after a particle that ends a phrase.
+// To exclude time expressions, 뒤 and 앞 only count after a particle that ends a phrase.
 const pointer = new RegExp(
   `(?:(?<=^|[.,] ?|[을를이가도] )(?<place>뒤|앞)(?:의|에|에서)|(?<=^|[.,] ?|[은는을를이가도] )(?<side>아래|위)(?:의|에|에서)?|(?<=^|[.,] ?|[은는을를이가도] )(?<next>다음)(?= 표)) ${between}(?<noun>${noun})(?=[을를은는이가에의와과로도처]|\\s|$)`,
   'u'
@@ -136,7 +136,7 @@ const subject = (word) => `${word}${(word.at(-1).charCodeAt(0) - 0xac00) % 28 ? 
 export const pointerProblem = ({ sentence, said, noun, later }) =>
   `‘${short(sentence)}’의 ‘${said}’: 가리키는 ${subject(noun)} 이제 이 문장보다 ${later ? '앞' : '뒤'}에 있습니다. 차례에 맞게 고치거나 자리를 가리키는 말을 빼세요.`
 
-/** The one table row that says what the big number turned into, such as 수업 뒤, 17명. */
+/** The one table row that says what the big number turned into. */
 export function resultRow(blocks) {
   const shown = blocks.find((block) => block.type === 'numbers')
   if (!shown || !isChange(shown.bars)) {

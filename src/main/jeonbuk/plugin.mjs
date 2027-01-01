@@ -419,13 +419,13 @@ export const Classroom = async () => ({
               .string()
               .optional()
               .describe(
-                '글이 있는 조각마다 씁니다. lead는 새로 쓴 한 문장, numbers는 ‘까닭까지 쓴 학생 수’처럼 무엇의 수인지 반드시 씁니다.'
+                '글이 있는 조각마다 씁니다. lead는 새로 쓴 한 문장, numbers는 무엇의 수인지 꼭 씁니다.'
               ),
             bars: z
               .array(z.object({ name: z.string(), value: z.number() }))
               .optional()
               .describe(
-                'numbers의 막대입니다. text와 함께 넣습니다. 전과 뒤라면 [{name:"수업 전",value:9},{name:"수업 뒤",value:17}]처럼 씁니다.'
+                'numbers의 막대입니다. text와 함께 항목별 이름과 수를 넣되 전후 비교는 시간순으로 씁니다.'
               ),
             unit: z.string().optional().describe('numbers의 단위. 명, 점, %'),
             total: z.number().optional().describe('numbers의 전체 수. 문서에 있을 때만'),

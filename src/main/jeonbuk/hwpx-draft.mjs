@@ -305,23 +305,26 @@ function inspect(input, worksheet, name, source, options = {}) {
   const blocks = splitParagraphs(input)
   const sheet = isSheet(blocks, worksheet)
   const readable = checkBlocks(blocks, report, source)
+  const invalid = issues.length
   let notes = []
   if (options.polish) {
-    if (!blocks.some((block) => block.type === 'lead')) {
+    const first = !options.refused.has('style')
+    if (first && !blocks.some((block) => block.type === 'lead')) {
       report(undefined, leadProblem(undefined, readOriginal(options.polish.text)))
     }
     const unread = blocks.filter((block) => !readable.some(({ at }) => at === block.at))
     notes = comparePolished(readable, options.polish, { ...options, report, unread })
     // Once is enough: after that the sentences are joined when the document is saved.
-    const runs = options.refused.has('scraps') ? [] : scraps(arrange(blocks, options.kept))
+    const runs = first ? scraps(arrange(blocks, options.kept)) : []
     if (runs.length) {
-      options.refused.set('scraps', 1)
       report(
         runs[0].find(({ at }) => at !== undefined),
         scrapsProblem(runs)
       )
     }
+    options.refused.set('style', 1)
   }
+  const reviewed = issues.length
   for (const { name: photo, type, at } of blocks) {
     if (type === 'photo' && options.pictures && !options.pictures.includes(photo)) {
       report({ type, at }, `“${photo}” 사진이 폴더에 없습니다. 이 조각을 빼 주세요.`)
@@ -344,22 +347,30 @@ function inspect(input, worksheet, name, source, options = {}) {
   if (source !== undefined) {
     sourceIssues(readable, name, source, report)
   }
+  if (options.pending && !invalid && issues.length === reviewed) {
+    options.pending.push(...issues)
+  } else {
+    requireReady(issues, options.polish ? issues.length : maxIssues)
+  }
+  return { blocks: formatted, sheet, notes }
+}
+
+export function requireReady(issues, limit = issues.length) {
   if (issues.length) {
-    const rest = issues.length - maxIssues
+    const rest = issues.length - limit
     throw new DraftError(
       [
         `문서를 저장하지 않았습니다. 고칠 곳 ${issues.length}군데를 한 번에 고쳐 다시 보내 주세요. 다른 곳은 그대로 두세요.`,
-        ...issues.slice(0, maxIssues).map((line, i) => `${i + 1}) ${line}`),
+        ...issues.slice(0, limit).map((line, i) => `${i + 1}) ${line}`),
         ...(rest > 0 ? [`그 밖에 ${rest}군데가 더 있습니다.`] : []),
         ...(issues.some((line) => line.startsWith('['))
           ? [
-              '[ ]로 시작하는 줄은 원문과 견준 것입니다. 빠진 것은 원문대로 다시 넣고, 문장은 원문의 낱말을 살려 한 문장 안에 적으세요. 정말로 다른 곳에 옮기거나 합쳤으면 moved에 그 말과 옮긴 곳을 적으세요.'
+              '[ ]는 원문과 견준 것입니다. 빠진 사실과 부정, 한계, (예시)를 살려 쓰세요. 옮기거나 합쳤으면 moved에 그 말과 옮긴 곳을 적으세요.'
             ]
           : [])
       ].join('\n')
     )
   }
-  return { blocks: formatted, sheet, notes }
 }
 
 export const prepareDraft = (blocks, worksheet, name) => inspect(blocks, worksheet, name)
@@ -389,6 +400,7 @@ export function checkDraft({ blocks, worksheet, name, font, moved }, source, fou
       polish,
       pictures,
       refused,
+      pending: found.pending,
       kept,
       asked: found.asked ?? '',
       moved: (Array.isArray(moved) ? moved : []).filter(

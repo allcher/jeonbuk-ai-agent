@@ -1,5 +1,6 @@
 /** Where pages turn: headings, tables and sentences that belong together stay on one page. */
 export const unitsPerPixel = 75
+export const standardRow = 2900
 
 export function bodyBox(doc) {
   const page = JSON.parse(doc.getPageDef(0))
@@ -29,36 +30,61 @@ export function keepTogether(Reader, bytes, pairs, polished = false) {
     return pairs.length ? settle(Reader, bytes, pairs).bytes : bytes
   }
   let best
+  let shortAt
   for (const spacing of [160, 150, 145]) {
     const found = settle(Reader, bytes, pairs, spacing)
-    if (!best || found.moves < best.moves) {
+    if (found.short) {
+      shortAt = found.pages
+    }
+    if (!best || prefer(found, best)) {
       best = found
     }
-    if (!best.moves) {
+    if (!best.left && !best.moves && !best.short) {
       break
+    }
+  }
+  // The roomiest layout may have moved a whole section onto an otherwise short last page.
+  if (shortAt === best.pages) {
+    const tighter = settle(Reader, bytes, pairs, 140)
+    if (tighter.pages < best.pages && tighter.left <= best.left) {
+      return tighter.bytes
     }
   }
   return best.bytes
 }
 
-/**
- * Moves what has to stay together, from the top down, since every move shifts what comes after it.
- * Counts what it cost: a move leaves a gap, and what still stands apart weighs twice as much.
- */
+function prefer(found, best) {
+  if (found.left !== best.left) {
+    return found.left < best.left
+  }
+  if (found.pages !== best.pages) {
+    return found.pages < best.pages
+  }
+  return found.short !== best.short ? !found.short : found.moves < best.moves
+}
+
+/** Move from the top down, since every move shifts what comes after it. */
 function settle(Reader, bytes, pairs, spacing) {
+  const sections = pairs.filter((pair) => pair.section)
   // The saved HWPX can paginate differently in rhwp even with keepWithNext.
+  if (spacing !== undefined && spacing !== 160) {
+    const spaced = new Reader(bytes)
+    try {
+      setSpacing(spaced, spacing, sections)
+      bytes = spaced.exportHwpx()
+    } finally {
+      spaced.free()
+    }
+  }
   const preview = new Reader(bytes)
   try {
     const page = (p) => JSON.parse(preview.getPageOfPosition(0, p)).page
     const breakBefore = (p, pageBreakBefore) =>
       preview.applyParaFormat(0, p, JSON.stringify({ pageBreakBefore }))
     const { height } = bodyBox(preview)
-    let changed = spacing !== undefined && spacing !== 160
+    let changed = false
     let moves = 0
-    if (changed) {
-      setSpacing(preview, spacing)
-    }
-    const sections = pairs.filter((pair) => pair.section)
+    let apart = 0
     let done = 1
     const lines = (end) => {
       if (spacing === undefined || end <= done) {
@@ -66,7 +92,8 @@ function settle(Reader, bytes, pairs, spacing) {
       }
       const { moved, left } = keepLines(preview, breakBefore, sections, done, end)
       done = end
-      moves += moved + left * 2
+      moves += moved
+      apart += left
       changed ||= moved > 0
     }
     for (const { start, next, small, whole, list, section } of pairs) {
@@ -78,7 +105,8 @@ function settle(Reader, bytes, pairs, spacing) {
           () => lastPageOf(preview, next),
           breakBefore
         )
-        moves += moved + left * 2
+        moves += moved
+        apart += left
         changed ||= moved > 0
         continue
       }
@@ -131,8 +159,13 @@ function settle(Reader, bytes, pairs, spacing) {
       }
     }
     lines(preview.getParagraphCount(0))
-    moves += spacing !== undefined && endsInScraps(preview) ? 1 : 0
-    return { bytes: changed ? preview.exportHwpx() : bytes, moves }
+    return {
+      bytes: changed ? preview.exportHwpx() : bytes,
+      moves,
+      left: apart,
+      pages: preview.pageCount(),
+      short: spacing !== undefined && shortLastPage(preview)
+    }
   } finally {
     preview.free()
   }
@@ -144,12 +177,24 @@ const placeOf = (doc, p, at = 0) => JSON.parse(doc.getCursorRect(0, p, at))
 const lastPageOf = (doc, { paraIdx, controlIdx }) =>
   Math.max(...JSON.parse(doc.getTableCellBboxes(0, paraIdx, controlIdx)).map((c) => c.pageIndex))
 
-function setSpacing(doc, lineSpacing) {
+function setSpacing(doc, lineSpacing, sections) {
   // Otherwise every paragraph lays the whole document out again.
   doc.beginBatch()
   for (let p = 0; p < doc.getParagraphCount(0); p++) {
     if (lengthOf(doc, p)) {
       doc.applyParaFormat(0, p, JSON.stringify({ lineSpacing }))
+    }
+  }
+  if (lineSpacing === 140) {
+    for (const { next } of sections) {
+      const args = [0, next.paraIdx, next.controlIdx]
+      doc.setTableProperties(...args, JSON.stringify({ paddingTop: 330, paddingBottom: 330 }))
+      for (const { cellIdx } of tableCells(doc, args)) {
+        const { height } = JSON.parse(doc.getCellProperties(...args, cellIdx))
+        if (height === standardRow) {
+          doc.setCellProperties(...args, cellIdx, JSON.stringify({ height: 2500 }))
+        }
+      }
     }
   }
   doc.endBatch()
@@ -204,23 +249,23 @@ export function linesOf(doc, p) {
 }
 const linePages = (doc, p) => linesOf(doc, p).map(({ page }) => page)
 
-const fewLines = 5
-/** Whether the last page holds only a few lines, such as a heading and three lines. */
-function endsInScraps(doc) {
+/** Measure the printed bottom edge, including the last table and gaps under tables. */
+export function shortLastPage(doc) {
   const last = doc.pageCount() - 1
-  let lines = 0
-  for (let p = doc.getParagraphCount(0) - 1; last > 0 && p > 0 && lines <= fewLines; p--) {
-    if (!lengthOf(doc, p)) {
-      // A table or picture, or the empty line under it.
-      return false
-    }
-    const pages = linePages(doc, p)
-    lines += pages.filter((page) => page === last).length
-    if (pages[0] < last) {
-      return lines > 0 && lines <= fewLines
-    }
+  if (last <= 0) {
+    return false
   }
-  return false
+  const { marginTop, marginHeader } = JSON.parse(doc.getPageDef(0))
+  const limit = (marginTop + marginHeader + bodyBox(doc).height / 3) / unitsPerPixel
+  const past = ({ y, h }) => y + h > limit
+  if (JSON.parse(doc.getPageTextLayout(last)).runs.some(past)) {
+    return false
+  }
+  return !JSON.parse(doc.getControlCodes('["표"]')).some(({ section, para, control }) =>
+    JSON.parse(doc.getTableCellBboxes(section, para, control)).some(
+      (cell) => cell.pageIndex === last && past(cell)
+    )
+  )
 }
 
 /** No page begins or ends with one line of a paragraph, or holds only the last line of a section. */

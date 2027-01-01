@@ -3,7 +3,7 @@ import { accent, paleAccent, drawLead, drawNumbers, drawPhoto } from './hwpx-car
 import { columnFloors, emptyCell, pageLayout, prepareDraft } from './hwpx-draft.mjs'
 import { resultRow } from './hwpx-flow.mjs'
 import { defaultFont } from './hwpx-fonts.mjs'
-import { bodyBox, keepTogether, tableCells, unitsPerPixel } from './hwpx-pages.mjs'
+import { bodyBox, keepTogether, standardRow, tableCells, unitsPerPixel } from './hwpx-pages.mjs'
 const kinds = new Set(['title', 'heading', 'paragraph', 'number', 'bullet', 'check', 'signature'])
 function requireBlock(ok, message) {
   if (!ok) {
@@ -33,7 +33,7 @@ const para = (
     marginRight,
     keepWithNext,
     keepLines: keepWithNext,
-    // Lines end between words, so 17명 never becomes 17 and 명.
+    // Keep a number with its unit.
     koreanBreakUnit: 0
   })
 // Millimetres of the border widths 0 to 15 in a Hangul file.
@@ -99,7 +99,7 @@ function table(doc, p, block, worksheet, equations, font, strong) {
         colWidths,
         rowHeights: data.map((row, i) =>
           Math.max(
-            i && worksheet && row.some(emptyCell) ? 6804 : 2900,
+            i && worksheet && row.some(emptyCell) ? 6804 : standardRow,
             ...row.map((value) =>
               value
                 .split(/\r?\n/)

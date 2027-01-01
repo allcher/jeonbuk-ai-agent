@@ -8,6 +8,7 @@ import { documentText, loadReader } from '../../../src/main/jeonbuk/documents.mj
 import { joinScraps, misplacedPointers, resultRow } from '../../../src/main/jeonbuk/hwpx-flow.mjs'
 import { documentFonts } from '../../../src/main/jeonbuk/hwpx-fonts.mjs'
 import { linesOf } from '../../../src/main/jeonbuk/hwpx-pages.mjs'
+import { checkRewrites, groupNotes } from './hwpx-polish-rewrites.mjs'
 import { makeHwpx, tableReport } from '../../../src/main/jeonbuk/hwpx.mjs'
 import { explain, locations } from '../../../src/main/jeonbuk/locations.mjs'
 import { openWorkspaceService } from '../../../src/main/jeonbuk/workspace-service.mjs'
@@ -44,15 +45,12 @@ async function check(name, run) {
 
 /** 문서 하나가 든 폴더와 새 대화를 연다. */
 let opened = 0
-function open(key, { font, said = ask } = {}) {
+function open(key, { font, said = ask, original = (drafts[key] ?? request).original } = {}) {
   const root = join(base, `${++opened} ${key}`)
   const profile = join(state, `${opened}`)
   mkdirSync(root)
   mkdirSync(profile)
-  writeFileSync(
-    join(root, '초안.hwpx'),
-    makeHwpx((drafts[key] ?? request).original, false, '', { font })
-  )
+  writeFileSync(join(root, '초안.hwpx'), makeHwpx(original, false, '', { font }))
   const id = `bot${opened}`
   const workspace = createWorkspaces({
     profile,
@@ -79,6 +77,8 @@ function open(key, { font, said = ask } = {}) {
   return {
     root,
     save,
+    read: (page) =>
+      workspace.operate(ticket, 'school_read', { name: '초안.hwpx', page }, () => true),
     async refusal(args) {
       const before = readdirSync(root).length
       try {
@@ -216,7 +216,7 @@ for (const key of Object.keys(drafts)) {
 }
 const introduced = (blocks, lead) =>
   change(blocks, says('적용 기록 ·'), (b) => ({ ...b, text: lead }))
-// 첫 줄만 보려고, 토막 난 줄과 가리키는 말은 미리 고쳐 둔다.
+groupNotes(request)
 for (const key of ['first', 'second']) {
   request[key] = joinScraps(
     request[key].flatMap((b) =>
@@ -306,10 +306,11 @@ await check('원문에 늘 붙던 (예시)가 빠지면 도구가 다시 붙임'
   assert.match(it.text(), /8명\(예시\) 늘었다/)
   assert.doesNotMatch(it.text(), /\d명(?!\(예시\))/)
 })
-await check('진짜 봇의 둘째 요청: 토막과 가리키는 말만 짚고, 고치면 한 번에 저장됨', async () => {
+await check('진짜 봇의 둘째 요청: 토막과 가리키는 말, 문장과 자리를 함께 짚음', async () => {
   const it = open('진짜 요청')
   const refused = await it.refusal({ blocks: request.third })
-  assert.match(refused, /고칠 곳 2군데[^]*‘뒤에 결과’: 가리키는 결과가 이제 이 문장보다 앞에/)
+  assert.match(refused, /고칠 곳 4군데[^]*‘뒤에 결과’: 가리키는 결과가 이제 이 문장보다 앞에/)
+  assert.match(refused, /표 밑 한 줄[^]*겹침/)
   assert.match(refused, /토막으로 읽히는 곳: ‘[^]*’부터 \d개, ‘[^]*bullet/)
   // 그대로 다시 보내면 또 막지 않고 도구가 이어 붙인다.
   const { tell } = await it.save({ blocks: request.third })
@@ -587,6 +588,7 @@ await check('앞에서 보던 문서의 모양은 그대로임', async () => {
   assert.deepEqual([textColor, fontSize], ['#000000', 1800])
   assert.equal(tableReport(makeHwpx([{ type: 'title', text: '통신문' }])), '')
 })
+await checkRewrites({ check, open, pages, images, base, change, says })
 service.close?.()
 console.log(`${count - failures.length}/${count} 통과. 쪽 그림 ${images}`)
 process.exit(failures.length ? 1 : 0)

@@ -26,7 +26,7 @@ const inOrder = ([a, b]) => {
     Number(from[1]) < Number(to[1])
   )
 }
-/** Two moments that say themselves which came first, such as 수업 전 and 수업 뒤. */
+/** Two moments that say themselves which came first. */
 export const isBeforeAfter = ([a, b]) =>
   /전$|처음|사전|^앞|지난|작년/.test(a.name) && /[뒤후]$|나중|사후|이번|지금|올해/.test(b.name)
 /** Only two moments in time read as one number turning into the other. */

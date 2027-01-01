@@ -113,7 +113,8 @@ function keysOf(word) {
     return [`${short[1]}하`]
   }
   if (/^\d/.test(word)) {
-    return [/^\d+(?:\.\d+)?[^\d\s은는이가을를의에로와과도만]{0,2}/u.exec(word)[0]]
+    const amount = word.replace(/라(?:고|도|면|는|서).*$/u, '')
+    return [/^\d+(?:\.\d+)?[^\d\s은는이가을를의에로와과도만]{0,2}/u.exec(amount)[0]]
   }
   let stem =
     /^(.{2,}?)(?:하|되|시키|시켰|했|됐|한|할|함|된|될|됨|해|돼)(?:.*)$/u.exec(word)?.[1] ??
@@ -203,6 +204,10 @@ const kinds = [
 const counting = /세는 방법|겹침|센 대상/u
 // Small words that turn a statement around. The new sentence has to say them in its own way.
 const turns = [
+  [
+    /기[는도가]? (?:어렵|어려|힘들)/u,
+    /어렵|어려|힘들|수[는도]? 없|못[하했한]|모르|모른|불확실|불분명|분명하지 않/u
+  ],
   [
     /말하|말할|단정|장담|확신|일반화/u,
     /말[하할한]|단정|장담|확신|일반화|판단|모른|모르|[기수][는도]? (?:어렵|어려|힘들|없)/u
@@ -371,7 +376,7 @@ export function lostFacts(lines, blocks) {
       ) {
         return 0
       }
-      // "9명에서 17명으로 늘었다" is what came out, not how it was counted.
+      // An outcome alone cannot establish how it was counted.
       const outcome = counting.test(kind) && sentence.amounts.some((amount) => !own.has(amount))
       const acted =
         !/방법|겹침/.test(kind) ||

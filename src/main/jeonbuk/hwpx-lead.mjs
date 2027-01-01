@@ -146,7 +146,7 @@ function nameOf({ bars, unit = '' }, { tables }) {
     [`${value}${unit}`, `${value}`].includes(bare(cell ?? '').replaceAll(',', ''))
   const names = new Set()
   for (const [headers, ...rows] of tables) {
-    // Each bar on a line of its own: 살펴본 내용 | 수업 전 | 9명
+    // Each bar on a line of its own.
     const found = bars.map((bar) =>
       rows.flatMap((row) => {
         const when = row.findIndex((cell) => bare(cell) === bare(bar.name))
@@ -158,7 +158,7 @@ function nameOf({ bars, unit = '' }, { tables }) {
     found[0]
       .filter((name) => found.every((list) => list.includes(name)))
       .forEach((name) => names.add(name))
-    // Each bar in a column of its own: 까닭을 쓴 학생 | 9명 | 17명
+    // Each bar in a column of its own.
     const columns = bars.map((bar) => headers.findIndex((cell) => bare(cell) === bare(bar.name)))
     if (columns.every((col) => col > 0)) {
       rows

@@ -1,4 +1,4 @@
-import { hwpxSource } from './hwpx-source.mjs'
+import { hwpxHints, hwpxPreview, hwpxSource } from './hwpx-source.mjs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { isNativeHome, nativeHomeRoot, NativeHomeFiles } from './native-home.mjs'
 import { createRequire } from 'node:module'
@@ -164,6 +164,12 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
         break
       case 'hwpxSource':
         result = hwpxSource(files.root(), ...args)
+        break
+      case 'hwpxHints':
+        result = hwpxHints(files.root(), ...args)
+        break
+      case 'hwpxPreview':
+        result = hwpxPreview(files.root(), ...args)
         break
       case 'editState':
         result = editState(files, args[0])

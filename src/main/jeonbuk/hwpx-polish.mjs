@@ -2,6 +2,7 @@ import { isBeforeAfter, numberTexts } from './hwpx-cards.mjs'
 import { lostFacts } from './hwpx-facts.mjs'
 import { misplacedPointers, pointerProblem } from './hwpx-flow.mjs'
 import { leadProblem } from './hwpx-lead.mjs'
+import { rewrites } from './hwpx-rewrite.mjs'
 
 /** Compares a polished document with the one it came from, so facts cannot quietly go missing. */
 const units =
@@ -173,7 +174,7 @@ function missingAmounts(original, blocks, known) {
   return missing
 }
 
-/** Two moments with a number each, such as 수업 전 9명 and 수업 뒤 17명. */
+/** Two moments with a number each. */
 export function findChange(original) {
   const same = (a, b) => a && b && a.replace(/[\d.]+/, '') === b.replace(/[\d.]+/, '')
   for (const [, ...rows] of original.tables) {
@@ -267,6 +268,7 @@ export function comparePolished(
   { moved, asked, refused, report, unread = [] }
 ) {
   const original = readOriginal(text)
+  const first = !refused.has('style')
   // A number block that was refused for its shape still shows its numbers.
   const unnamed = unread.filter((block) => block.type === 'numbers')
   const shownAnyway = unnamed.flatMap(({ bars, unit = '', total }) =>
@@ -283,7 +285,7 @@ export function comparePolished(
     )
   ]
   const change = findChange(original)
-  if (change && !blocks.some(isNumbers) && !unnamed.length) {
+  if (first && change && !blocks.some(isNumbers) && !unnamed.length) {
     found.push({
       kind: '앞뒤의 수',
       text: change,
@@ -291,7 +293,7 @@ export function comparePolished(
     })
   }
   const shown = pictures.filter((name) => screens.test(name))
-  if (shown.length && !blocks.some((block) => block.type === 'photo')) {
+  if (first && shown.length && !blocks.some((block) => block.type === 'photo')) {
     found.push({
       kind: '사진',
       text: shown.join(', '),
@@ -301,19 +303,17 @@ export function comparePolished(
   const notes = []
   const lead = blocks.find((block) => block.type === 'lead')
   const unclear = lead && leadProblem(lead.text, original)
-  if (unclear && (refused.get('lead') ?? 0) < 2) {
-    refused.set('lead', (refused.get('lead') ?? 0) + 1)
+  if (unclear && first) {
     report(lead, unclear)
   } else if (unclear) {
     notes.push('첫 줄에 무엇을 만들었는지 잘 드러나는지 확인해 주세요.')
   }
   for (const wrong of misplacedPointers(original, blocks)) {
-    if (refused.has(wrong.said + wrong.sentence)) {
+    if (!first) {
       notes.push(
         `‘${short(wrong.sentence)}’에서 ‘${wrong.said}’라는 말이 맞는 자리를 가리키는지 봐 주세요.`
       )
     } else {
-      refused.set(wrong.said + wrong.sentence, 1)
       report(wrong.block, pointerProblem(wrong))
     }
   }
@@ -342,6 +342,11 @@ export function comparePolished(
     }
     refused.set(name, times + 1)
     report(item.block, `[${item.kind}] ‘${item.text}’: ${item.detail}`)
+  }
+  if (first) {
+    for (const { block, hint } of rewrites(original, blocks)) {
+      report(block, hint)
+    }
   }
   for (const block of blocks) {
     if (typeof block.text === 'string' && holder.test(block.text)) {
