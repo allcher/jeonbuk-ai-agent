@@ -1,3 +1,4 @@
+import { hwpxSource } from './hwpx-source.mjs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { isNativeHome, nativeHomeRoot, NativeHomeFiles } from './native-home.mjs'
 import { createRequire } from 'node:module'
@@ -160,6 +161,9 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
         break
       case 'adoptRecords':
         result = adoptRecords(profile, path, args[0])
+        break
+      case 'hwpxSource':
+        result = hwpxSource(files.root(), ...args)
         break
       case 'editState':
         result = editState(files, args[0])

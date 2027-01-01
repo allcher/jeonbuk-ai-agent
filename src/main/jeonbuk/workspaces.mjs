@@ -13,7 +13,7 @@ import { createPictureStudio } from './picture-studio.mjs'
 import { randomUUID } from 'node:crypto'
 import { isPaged, pageAnswer } from './page-reader.mjs'
 import { checkCitations } from './citations.mjs'
-import { checkDraft } from './hwpx-draft.mjs'
+import { createDrafts } from './hwpx-source.mjs'
 import { Activity } from './activity.mjs'
 import { lessonSource } from './lesson-library.mjs'
 import { createPost, MailLimit } from './post.mjs'
@@ -87,6 +87,7 @@ export function createWorkspaces({
     return checkCitations(text, documents)
   }
   const scans = new WeakMap()
+  const drafts = createDrafts()
   const turns = new WeakMap()
   function turn(signal, id) {
     let current = turns.get(signal)
@@ -529,12 +530,16 @@ export function createWorkspaces({
       case 'school_hwpx':
       case 'school_replace':
       case 'school_delete': {
+        let hwpx
         if (tool === 'school_hwpx') {
           if (!teacher && args.replace === true) {
             throw new Error('원본을 보관하도록 다른 이름의 새 한글 문서로 만들어 주세요.')
           }
           standards?.check(args)
-          checkDraft(args, sources.get(signal) ?? '')
+          hwpx = await drafts.check(args, sources.get(signal) ?? '', signal, (original) =>
+            run('hwpxSource', parts, original)
+          )
+          args = { ...args, blocks: hwpx.blocks, font: hwpx.font }
         }
         if (tool === 'school_hwpx' && args.replace !== true) {
           const result = await record(
@@ -544,10 +549,11 @@ export function createWorkspaces({
             args.name,
             args.blocks,
             false,
-            args.worksheet
+            args.worksheet,
+            args.font
           )
           filesChanged()
-          return { result, name: args.name, folders: parts }
+          return { result, name: args.name, folders: parts, tell: hwpx.tell }
         }
         let lesson
         let oldText
@@ -585,7 +591,7 @@ export function createWorkspaces({
         }
         const change =
           tool === 'school_hwpx'
-            ? await run('hwpx', parts, args.name, args.blocks, true, args.worksheet)
+            ? await run('hwpx', parts, args.name, args.blocks, true, args.worksheet, args.font)
             : await run(
                 'prepare',
                 tool === 'school_delete' ? 'delete' : 'replace',
@@ -618,7 +624,7 @@ export function createWorkspaces({
         return tool === 'school_replace'
           ? savedLesson(result, change.name, change.after, inspectLesson, false)
           : tool === 'school_hwpx'
-            ? `${result}${change.tables}`
+            ? [`${result}${change.tables}`, hwpx.tell].filter(Boolean).join('\n')
             : result
       }
       default:

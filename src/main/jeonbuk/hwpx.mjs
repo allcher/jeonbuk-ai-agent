@@ -1,12 +1,18 @@
 import { loadReader } from './documents.mjs'
+import { accent, drawLead, drawNumbers, drawPhoto } from './hwpx-cards.mjs'
 import { columnFloors, emptyCell, pageLayout, prepareDraft } from './hwpx-draft.mjs'
+import { defaultFont } from './hwpx-fonts.mjs'
 const kinds = new Set(['title', 'heading', 'paragraph', 'number', 'check', 'signature'])
 function requireBlock(ok, message) {
   if (!ok) {
     throw new Error(message)
   }
 }
-const font = (size, bold = false) => JSON.stringify({ fontName: '맑은 고딕', fontSize: size, bold })
+const textIn =
+  (fontName) =>
+  (fontSize, bold = false, textColor = '#000000') =>
+    JSON.stringify({ fontName, fontSize, bold, textColor })
+const boxed = new Set(['table', 'lead', 'numbers'])
 const para = (
   alignment,
   pageBreakBefore = false,
@@ -24,9 +30,13 @@ const para = (
     spacingAfter,
     marginRight,
     keepWithNext,
-    keepLines: keepWithNext
+    keepLines: keepWithNext,
+    // Lines end between words, so 17명 never becomes 17 and 명.
+    koreanBreakUnit: 0
   })
 const unitsPerPixel = 75
+// Millimetres of the border widths 0 to 15 in a Hangul file.
+const lineWidths = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 1, 1.5, 2, 3, 4, 5]
 const fraction = /(?<![\d/])(\d{1,3})\/([1-9]\d{0,2})(?![\d/])/g
 
 function fractionText(value, equations, para, cell) {
@@ -67,7 +77,7 @@ function bodyBox(doc) {
   }
 }
 
-function table(doc, p, block, worksheet, equations) {
+function table(doc, p, block, worksheet, equations, font) {
   const data = [block.headers, ...block.rows]
   const columns = block.headers.length
   const narrow = block.headers.map(
@@ -184,17 +194,30 @@ function keepTogether(Reader, bytes, pairs) {
       preview.applyParaFormat(0, p, JSON.stringify({ pageBreakBefore }))
     const { height } = bodyBox(preview)
     let changed = false
-    for (const { start, next, small } of pairs) {
+    for (const { start, next, small, whole, list } of pairs) {
+      if (list) {
+        // Worth a gap at the foot of the page, but not another page.
+        const count = preview.pageCount()
+        if (page(start) < page(next)) {
+          breakBefore(start, true)
+          if (preview.pageCount() > count) {
+            breakBefore(start, false)
+          } else {
+            changed = true
+          }
+        }
+        continue
+      }
       if (small) {
         // pageBreak: 0 would do this in Hangul, but rhwp then draws the table past the page edge.
         const cells = tableCells(preview, [0, next.paraIdx, next.controlIdx])
         const rows = cells.filter((cell) => cell.col === 0)
         const tall = rows.reduce((sum, cell) => sum + cell.h, 0) * unitsPerPixel
         const split = rows.some((cell) => cell.pageIndex !== rows[0].pageIndex)
-        if (split && tall <= height / 3) {
+        if (split && tall <= height * (whole ? 0.6 : 1 / 3)) {
           const count = preview.pageCount()
           breakBefore(start, true)
-          if (preview.pageCount() > count) {
+          if (!whole && preview.pageCount() > count) {
             breakBefore(start, false)
           } else {
             changed = true
@@ -225,7 +248,7 @@ function keepTogether(Reader, bytes, pairs) {
     preview.free()
   }
 }
-function compose(doc, blocks, worksheet) {
+function compose(doc, blocks, worksheet, { font: name = defaultFont, photo } = {}) {
   doc.createBlankDocument()
   const equations = []
   const { compact, page } = pageLayout(blocks, worksheet)
@@ -234,6 +257,11 @@ function compose(doc, blocks, worksheet) {
   let number = 0
   let nextPage = false
   const pairs = []
+  const heads = []
+  let listStart = 0
+  const font = textIn(name)
+  const polished = blocks.some((block) => block.type === 'lead')
+  const colour = polished ? accent : undefined
   let start
   for (const [index, block] of blocks.entries()) {
     const { type } = block
@@ -247,15 +275,15 @@ function compose(doc, blocks, worksheet) {
     }
     const title = type === 'title'
     const heading = type === 'heading'
-    const align = title ? 'center' : type === 'signature' ? 'right' : 'left'
+    const align = title || type === 'photo' ? 'center' : type === 'signature' ? 'right' : 'left'
     const signature = type === 'signature'
     const previous = blocks[index - 1]?.type
-    const separated = previous === 'blank' || previous === 'table' || nextPage
+    const separated = previous === 'blank' || boxed.has(previous) || nextPage
     const answer =
       worksheet && type === 'paragraph' && blocks[index + 1]?.type === 'blank'
         ? blocks[index + 1].lines
         : 0
-    if (previous === 'table' && kinds.has(type)) {
+    if (boxed.has(previous) && (kinds.has(type) || type === 'photo')) {
       doc.applyParaFormat(0, p, para('left'))
       p = JSON.parse(doc.splitParagraph(0, p, 0)).paraIdx
     }
@@ -268,7 +296,7 @@ function compose(doc, blocks, worksheet) {
         separated ? 0 : signature ? 3800 : heading ? (compact ? 1000 : 1700) : 0,
         title ? (compact ? 1100 : 1800) : 0,
         signature ? 850 : 0,
-        title || heading || answer > 0,
+        title || heading || type === 'photo' || answer > 0,
         compact ? 140 : 160
       )
     )
@@ -295,9 +323,35 @@ function compose(doc, blocks, worksheet) {
     if (title || heading || answer) {
       start ??= p
     }
-    const next = type === 'table' ? table(doc, p, block, worksheet, equations) : p + answer
-    if (type === 'table' && (start ?? p) > 0) {
-      pairs.push({ start: start ?? p, next, small: true })
+    if (polished && type === 'number') {
+      // A short list stays whole, together with the heading or the one line that opens it.
+      if (previous !== 'number') {
+        const opener = blocks[index - 1]
+        const near = heads.at(-1)
+        listStart =
+          near === p - 1 || (near === p - 2 && previous === 'paragraph' && opener.text.length < 60)
+            ? near
+            : p
+      }
+      if (blocks[index + 1]?.type !== 'number' && number > 0 && number < 5 && listStart > 0) {
+        pairs.push({ start: listStart, next: p, list: true })
+      }
+    }
+    if (heading) {
+      heads.push(p)
+    }
+    const { left, right } = bodyBox(doc)
+    const draw = {
+      table: () => table(doc, p, block, worksheet, equations, font),
+      lead: () => drawLead(doc, p, block.text, right - left, font),
+      numbers: () => drawNumbers(doc, p, block, right - left, font)
+    }[type]
+    const next = draw ? draw() : type === 'photo' ? p + 1 : p + answer
+    if (draw && (start ?? p) > 0) {
+      pairs.push({ start: start ?? p, next, small: true, whole: polished })
+    }
+    if (type === 'photo' && start === undefined && p > 0) {
+      pairs.push({ start: p, next })
     }
     if (start !== undefined && !title && !heading) {
       if (start > 0) {
@@ -305,9 +359,16 @@ function compose(doc, blocks, worksheet) {
       }
       start = undefined
     }
-    if (type === 'table') {
+    if (draw) {
       p = doc.getParagraphCount(0) - 1
       continue
+    }
+    if (type === 'photo') {
+      // A picture counts as no text, so the line for its caption has to be there first.
+      const caption = JSON.parse(doc.splitParagraph(0, p, 0)).paraIdx
+      drawPhoto(doc, p, photo(block.name), block.text, bodyBox(doc))
+      p = caption
+      doc.applyParaFormat(0, p, para('center', false, 0, 800))
     }
     const prefix = type === 'number' ? `${String(++number)}. ` : type === 'check' ? '□ ' : ''
     const suffix = type === 'signature' ? '  __________________ (서명)' : ''
@@ -323,7 +384,13 @@ function compose(doc, blocks, worksheet) {
         p,
         0,
         length,
-        font(title ? 1800 : heading ? 1350 : 1150, title || heading)
+        type === 'photo'
+          ? font(1000)
+          : font(
+              title ? (polished ? 2000 : 1800) : heading ? 1350 : 1150,
+              title || heading,
+              title || heading ? colour : undefined
+            )
       )
     }
     if (index < blocks.length - 1) {
@@ -335,18 +402,19 @@ function compose(doc, blocks, worksheet) {
   }
   return pairs
 }
-export function makeHwpx(blocks, worksheet = false, name = '') {
+/** `options.font` names one of the document fonts; `options.photo` reads a picture by its name. */
+export function makeHwpx(blocks, worksheet = false, name = '', options = {}) {
   const { blocks: formatted, sheet } = prepareDraft(blocks, worksheet, name)
   const Reader = loadReader()
   const doc = Reader.createEmpty()
   try {
-    const pairs = compose(doc, formatted, sheet)
+    const pairs = compose(doc, formatted, sheet, options)
     const bytes = keepTogether(Reader, doc.exportHwpx(), pairs)
     if (bytes.length <= 4 * 1024 * 1024) {
       return Buffer.from(bytes)
     }
   } catch (error) {
-    if (error?.message?.startsWith('분수를 모두')) {
+    if (/^(?:분수를 모두|옆으로|사진을 읽)|폴더에 없습니다\.$/.test(error?.message ?? '')) {
       throw error
     }
     throw new Error('한글 문서를 만들지 못했습니다. 문단이나 표를 나누어 주세요.')
@@ -363,19 +431,27 @@ export function tableReport(bytes) {
     doc = new Reader(bytes)
     const { left, right } = bodyBox(doc)
     const tables = JSON.parse(doc.getControlCodes('["표"]'))
-    const near = (pixels, units) => Math.abs(pixels - units / unitsPerPixel) < 0.15
+    // Half of a border lies outside its cell. The thinnest one in use puts 0.06mm there.
+    const outside = ({ type, width }) => (type ? ((lineWidths[width] ?? 5) / 2) * (96 / 25.4) : 0)
+    const near = (pixels, units) => Math.abs(pixels - units / unitsPerPixel) < 0.4
     const wrong = tables.filter(({ section, para, control }) => {
       const args = [section, para, control]
       const cells = tableCells(doc, args)
       const { tableWidth } = JSON.parse(doc.getTableProperties(...args))
       const { rowCount } = JSON.parse(doc.getTableDimensions(...args))
       const rows = Array(rowCount).fill(0)
-      for (const { cellIdx, row } of cells) {
-        rows[row] += JSON.parse(doc.getCellProperties(...args, cellIdx)).width
+      const edges = { left: [], right: [] }
+      for (const { cellIdx, row, x, w } of cells) {
+        const { width, borderLeft, borderRight } = JSON.parse(
+          doc.getCellProperties(...args, cellIdx)
+        )
+        rows[row] += width
+        edges.left.push(x - outside(borderLeft))
+        edges.right.push(x + w + outside(borderRight))
       }
       return !(
-        near(Math.min(...cells.map((cell) => cell.x)), left) &&
-        near(Math.max(...cells.map((cell) => cell.x + cell.w)), right) &&
+        near(Math.min(...edges.left), left) &&
+        near(Math.max(...edges.right), right) &&
         rows.every((sum) => sum === tableWidth)
       )
     }).length

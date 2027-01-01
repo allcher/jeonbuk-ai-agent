@@ -12,6 +12,8 @@ import { unzipSync, strFromU8 } from 'fflate'
 
 import { safeRoot, explain } from './locations.mjs'
 import { documentText, page } from './documents.mjs'
+import { fontReport } from './hwpx-fonts.mjs'
+import { readPicture } from './hwpx-photo.mjs'
 import { makeHwpx, renderHangul, tableReport } from './hwpx.mjs'
 export { safeRoot } from './locations.mjs'
 
@@ -91,10 +93,10 @@ export function withFile(file, limit, consume) {
     fs.closeSync(fd)
   }
 }
-function contents(file) {
+export function contents(file) {
   return withFile(file, 4 * 1024 * 1024, (fd) => fs.readFileSync(fd))
 }
-function excerpt(file, preview = false) {
+export function excerpt(file, preview = false) {
   const bytes = contents(file)
   if (!/\.(docx|xlsx)$/i.test(file)) {
     const text = documentText(file, bytes)
@@ -432,29 +434,31 @@ export class FolderFiles {
     requireSafe(typeof name === 'string' && /\.hwpx?$/i.test(name), '한글 파일을 골라 주세요.')
     return renderHangul(contents(documentPath(this.root(), parts, name)), index)
   }
-  hwpx(category, name, blocks, replace = false, worksheet = false) {
+  hwpx(category, name, blocks, replace = false, worksheet = false, font = undefined) {
     requireSafe(
       typeof name === 'string' && /\.hwpx$/i.test(name),
       '한글 파일 이름은 .hwpx로 끝나야 합니다.'
     )
     const dest = documentPath(this.root(), category, name)
     const sheet = worksheet === true || /활동지|학습지|문제지/.test(name)
+    const photo = (picture) => readPicture(this.root(), category, picture)
+    const make = () => makeHwpx(blocks, sheet, name, { font, photo })
     if (!replace) {
       requireSafe(
         !check(dest, false, true),
         '이미 같은 이름의 파일이 있습니다. 다른 이름으로 저장해 주세요.'
       )
-      const output = makeHwpx(blocks, sheet, name)
+      const output = make()
       fs.writeFileSync(documentPath(this.root(), category, name), output, {
         flag: 'wx',
         flush: true
       })
-      return `한글 문서를 저장했습니다.${tableReport(output)}`
+      return `한글 문서를 저장했습니다.${tableReport(output)}${fontReport(font)}`
     }
-    const output = makeHwpx(blocks, sheet, name)
+    const output = make()
     return {
       ...this.prepare('replace', category, name, documentText(dest, output), output),
-      tables: tableReport(output)
+      tables: `${tableReport(output)}${fontReport(font)}`
     }
   }
   prepare(action, category, name, text, output) {

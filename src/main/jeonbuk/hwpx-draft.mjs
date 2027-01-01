@@ -1,3 +1,6 @@
+import { documentFonts } from './hwpx-fonts.mjs'
+import { isPicture } from './hwpx-photo.mjs'
+import { arrange, comparePolished, readOriginal, restoreMarks } from './hwpx-polish.mjs'
 import { printable, sourceIssues } from './print-fields.mjs'
 
 const lineKinds = new Set([
@@ -7,7 +10,8 @@ const lineKinds = new Set([
   'number',
   'check',
   'signature',
-  'reply'
+  'reply',
+  'lead'
 ])
 const maxIssues = 20
 
@@ -132,8 +136,49 @@ function checkTable(block, report) {
   return ok
 }
 
+function checkNumbers(block, source, report) {
+  const { text, bars, unit = '', total, note } = block
+  const amount = (value) => Number.isFinite(value) && value >= 0
+  if (typeof text !== 'string' || !text.trim() || text.length > 40 || /[\r\n]/.test(text)) {
+    report(block, 'text에는 무엇의 수인지 40자 이내 한 줄로 써 주세요.')
+    return false
+  }
+  if (
+    !Array.isArray(bars) ||
+    !bars.length ||
+    bars.length > 6 ||
+    bars.some((bar) => !bar?.name?.trim?.() || bar.name.length > 12 || !amount(bar.value))
+  ) {
+    report(block, 'bars에는 이름(12자 이내)과 0 이상의 수를 1개부터 6개까지 넣어 주세요.')
+    return false
+  }
+  if (typeof unit !== 'string' || unit.length > 6 || (note && String(note).length > 10)) {
+    report(block, 'unit은 명, 점, %처럼 6자 이내, note는 예시처럼 10자 이내로 써 주세요.')
+    return false
+  }
+  if (total !== undefined && !(amount(total) && total >= Math.max(...bars.map((b) => b.value)))) {
+    report(
+      block,
+      'total은 전체 수입니다. bars의 가장 큰 수보다 작을 수 없습니다. 없으면 빼 주세요.'
+    )
+    return false
+  }
+  if (source !== undefined) {
+    const known = new Set(source.replace(/(?<=\d),(?=\d{3})/g, '').match(/\d+(?:\.\d+)?/g))
+    const made = [...bars.map((bar) => bar.value), ...(total === undefined ? [] : [total])]
+    const missing = made.filter((value) => !known.has(String(value)))
+    if (missing.length) {
+      report(
+        block,
+        `원문이나 부탁에 없는 수 ${missing.join(', ')}이 있습니다. 문서에 적힌 수만 넣고, 보여 줄 수가 없으면 이 조각을 빼 주세요.`
+      )
+    }
+  }
+  return true
+}
+
 // Returns the blocks the content checks can read, so one bad shape does not hide other problems.
-function checkBlocks(blocks, report) {
+function checkBlocks(blocks, report, source) {
   const readable = []
   let total = 0
   let cells = 0
@@ -164,10 +209,25 @@ function checkBlocks(blocks, report) {
         report(block, '쪽 나눔은 내용과 내용 사이에 하나만 넣어 주세요.')
       }
       readable.push(block)
+    } else if (type === 'numbers') {
+      if (checkNumbers(block, source, report)) {
+        total += block.text.length
+        readable.push(block)
+      }
+    } else if (type === 'photo') {
+      if (!isPicture(block.name) || typeof text !== 'string' || !text.trim() || text.length > 60) {
+        report(
+          block,
+          'name에는 폴더에 있는 PNG나 JPG 이름, text에는 사진 설명 60자 이내를 써 주세요.'
+        )
+      } else {
+        total += text.length
+        readable.push(block)
+      }
     } else if (!lineKinds.has(type)) {
       report(
         block,
-        'type은 title, heading, paragraph, number, check, signature, reply, pageBreak, blank, table 가운데 하나로 써 주세요.'
+        'type은 title, lead, numbers, heading, paragraph, number, check, signature, reply, pageBreak, blank, table, photo 가운데 하나로 써 주세요.'
       )
     } else if (typeof text !== 'string' || !text.trim()) {
       report(block, 'text가 비었습니다. 글을 넣거나, 빈 줄이면 blank로 바꿔 주세요.')
@@ -185,9 +245,22 @@ function checkBlocks(blocks, report) {
       if (bad) {
         report(block, `${quote(text)}에 ${bad}`)
       }
+      if (type === 'lead' && text.length > 80) {
+        report(block, `lead가 ${text.length}자입니다. 무엇인지 한 줄 80자 이내로 줄여 주세요.`)
+      }
       if (text.length > 3000) {
         report(block, `글이 ${text.length}자입니다. 문단 하나는 3,000자 이내로 나누어 주세요.`)
       }
+    }
+  }
+  for (const [type, most] of [
+    ['lead', 1],
+    ['numbers', 3],
+    ['photo', 6]
+  ]) {
+    const count = blocks.filter((block) => block.type === type).length
+    if (count > most) {
+      report(undefined, `${type} 조각이 ${count}개입니다. ${most}개까지만 넣어 주세요.`)
     }
   }
   if (tables > 10) {
@@ -205,7 +278,7 @@ function checkBlocks(blocks, report) {
   return readable
 }
 
-function inspect(input, worksheet, name, source) {
+function inspect(input, worksheet, name, source, options = {}) {
   if (!Array.isArray(input) || !input.length) {
     throw new DraftError('문서 조각은 1개부터 120개까지 넣어 주세요.')
   }
@@ -222,9 +295,24 @@ function inspect(input, worksheet, name, source) {
   if (source !== undefined && !/\.hwpx$/i.test(name)) {
     report(undefined, 'name은 계획서.hwpx처럼 .hwpx로 끝나야 합니다.')
   }
+  if (options.font !== undefined && !documentFonts.includes(options.font)) {
+    report(undefined, `font는 ${documentFonts.join(', ')} 가운데 하나로 써 주세요.`)
+  }
   const blocks = splitParagraphs(input)
   const sheet = isSheet(blocks, worksheet)
-  const readable = checkBlocks(blocks, report)
+  const readable = checkBlocks(blocks, report, source)
+  let notes = []
+  if (options.polish) {
+    if (!readable.some((block) => block.type === 'lead')) {
+      report(undefined, 'title 다음에 lead를 한 줄 넣어, 이 문서가 무엇을 다루는지 알려 주세요.')
+    }
+    notes = comparePolished(readable, options.polish, { ...options, report })
+  }
+  for (const { name: photo, type, at } of blocks) {
+    if (type === 'photo' && options.pictures && !options.pictures.includes(photo)) {
+      report({ type, at }, `“${photo}” 사진이 폴더에 없습니다. 이 조각을 빼 주세요.`)
+    }
+  }
   const formatted = printable(readable, sheet, name, report)
   const { page } = pageLayout(blocks, sheet)
   const width = page.width - page.marginLeft - page.marginRight
@@ -248,16 +336,51 @@ function inspect(input, worksheet, name, source) {
       [
         `문서를 저장하지 않았습니다. 고칠 곳 ${issues.length}군데를 한 번에 고쳐 다시 보내 주세요. 다른 곳은 그대로 두세요.`,
         ...issues.slice(0, maxIssues).map((line, i) => `${i + 1}) ${line}`),
-        ...(rest > 0 ? [`그 밖에 ${rest}군데가 더 있습니다.`] : [])
+        ...(rest > 0 ? [`그 밖에 ${rest}군데가 더 있습니다.`] : []),
+        ...(issues.some((line) => line.startsWith('['))
+          ? [
+              '[ ]로 시작하는 줄은 원문과 견준 것입니다. 빠진 것은 원문대로 다시 넣고, 문장은 원문의 낱말을 살려 한 문장 안에 적으세요. 정말로 다른 곳에 옮기거나 합쳤으면 moved에 그 말과 옮긴 곳을 적으세요.'
+            ]
+          : [])
       ].join('\n')
     )
   }
-  return { blocks: formatted, sheet }
+  return { blocks: formatted, sheet, notes }
 }
 
 export const prepareDraft = (blocks, worksheet, name) => inspect(blocks, worksheet, name)
 
-export function checkDraft({ blocks, worksheet, name }, source) {
+/**
+ * Checks what the bot sent and returns what to save. `polish` holds the text and pictures of the
+ * document it was made from.
+ */
+export function checkDraft({ blocks, worksheet, name, font, moved }, source, found = {}) {
   const file = typeof name === 'string' ? name : ''
-  inspect(blocks, worksheet === true || /활동지|학습지|문제지/.test(file), file, source)
+  const { polish, pictures, refused = new Map() } = found
+  let written = blocks
+  let restored = 0
+  if (polish && Array.isArray(blocks)) {
+    ;({ blocks: written, count: restored } = restoreMarks(blocks, readOriginal(polish.text)))
+  }
+  const { notes } = inspect(
+    written,
+    worksheet === true || /활동지|학습지|문제지/.test(file),
+    file,
+    source,
+    {
+      font,
+      polish,
+      pictures,
+      refused,
+      asked: found.asked ?? '',
+      moved: (Array.isArray(moved) ? moved : []).filter(
+        (entry) =>
+          typeof entry?.original === 'string' &&
+          entry.original.trim().length > 1 &&
+          typeof entry.note === 'string' &&
+          entry.note.trim().length > 4
+      )
+    }
+  )
+  return { blocks: polish ? arrange(written) : written, notes, restored }
 }

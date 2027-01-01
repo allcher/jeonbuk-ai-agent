@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -174,6 +174,13 @@ bridge.rooms.catalog.setAssistant(bots.get('leader'))
 const { candidate } = await bridge.desk.handle({ action: 'createFolder', name: '모임' })
 await bridge.desk.handle({ action: 'attach', root: candidate.root, botId: 'a' })
 writeFileSync(join(candidate.root, '초안.txt'), '예시 글')
+const { makeHwpx } = await import(
+  pathToFileURL(join(repo, 'src', 'main', 'jeonbuk', 'hwpx.mjs')).href
+)
+const { 물: draft } = JSON.parse(
+  readFileSync(new URL('./hwpx-polish-drafts.json', import.meta.url), 'utf8')
+)
+writeFileSync(join(candidate.root, '초안.hwpx'), makeHwpx(draft.original))
 
 const running = []
 async function openEngine(bot, cwd) {
@@ -319,7 +326,32 @@ try {
     await say('이제 새 글을 써 줘', [list, write('새 글.txt'), { text: '썼습니다.' }]),
     await say('고마워', [list, { text: '네.' }])
   ]
-  report('소개를 바꾼 뒤', later, 1)
+  const polish = (blocks) => ({
+    tool: 'school_hwpx',
+    input: { name: '다듬은 글.hwpx', original: '초안.hwpx', blocks }
+  })
+  later.push(
+    await say('이 보고서를 심사위원이 한눈에 알아보게 다듬어 줘. 숫자랑 사실은 바꾸지 마.', [
+      list,
+      { tool: 'school_read', input: { name: '초안.hwpx' } },
+      polish(draft.polished.filter((block) => !block.headers?.includes('학생 수'))),
+      polish(draft.polished),
+      { text: '다듬었습니다.' }
+    ])
+  )
+  report('소개를 바꾼 뒤와 다듬기', later, 1)
+  const results = later
+    .at(-1)
+    .at(-1)
+    .body.messages.flatMap(({ content }) => (Array.isArray(content) ? content : []))
+    .filter((part) => part.type === 'tool_result')
+    .slice(-2)
+    .map((part) => JSON.stringify(part.content))
+  console.log(results.join('\n'))
+  assert.match(results[0], /\[표\] ‘살펴본 내용, 언제, 학생 수’/)
+  assert.match(results[1], /좌우 끝 맞음/)
+  assert.match(results[1], /사진을 이 폴더에/)
+  assert.ok(existsSync(join(candidate.root, '다듬은 글.hwpx')))
   const leader = [await ask('안녕', [{ tool: 'school_team', input: {} }, { text: '네.' }])]
   await bridge.desk.handle({ action: 'createFolder', name: '새 모임' })
   leader.push(await ask('무슨 봇이 있어?', [{ text: '모임 봇이 있습니다.' }]))

@@ -1,5 +1,6 @@
 import { classroomGuide } from './guide.mjs'
 import { enabledClassroomTools } from './scenes.mjs'
+import { documentFonts } from './hwpx-fonts.mjs'
 import { hwpxTools } from './hwpx-plugin.mjs'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
@@ -366,10 +367,27 @@ export const Classroom = async () => ({
     ),
     school_hwpx: tool(
       'school_hwpx',
-      '계획서, 통신문, 활동지, 회의록 같은 문서는 이 도구로 만드세요. name은 반드시 계획서.hwpx처럼 확장자까지 적으세요. blocks에 순서대로 넣습니다. 제목 title, 소제목 heading, 번호 한 항목 number, 확인 한 항목 check, 서명 signature는 text 한 줄입니다. 문단 paragraph의 text는 줄을 바꾸면 줄마다 문단이 됩니다. 번호와 확인 기호는 자동입니다. signature의 text는 역할만 쓰세요. 빈칸과 (서명)은 자동입니다. 통신문에서 동의·회신·신청을 받으면 맨 끝에 reply 하나를 붙이세요. text에는 기한 또는 ____월 ____일만 씁니다. 자르는 선, 학생 정보, 참가 여부와 보호자 서명은 자동입니다. 채울 빈칸은 (    )나 ____로 둡니다. “인원 확인 필요”, “확정 후 입력”처럼 작성하는 사람에게 남기는 말은 빼세요. 쪽 나눔 pageBreak, 빈 줄 blank는 lines 1~10, 표 table은 headers와 rows를 넣으며 칸 안에 줄바꿈도 됩니다. 120조각, 2만 자, 표 10개와 모두 400칸, 표마다 8열과 50행, 한 칸 500자와 12줄 이내이고 활동지 표의 빈 답칸은 세 열까지입니다. 고칠 곳이 있으면 한꺼번에 알려 주니 그곳만 고쳐 다시 보내세요. 기존 문서의 글꼴, 그림, 표 모양이 사라지므로 다른 이름의 새 파일을 먼저 권하세요. 기존 한글 문서를 새 내용 전체로 바꾸라고 선생님이 요청한 경우에만 replace를 켜세요.',
+      '계획서, 통신문, 활동지, 회의록 같은 문서는 이 도구로 만드세요. name은 반드시 계획서.hwpx처럼 확장자까지 적으세요. blocks에 순서대로 넣습니다. 제목 title, 소제목 heading, 번호 한 항목 number, 확인 한 항목 check, 서명 signature는 text 한 줄입니다. 문단 paragraph의 text는 줄을 바꾸면 줄마다 문단이 됩니다. 번호와 확인 기호는 자동입니다. signature의 text는 역할만 쓰세요. 빈칸과 (서명)은 자동입니다. 통신문에서 동의·회신·신청을 받으면 맨 끝에 reply 하나를 붙이세요. text에는 기한 또는 ____월 ____일만 씁니다. 자르는 선, 학생 정보, 참가 여부와 보호자 서명은 자동입니다. 채울 빈칸은 (    )나 ____로 둡니다. “인원 확인 필요”, “확정 후 입력”처럼 작성하는 사람에게 남기는 말은 빼세요. 무엇에 관한 글인지 한 줄로 밝히는 lead, 문서에 적힌 수를 큰 글씨와 막대로 보이는 numbers, 폴더의 사진을 넣는 photo도 있습니다. 쪽 나눔 pageBreak, 빈 줄 blank는 lines 1~10, 표 table은 headers와 rows를 넣으며 칸 안에 줄바꿈도 됩니다. 120조각, 2만 자, 표 10개와 모두 400칸, 표마다 8열과 50행, 한 칸 500자와 12줄 이내이고 활동지 표의 빈 답칸은 세 열까지입니다. 고칠 곳이 있으면 한꺼번에 알려 주니 그곳만 고쳐 다시 보내세요. 기존 문서의 글꼴, 그림, 표 모양이 사라지므로 다른 이름의 새 파일을 먼저 권하세요. 기존 한글 문서를 새 내용 전체로 바꾸라고 선생님이 요청한 경우에만 replace를 켜세요.',
       {
         ...file,
-        replace: z.boolean().optional(),
+        original: z
+          .string()
+          .optional()
+          .describe(
+            '있던 문서를 다듬거나 줄이거나 새로 꾸밀 때 그 파일 이름입니다. 도구가 원문과 견주어 빠진 표의 줄, 세는 방법, 수를 알려 줍니다. 새로 쓰는 문서면 비웁니다.'
+          ),
+        moved: z
+          .array(z.object({ original: z.string(), note: z.string() }))
+          .optional()
+          .describe(
+            '도구가 빠졌다고 한 것을 옮기거나 합쳤거나 선생님이 빼라고 한 때만 씁니다. original에 도구가 보여 준 말, note에 어디로 옮겼는지 씁니다. 선생님께도 전합니다. 그냥 빠뜨린 것은 다시 넣으세요.'
+          ),
+        font: z
+          .enum(documentFonts)
+          .optional()
+          .describe(
+            '문서 전체 글꼴입니다. 요강, 서식이나 선생님이 정한 글꼴이 있을 때만 씁니다. 비우면 다듬는 문서의 글꼴, 없으면 맑은 고딕입니다.'
+          ),
         worksheet: z
           .boolean()
           .optional()
@@ -380,6 +398,9 @@ export const Classroom = async () => ({
           z.object({
             type: z.enum([
               'title',
+              'lead',
+              'numbers',
+              'photo',
               'heading',
               'paragraph',
               'number',
@@ -391,6 +412,16 @@ export const Classroom = async () => ({
               'table'
             ]),
             text: z.string().optional(),
+            bars: z
+              .array(z.object({ name: z.string(), value: z.number() }))
+              .optional()
+              .describe(
+                'numbers의 막대입니다. 전과 뒤라면 [{name:"수업 전",value:9},{name:"수업 뒤",value:17}]처럼 씁니다. 길이는 도구가 그립니다.'
+              ),
+            unit: z.string().optional().describe('numbers의 단위. 명, 점, %'),
+            total: z.number().optional().describe('numbers의 전체 수. 문서에 있을 때만'),
+            note: z.string().optional().describe('numbers의 수마다 붙일 표시. 예시, 추정'),
+            name: z.string().optional().describe('photo로 넣을 폴더의 PNG나 JPG 파일 이름'),
             lines: z.number().int().optional(),
             headers: z.array(z.string()).optional(),
             rows: z.array(z.array(z.string())).optional()
