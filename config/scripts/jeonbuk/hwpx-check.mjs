@@ -6,6 +6,7 @@ import { unzipSync, strFromU8 } from 'fflate'
 import { FolderFiles } from '../../../src/main/jeonbuk/folder.mjs'
 import { loadReader } from '../../../src/main/jeonbuk/documents.mjs'
 import { makeHwpx, tableReport } from '../../../src/main/jeonbuk/hwpx.mjs'
+import { formHwpx } from '../../../src/main/jeonbuk/hwpx-fill.mjs'
 import { checkDraft } from '../../../src/main/jeonbuk/hwpx-draft.mjs'
 import { sourceText } from '../../../src/main/jeonbuk/print-fields.mjs'
 import { openWorkspaceService } from '../../../src/main/jeonbuk/workspace-service.mjs'
@@ -25,6 +26,75 @@ const fs = new FolderFiles(profile, root)
 const title = (text) => ({ type: 'title', text })
 const text = (value) => ({ type: 'paragraph', text: value })
 const table = (headers, rows) => ({ type: 'table', headers, rows })
+function checkBlankStyles() {
+  const bytes = makeHwpx([
+    title('작품 기록'),
+    table(
+      ['항목', '기록'],
+      [
+        ['무늬', ''],
+        ['종류', '사진'],
+        ['크기', ''],
+        ['구성', ''],
+        ['형태', '']
+      ]
+    )
+  ])
+  const Reader = loadReader()
+  const doc = new Reader(bytes)
+  const [t] = JSON.parse(doc.getControlCodes('["표"]'))
+  const args = [t.section, t.para, t.control]
+  function format(d, cell) {
+    const { fontFamily, fontSize, bold, textColor } = JSON.parse(
+      d.getCellCharPropertiesAt(...args, cell, 0, 0)
+    )
+    const { alignment } = JSON.parse(d.getCellParaPropertiesAt(...args, cell, 0))
+    return { fontFamily, fontSize, bold, textColor, alignment }
+  }
+  try {
+    assert.deepEqual(format(doc, 3), format(doc, 2))
+    assert.equal(format(doc, 3).bold, false)
+    assert.equal(format(doc, 3).fontSize, 1100)
+    doc.setCellProperties(...args, 2, JSON.stringify({ fillType: 'solid', fillColor: '#e8e8e8' }))
+    for (const [i, fontSize, bold] of [
+      [2, 1500, true],
+      [3, 1700, true],
+      [7, 900, false],
+      [9, 1100, true],
+      [11, 1600, false]
+    ]) {
+      doc.applyCharFormatInCell(
+        ...args,
+        i,
+        0,
+        0,
+        doc.getCellParagraphLength(...args, i, 0),
+        JSON.stringify({ fontName: '바탕', fontSize, bold, textColor: '#2266AA' })
+      )
+      doc.applyParaFormatInCell(...args, i, 0, JSON.stringify({ alignment: 'center' }))
+    }
+    const foreign = Buffer.from(doc.exportHwpx())
+    const fills = [1, 2, 3, 4].map((id) => ({ id, value: '기록' }))
+    const output = formHwpx(foreign, '', fills, () => ({ linked: [], source: '근거.txt' }))
+    const saved = new Reader(output.bytes)
+    try {
+      for (const i of [2, 5, 7]) {
+        assert.deepEqual(format(saved, i), format(doc, i))
+      }
+      for (const i of [3, 9, 11]) {
+        assert.deepEqual(format(saved, i), { ...format(doc, i), fontSize: 1100, bold: false })
+      }
+    } finally {
+      saved.free()
+    }
+  } finally {
+    doc.free()
+  }
+}
+checkBlankStyles()
+console.log(
+  '새 표의 빈칸 글씨, 외부 표의 크기·굵기 조정, 회색 제목 제외와 글꼴·색·줄 맞춤 보존 통과'
+)
 fs.hwpx(
   [],
   '인물의 마음.hwpx',

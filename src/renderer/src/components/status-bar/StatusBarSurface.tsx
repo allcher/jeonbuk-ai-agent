@@ -1,6 +1,7 @@
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { PicturePanel } from '@/jeonbuk-ui/PicturePanel'
 import { schoolDesktop, hideSchoolFeature } from '@/jeonbuk-ui/mode'
+import { simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import { JeonbukAccount } from './JeonbukAccount'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
@@ -164,13 +165,17 @@ export function StatusBarSurface({
           {!isPairedWebClientWindow() ? (
             <>
               <PluginStatusBarItems alignment="right" />
-              <CaffeinateStatusSegment />
+              {!simpleSettings && <CaffeinateStatusSegment />}
             </>
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
-          {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
-          {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
+          {!simpleSettings && showResourceUsage ? (
+            <ResourceUsageStatusSegment.WithFallback fallback={null} />
+          ) : null}
+          {!simpleSettings && showPorts ? (
+            <PortsStatusSegment.WithFallback fallback={null} />
+          ) : null}
           {showSsh && !hideSchoolFeature('remote') ? <RemoteHostStatus /> : null}
           {showFloatingTerminalToggle && (
             <FloatingTerminalIconContextMenu currentLocation="status-bar" className="relative">

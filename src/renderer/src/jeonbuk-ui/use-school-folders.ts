@@ -9,8 +9,6 @@ import type { Bot } from '#shared/bot-types'
 import { createBot, deleteBot, refreshBotHost, updateBot } from '@/lib/bot-catalog'
 import { appStoreActions } from '@/store/actions'
 import { ownBotHost } from '@/lib/bot-hosts'
-import { jeonbukUI } from './mode'
-import type { NewChatPermissionSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export function messageOf(error: unknown): string {
   return (
@@ -113,29 +111,9 @@ export async function matchListNames(bots: readonly Bot[], rows: readonly School
   }
 }
 let opening: Promise<SchoolDesk> | undefined
-let permissionReady = false
-export function schoolPermissionUpdate(settings: NewChatPermissionSettings) {
-  const { agentPermissionDefault, agentPermissionOverrides, nativeChatPermissionMode } = settings
-  if (
-    agentPermissionOverrides?.opencode ||
-    (agentPermissionDefault ?? nativeChatPermissionMode) !== 'full-access'
-  ) {
-    return
-  }
-  return agentPermissionDefault
-    ? { agentPermissionOverrides: { ...agentPermissionOverrides, opencode: 'ask' as const } }
-    : { nativeChatPermissionMode: 'ask' as const }
-}
 
 async function startDesk() {
   const current = await school({ action: 'list' })
-  if (jeonbukUI && !permissionReady) {
-    const update = schoolPermissionUpdate(await window.api.settings.get())
-    if (update) {
-      await appStoreActions.updateSettingsOrThrow(update)
-    }
-    permissionReady = true
-  }
   if (current.rows.some((row) => row.role === 'assistant')) {
     return current
   }

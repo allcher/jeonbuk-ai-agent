@@ -1,26 +1,83 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Copy, ExternalLink, KeyRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import type { SchoolKeyPreview } from '#shared/jeonbuk'
+import scenes from '../../../shared/jeonbuk-scenes.json'
+import { jeonbukUI } from './mode'
 
 const site = 'https://ai.jbe.go.kr/'
 const instructions = 'https://docs.factchat.kr/docs/jbe/api-gateway/getting-started/authentication'
 
-export function SchoolKeyGuide() {
+export function SchoolKeyGuide({
+  busy,
+  confirm
+}: {
+  busy: boolean
+  confirm: (id: string) => Promise<void>
+}) {
   const [open, setOpen] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [preview, setPreview] = useState<SchoolKeyPreview | null>()
+  const [failed, setFailed] = useState(false)
   const id = useId()
+  const guide = useRef<HTMLDivElement>(null)
+  const enabled = jeonbukUI && scenes.connect
+  useLayoutEffect(() => {
+    if (connecting) {
+      guide.current?.scrollTo(0, 0)
+      const unsubscribe = window.api.app.onSchoolKeyCopy?.((candidate) => {
+        setPreview(candidate)
+        if (candidate) {
+          guide.current?.scrollTo(0, 0)
+        }
+      })
+      void window.api.shell.openUrl(site).catch(() => setFailed(true))
+      return unsubscribe
+    }
+    return undefined
+  }, [connecting])
+  function stop() {
+    setConnecting(false)
+    setOpen(false)
+    setPreview(undefined)
+    setFailed(false)
+  }
   return (
     <div className="flex min-h-0 flex-col items-start gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-      >
-        키 받는 법 <ChevronDown className={open ? 'size-4 rotate-180' : 'size-4'} />
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {enabled && !connecting && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            aria-describedby={`${id}-notice`}
+            onClick={() => {
+              setOpen(true)
+              setConnecting(true)
+            }}
+          >
+            전북AI 연결하기 <ExternalLink className="size-3.5" />
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => (connecting ? stop() : setOpen(!open))}
+        >
+          {connecting ? '복사 확인 멈추기' : '키 받는 법'}{' '}
+          <ChevronDown className={open ? 'size-4 rotate-180' : 'size-4'} />
+        </Button>
+      </div>
+      {enabled && !connecting && (
+        <p id={`${id}-notice`} className="text-xs text-muted-foreground">
+          연결하기를 누르면 이 창이 열린 동안만 새로 복사한 글이 키인지 확인합니다.
+        </p>
+      )}
       <div
+        ref={guide}
         hidden={!open}
         id={id}
         role="region"
@@ -28,6 +85,44 @@ export function SchoolKeyGuide() {
         tabIndex={0}
         className="scrollbar-sleek min-h-0 w-full overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm break-keep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [@media(max-height:22rem)]:p-2"
       >
+        {connecting && (
+          <div className="mb-3 space-y-2" role="status">
+            {preview ? (
+              <>
+                <strong>이 키로 연결할까요? (끝 네 글자 {preview.suffix})</strong>
+                <p>
+                  전북AI에서 복사한 키가 맞을 때만 연결하세요. 저장 뒤 같은 키가 복사되어 있으면
+                  비웁니다.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setPreview(undefined)
+                      void confirm(preview.id)
+                    }}
+                  >
+                    이 키로 연결
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={stop}>
+                    취소
+                  </Button>
+                </div>
+              </>
+            ) : preview === null ? (
+              <p>복사한 키를 확인할 수 없습니다. 위 칸에 직접 붙여 넣어 주세요.</p>
+            ) : (
+              <p>
+                {busy
+                  ? '키를 확인하고 있습니다.'
+                  : '로그인 → 왼쪽 아래 API Gateway → API 키 생성 → 복사한 뒤 이 창을 누르세요.'}
+              </p>
+            )}
+            {failed && <p>인터넷 연결을 확인하고 아래 전북AI 주소를 다시 눌러 주세요.</p>}
+          </div>
+        )}
         <ol className="space-y-3">
           <li>
             1. 전북교육청 AI교육플랫폼(AIEP) 아이디는 대부분 이미 있습니다. 모르면 학교의 AIEP
@@ -78,7 +173,10 @@ export function SchoolKeyGuide() {
               </span>
             </div>
             <p>
-              4. <strong>API 키 생성</strong>을 누르고, 나온 키를 복사해 위 칸에 붙여 넣습니다.
+              4. <strong>API 키 생성</strong>을 누르고 나온 키를 복사합니다.
+              {connecting
+                ? ' 이 창으로 돌아와 끝 네 글자를 확인하세요.'
+                : ' 위 칸에 붙여 넣으세요.'}
             </p>
           </li>
           <li className="flex items-center gap-3">
@@ -92,7 +190,9 @@ export function SchoolKeyGuide() {
               </span>
             </div>
             <p>
-              5. <strong>확인하고 저장</strong>을 누릅니다. 키는 다른 사람과 공유하지 마세요.
+              5.{' '}
+              <strong>{connecting && preview !== null ? '이 키로 연결' : '확인하고 저장'}</strong>을
+              누릅니다. 키는 다른 사람과 공유하지 마세요.
             </p>
           </li>
         </ol>
@@ -110,7 +210,8 @@ export function SchoolKeyGuide() {
           </Button>
         </div>
         <p className="mt-2 text-xs">
-          요금제 안내가 나와도 결제하지 말고, 이 프로그램을 알려 준 사람에게 물어보세요.
+          무료 크레딧만 있으면 키를 만들 수 없습니다. 키 만들기가 거절되면 결제하지 말고 학교 관리자
+          선생님께 물어보세요.
         </p>
       </div>
     </div>

@@ -1,12 +1,61 @@
 import { randomUUID } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
-import { basename, isAbsolute, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
+import { isPlainRecord } from '../../shared/validation/plain-record'
+import type { ToolCallUpdate } from '../acp/generated/acp-protocol.generated'
 import { answerLocally } from './tools/answer'
 import { answerChat } from './chat-wire.mjs'
+import { inside } from './locations.mjs'
 import {
   answerAcpPermission,
   type AcpPermissionHandler
 } from '../acp/protocol/acp-permission-requests'
+
+function absolutePath(value: unknown): value is string {
+  return typeof value === 'string' && isAbsolute(value) && !/[\0*?]/.test(value)
+}
+
+// OpenCode 1.19.6 does not send the permission name over ACP. Only its external_directory
+// request pairs each directory with its trailing wildcard and reports the same locations.
+function externalPaths({ kind, name, title, rawInput, locations, status }: ToolCallUpdate) {
+  if (
+    kind !== 'other' ||
+    (status != null && status !== 'pending') ||
+    (name != null && name !== 'external_directory') ||
+    !isPlainRecord(rawInput)
+  ) {
+    return
+  }
+  const { command, directories, patterns, parentDir, filepath } = rawInput
+  if (
+    absolutePath(parentDir) &&
+    parentDir === title &&
+    absolutePath(filepath) &&
+    Object.keys(rawInput).length === 2 &&
+    locations?.length &&
+    locations.every(({ path }) => path === parentDir || path === filepath)
+  ) {
+    return [parentDir, filepath]
+  }
+  if (
+    typeof command !== 'string' ||
+    !command.trim() ||
+    (title !== command && title !== 'shell') ||
+    Object.keys(rawInput).length !== 3 ||
+    !Array.isArray(directories) ||
+    !directories.length ||
+    !directories.every(absolutePath) ||
+    !Array.isArray(patterns) ||
+    patterns.length !== directories.length ||
+    !patterns.every((path, index) => path === join(directories[index], '*')) ||
+    !locations ||
+    locations.length !== directories.length ||
+    !locations.every(({ path }, index) => path === directories[index])
+  ) {
+    return
+  }
+  return [...directories, ...patterns]
+}
 
 export class SchoolCommandPermission {
   private controller = new AbortController()
@@ -23,7 +72,10 @@ export class SchoolCommandPermission {
     (path: string) => Promise<{ deny?: boolean; reason?: string }>
   >()
 
-  constructor(private readonly request?: AcpPermissionHandler) {}
+  constructor(
+    private readonly request?: AcpPermissionHandler,
+    private readonly teacher = true
+  ) {}
 
   begin(sessionId?: string): void {
     this.end()
@@ -119,9 +171,31 @@ export class SchoolCommandPermission {
 
   reviewed(
     callId: string,
-    inspect: (path: string) => Promise<{ deny?: boolean; reason?: string }>
+    inspect: (path: string) => Promise<{ deny?: boolean; reason?: string; path?: string }>,
+    needsApproval = false,
+    workroom?: string
   ): void {
     if (callId && !this.stopped) {
+      if (this.teacher) {
+        const allowed = this.approved.delete(callId)
+        if (needsApproval && !allowed) {
+          this.directories.delete(callId)
+          return
+        }
+        this.directories.set(callId, async (path) => {
+          const result = await inspect(path)
+          // The private bot home is readable too, but it is not a workroom directory.
+          if (
+            !result.deny &&
+            !result.reason &&
+            (!workroom || !inside(workroom, path) || !result.path || !inside(workroom, result.path))
+          ) {
+            return { reason: '작업실 밖에 닿습니다' }
+          }
+          return result
+        })
+        return
+      }
       this.directories.set(callId, inspect)
     }
   }
@@ -131,20 +205,21 @@ export class SchoolCommandPermission {
     title: string,
     signal: AbortSignal,
     outside = false,
-    detail?: { label: string; text: string }
+    detail?: { label: string; text: string; deletion?: boolean }
   ): Promise<boolean> {
     if (this.stopped || !this.sessionId || signal.aborted) {
       return false
     }
     const id = randomUUID()
+    const deleting = this.teacher && detail?.deletion === true
     const reply = await answerAcpPermission(
       {
         sessionId: this.sessionId,
         _meta: { 'jeonbuk/confirm': true, ...(detail && { 'jeonbuk/detail': detail }) },
         toolCall: { toolCallId: callId || id, title },
         options: [
-          { optionId: 'once', kind: 'allow_once', name: '한 번 허락' },
-          { optionId: 'deny', kind: 'reject_once', name: '거절' }
+          { optionId: 'once', kind: 'allow_once', name: deleting ? '지우기' : '한 번 허락' },
+          { optionId: 'deny', kind: 'reject_once', name: deleting ? '그만두기' : '거절' }
         ]
       },
       { id, signal },
@@ -172,6 +247,65 @@ export class SchoolCommandPermission {
     const turn = this.signal
     const { toolCallId: callId, title } = request.toolCall
     const inspect = this.directories.get(callId)
+    if (this.teacher) {
+      this.directories.delete(callId)
+      const paths = externalPaths(request.toolCall)
+      const once = request.options.find((option) => option.kind === 'allow_once')
+      const reject = request.options.find((option) => option.kind === 'reject_once')
+      if (
+        !once ||
+        !reject ||
+        once.optionId !== 'once' ||
+        reject.optionId !== 'reject' ||
+        request.sessionId !== this.sessionId
+      ) {
+        this.refuse()
+        return { outcome: { outcome: 'cancelled' } }
+      }
+      let outside = false
+      if (inspect && paths) {
+        for (const path of paths) {
+          const target = await inspect(path)
+          if (turn.aborted || this.stopped || context.signal.aborted) {
+            return { outcome: { outcome: 'cancelled' } }
+          }
+          if (target.deny) {
+            this.refuse()
+            return { outcome: { outcome: 'cancelled' } }
+          }
+          outside ||= !!target.reason
+        }
+        if (!outside) {
+          return { outcome: { outcome: 'selected', optionId: once.optionId } }
+        }
+      }
+      const input = request.toolCall.rawInput
+      const command =
+        isPlainRecord(input) && typeof input.command === 'string' ? input.command : undefined
+      const label = command ? '명령 실행' : paths ? '폴더 접근' : '작업 요청'
+      const question = command
+        ? '파일을 다루는 명령을 실행하려고 합니다.'
+        : paths
+          ? '폴더에 접근하려고 합니다.'
+          : '봇이 추가 작업을 요청했습니다.'
+      const text = [
+        command === title ? undefined : title,
+        JSON.stringify(input, null, 2),
+        ...(request.toolCall.locations ?? []).map(({ path }) => path)
+      ]
+        .filter(Boolean)
+        .join('\n')
+      const allowed = await this.ask(
+        '',
+        `${question} ${outside ? '작업실 안인지 확인할 수 없는 곳이 있습니다. ' : ''}세부 정보를 확인하고 이번 한 번만 허락할까요?`,
+        AbortSignal.any([turn, context.signal]),
+        outside,
+        { label, text }
+      )
+      return {
+        outcome: { outcome: 'selected', optionId: allowed ? once.optionId : reject.optionId }
+      }
+    }
     if (title && isAbsolute(title) && inspect) {
       const target = await inspect(title)
       if (turn.aborted || this.stopped || context.signal.aborted || target.deny) {

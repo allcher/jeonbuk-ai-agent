@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { useEffect, useState } from 'react'
 import { ArrowRightLeft, FolderInput, Undo2 } from 'lucide-react'
 import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { Sorting } from '#shared/jeonbuk-folders'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,10 +17,12 @@ import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-
 import { openBotHomeTab, openBotChat } from '@/lib/bot-home-open'
 import { messageOf, school, type useSchoolFolders } from './use-school-folders'
 
+const organizing = new Set<string>()
+
 export function Intake({
   bot,
   folders
-}: { bot: Bot; folders: ReturnType<typeof useSchoolFolders> } | { bot?: never; folders?: never }) {
+}: { bot: Bot; folders?: ReturnType<typeof useSchoolFolders> } | { bot?: never; folders?: never }) {
   const desk = folders?.desk
   const reportOnly = !folders
   const [working, setWorking] = useState(false)
@@ -69,13 +72,23 @@ export function Intake({
     }
   }, [pending, reportOnly])
   async function organize() {
-    if (!bot) {
+    if (!bot || pending || organizing.has(bot.id)) {
       return
     }
+    organizing.add(bot.id)
     setWorking(true)
     setNotice('')
     try {
-      const { sorting } = await school({ action: 'report' })
+      const { sorting, intake, hasIntakeFiles } = await school(
+        folders ? { action: 'report' } : { action: 'intakeStatus', botId: bot.id }
+      )
+      if (!folders && !hasIntakeFiles) {
+        setNotice("작업실의 '정리할 파일' 폴더에 파일을 넣고 다시 눌러 주세요.")
+        if (intake) {
+          await window.api.shell.openFilePath(intake, LOCAL_EXECUTION_HOST_ID).catch(() => false)
+        }
+        return
+      }
       const sessionId = await openBotChat(bot)
       if (!(await openBotHomeTab(bot))) {
         throw new Error('만능봇의 대화를 열어 주세요.')
@@ -101,6 +114,7 @@ export function Intake({
     } catch (error) {
       setNotice(messageOf(error))
     } finally {
+      organizing.delete(bot.id)
       setWorking(false)
     }
   }
@@ -135,6 +149,27 @@ export function Intake({
     }
   }
   const name = desk?.intake?.split(/[\\/]/).at(-1)
+  const organizeButton = (
+    <Button
+      size="sm"
+      className="h-auto max-w-full whitespace-normal break-keep"
+      disabled={working || !!pending || desk?.rows.length === 1}
+      onClick={() => void organize()}
+    >
+      <ArrowRightLeft />
+      {pending ? '만능봇이 정리하는 중' : '파일 정리하기'}
+    </Button>
+  )
+  if (bot && !folders) {
+    return (
+      <div className="grid w-full max-w-md justify-items-center gap-2 break-keep [overflow-wrap:anywhere]">
+        {organizeButton}
+        <p className="text-xs text-muted-foreground" role="status">
+          {notice || "'정리할 파일' 폴더에 넣은 파일을 알맞은 폴더로 나눕니다."}
+        </p>
+      </div>
+    )
+  }
   return (
     <div className={folders ? 'jb-intake grid gap-2 border-b pb-2' : 'shrink-0'}>
       {!folders || !desk ? (
@@ -180,14 +215,7 @@ export function Intake({
             바탕 화면의 ‘{name}’에 정리할 문서를 넣어 주세요.{' '}
             {desk.rows.length === 1 && '받을 폴더를 먼저 추가하세요.'}
           </p>
-          <Button
-            size="sm"
-            disabled={working || !!pending || desk.rows.length === 1}
-            onClick={() => void organize()}
-          >
-            <ArrowRightLeft />
-            {pending ? '만능봇이 정리하는 중' : '파일 정리하기'}
-          </Button>
+          {organizeButton}
         </>
       ) : (
         <Button size="sm" variant="outline" onClick={() => void folders.intake('start')}>

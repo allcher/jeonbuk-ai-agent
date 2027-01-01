@@ -133,7 +133,8 @@ async function applyBotPermission(
         continue
       }
       const moved =
-        record.permissionMode === mode || (await setChatMode(host, bot, sessionId, record, mode))
+        record.permissionMode === mode ||
+        (await setBotChatPermissionMode(host, bot, sessionId, record, mode))
       changes.entries[sessionId] = moved ? mode : null
     }
   } catch (error: unknown) {
@@ -201,7 +202,7 @@ export function newBotGroupSeatPermissions(runtime: {
   }
 }
 
-async function setChatMode(
+export async function setBotChatPermissionMode(
   host: StructuredAgentSessionHost,
   bot: Bot,
   sessionId: string,

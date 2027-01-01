@@ -39,6 +39,8 @@ export type JeonbukCredits =
   | { status: 'ready'; remaining: number }
   | { status: 'missing' | 'unavailable' | 'invalid' | 'storage' | 'offline' | 'empty' }
 
+export type SchoolKeyPreview = { id: string; suffix: string }
+
 export type CreditReading = {
   last?: { remaining: number; at: number }
   failed: boolean
@@ -49,8 +51,9 @@ export type CreditReading = {
 export const accountMessages = {
   missing: '키 입력',
   unavailable: '전북AI에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
-  invalid: '이 키는 더 쓸 수 없습니다. 새 키를 넣어 주세요.',
-  storage: '이 컴퓨터에서 키를 관리하지 못했습니다. 저장 공간과 쓰기 권한을 확인해 주세요.',
+  invalid: '키가 틀렸거나 더 쓸 수 없습니다. 전북AI에서 키를 다시 복사해 주세요.',
+  storage:
+    '이 컴퓨터에서 키를 잠가 두거나 지울 수 없습니다. 저장 공간과 쓰기 권한을 확인해 주세요.',
   offline: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
   empty: '사용할 크레딧이 없습니다. 잔액을 확인해 주세요.'
 }
@@ -88,6 +91,8 @@ export type SchoolApi = SchoolMediaApi &
     openSchoolHtml?: (category: string, name: string, large: boolean) => Promise<void>
     schoolHtml?: (category: string, name: string) => Promise<string>
     jeonbukCredits?: (key?: string) => Promise<JeonbukCredits>
+    onSchoolKeyCopy?: (show: (preview: SchoolKeyPreview | null | undefined) => void) => () => void
+    confirmSchoolKey?: (id: string) => Promise<JeonbukCredits>
     forgetSchoolKey?: () => Promise<JeonbukCredits>
     onSchoolFilesChanged?: (fn: () => void) => () => void
     onSchoolAccount?: (fn: (state: JeonbukCredits) => void) => () => void

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { LessonButtons } from '@/jeonbuk-ui/LessonButtons'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -16,6 +17,7 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [change, setChange] = useState<SchoolChange | null>(null)
+  const deleting = jeonbukUI && change?.action === 'delete'
   useEffect(() => window.api.app.onSchoolChange?.(setChange), [])
   async function run(
     mode: 'choose' | 'status' | 'undo' | 'allow' | 'deny' | 'restore',
@@ -156,15 +158,23 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
             <DialogTitle className="break-words">
               {change?.action === 'move'
                 ? '파일을 옮길까요?'
-                : change?.action === 'delete'
-                  ? `‘${change.name}’ 파일을 지울까요?`
-                  : change && !change.hwpxScope && !change.after?.trim()
-                    ? `‘${change.name}’의 내용을 모두 비울까요?`
-                    : `‘${change?.name}’의 기존 내용을 바꿀까요?`}
+                : deleting
+                  ? `'${change.name}'를 지울까요?`
+                  : change?.action === 'delete'
+                    ? `‘${change.name}’ 파일을 지울까요?`
+                    : change && !change.hwpxScope && !change.after?.trim()
+                      ? `‘${change.name}’의 내용을 모두 비울까요?`
+                      : `‘${change?.name}’의 기존 내용을 바꿀까요?`}
             </DialogTitle>
             <DialogDescription>
-              {change?.category} · {change?.name} — 예를 누르면 바로 적용됩니다. 이전 파일은 보관해
-              되돌릴 수 있습니다.
+              {deleting ? (
+                '따로 보관해 두니 되돌릴 수 있습니다.'
+              ) : (
+                <>
+                  {change?.category} · {change?.name} — 예를 누르면 바로 적용됩니다. 이전 파일은
+                  보관해 되돌릴 수 있습니다.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-80 overflow-auto text-sm">
@@ -190,10 +200,10 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
           </div>
           <div className="flex justify-end gap-2">
             <Button disabled={busy} variant="outline" onClick={() => void run('deny', change?.id)}>
-              아니요
+              {deleting ? '그만두기' : '아니요'}
             </Button>
             <Button disabled={busy} onClick={() => void run('allow', change?.id)}>
-              예
+              {deleting ? '지우기' : '예'}
             </Button>
           </div>
         </DialogContent>

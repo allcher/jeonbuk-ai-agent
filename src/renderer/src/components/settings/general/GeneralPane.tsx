@@ -153,7 +153,7 @@ function GeneralPaneView({
   const openInDraft = useOpenInMenuDraft(props.settings.openInApplications)
   if (simpleSettings) {
     return (
-      <SettingsGroup title="전북AI 키">
+      <SettingsGroup title="전북AI 키" bodyClassName="pt-3">
         <p className="text-sm text-muted-foreground">
           키를 바꾸거나 키 받는 법을 확인할 수 있습니다. 남은 크레딧은 화면 아래에서 보세요.
         </p>
@@ -170,7 +170,7 @@ function GeneralPaneView({
             variant="outline"
             onClick={() => window.dispatchEvent(new Event('school-key-forget'))}
           >
-            키 지우기
+            연결 끊기
           </Button>
         </div>
       </SettingsGroup>

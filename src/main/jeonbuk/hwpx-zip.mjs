@@ -134,7 +134,9 @@ export function hwpxArchive(input) {
         continue
       }
       check(
-        (sections.includes(item.name) || item.name === 'Preview/PrvText.txt') &&
+        (sections.includes(item.name) ||
+          item.name === 'Preview/PrvText.txt' ||
+          item.name === 'Contents/header.xml') &&
           next.length <= maxXml
       )
       const packed = item.method === 0 ? next : deflateRawSync(next)

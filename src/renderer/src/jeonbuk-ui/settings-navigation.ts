@@ -5,8 +5,12 @@ import type { KeybindingActionId } from '#shared/keybindings/types'
 import { hideSchoolFeature, schoolDesktop, jeonbukUI } from './mode'
 
 export const simpleSettings = jeonbukUI && scenes.simpleSettings
+export const schoolSettingsDescriptions = {
+  appearance: '밝게와 어둡게, 글자 크기를 바꿉니다.',
+  notifications: '봇이 일을 마치거나 허락을 기다릴 때 알려 줍니다.'
+}
 const teacherPages = new Map([
-  ['general', ['전북AI 키', '키 바꾸기', '키 지우기', '키 받는 법']],
+  ['general', ['전북AI 키', '키 바꾸기', '연결 끊기', '키 받는 법', '전북AI 연결하기']],
   ['appearance', ['화면 모양과 글씨', '밝게', '어둡게', '컴퓨터 설정', '확대', '축소', '글꼴']],
   [
     'notifications',
@@ -97,7 +101,10 @@ export function schoolSettingsNavigation(rows: SettingsNavSection[]): SettingsNa
         }
         return {
           ...row,
-          description: labels?.[0] ?? '이름, 모델, 허락과 알림',
+          description:
+            row.id === 'appearance' || row.id === 'notifications'
+              ? schoolSettingsDescriptions[row.id]
+              : (labels?.[0] ?? '이름, 모델, 허락과 알림'),
           searchKeywords: [],
           searchEntries: (labels ?? [row.title]).map((title) => ({ title }))
         }

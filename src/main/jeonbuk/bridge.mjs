@@ -19,7 +19,7 @@ import { connectSorting } from './intake.mjs'
 import { locations, explain } from './locations.mjs'
 import { engineEnvironment, engineTools, allowed, shopTools } from './environment.mjs'
 import { commandScope } from './command-scope.mjs'
-import { schoolCommandCopy } from './command-copy.mjs'
+import { deletionPrompt, schoolCommandCopy } from './command-copy.mjs'
 import { reviewOperation } from './command-review.mjs'
 import { planCommandBackup } from './command-backup.mjs'
 import { scriptRuntime } from './script-runtime.mjs'
@@ -251,7 +251,7 @@ export async function startBridge({
       return `${review.title} 다른 방법으로 시도하지 말고 멈춘 까닭을 알려 주세요.`
     }
     let plan
-    let title = review.title
+    let { title, detail } = review
     const { keeper } = rooms
     const overwrite = body.tool === 'bash' && !review.deletion ? review.overwrite : undefined
     if (overwrite) {
@@ -280,13 +280,11 @@ export async function startBridge({
         permission.refuse('지우기 전에 원본을 확인할 수 없어 멈췄습니다.')
         return '지우기 전에 원본을 확인할 수 없어 멈췄습니다.'
       }
-      const message =
-        plan.warning ?? `${plan.label}에서 파일 ${plan.paths.length}개를 먼저 보관합니다.`
-      title = title.replace('허락할까요?', `${message} 허락할까요?`)
+      ;({ title, detail } = deletionPrompt(body, scope, review, plan))
     }
     if (
       review.decision === 'ask' &&
-      !(await permission.ask(body.callID, title, turn, review.outside, review.detail))
+      !(await permission.ask(body.callID, title, turn, review.outside, detail))
     ) {
       return stopMessage
     }
@@ -319,7 +317,7 @@ export async function startBridge({
       await keeper.finished(key)
       return stopMessage
     }
-    permission.reviewed(body.callID, scope.inspect)
+    permission.reviewed(body.callID, scope.inspect, review.decision === 'ask', workroom)
     return { runtime: review.decision === 'allow' ? runtime : undefined, keeps, workdir }
   }
   const currentModels = () => {
@@ -544,7 +542,8 @@ export async function startBridge({
           meter?.start(row, body.model, rooms.mailLimit.turn, chat ? selected.rates : undefined)
         ),
         remembered(session).refused,
-        teacher
+        teacher,
+        turn?.formEvidence
       )
     } catch {
       if (!res.headersSent) {
@@ -570,8 +569,6 @@ export async function startBridge({
   await once(server, 'listening')
   server.unref()
   const address = `http://127.0.0.1:${server.address().port}`
-  const environment = () =>
-    engineEnvironment(home, repo, address, '', currentModels(), !!shop, teacher)
   let closing
   return {
     connections,
@@ -590,7 +587,8 @@ export async function startBridge({
     rooms,
     tickets,
     get environment() {
-      return { ...environment(), JBAI_PROFILE: profile }
+      const env = engineEnvironment(home, repo, address, '', currentModels(), !!shop, teacher)
+      return { ...env, JBAI_PROFILE: profile }
     },
     close: (timeoutMs) => {
       if (closing) {

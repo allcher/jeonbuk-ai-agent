@@ -1,9 +1,24 @@
 import { expect, it } from 'vitest'
 import { auditCitations, checkCitations } from './citations.mjs'
+import { formAnswer, rememberEvidence } from './form-evidence.mjs'
 import { pageAnswer as answerPage, shortName } from './page-reader.mjs'
 
 type Page = { page: number; paper?: number; section: string; text: string }
 type Reply = { top: string; text: string; next?: number; hits: object[] }
+it('저장한 양식의 근거를 한 번씩 보이고 기존 안내가 있던 자리에 빈 줄 하나만 남긴다', () => {
+  const turn: { formEvidence?: Map<string, string[]> } = {}
+  rememberEvidence(turn, '독서 기록.hwpx', [
+    { files: ['대출 기록.txt', '학급별 집계.xlsx'] },
+    { files: ['대출 기록.txt'] }
+  ])
+  const draft =
+    '기록을 저장했습니다.\n\n근거: 임의.txt\n\n“확인 못 한 칸”은 지난 표시입니다.\n\n남은 빈칸: 서평'
+  expect(formAnswer(draft, turn.formEvidence)).toBe(
+    '기록을 저장했습니다.\n\n남은 빈칸: 서평\n\n독서 기록.hwpx\n근거: 대출 기록.txt, 학급별 집계.xlsx'
+  )
+  expect(formAnswer(draft, undefined)).toBe(draft)
+})
+
 const pageAnswer = answerPage as unknown as (
   name: string,
   pages: Page[],

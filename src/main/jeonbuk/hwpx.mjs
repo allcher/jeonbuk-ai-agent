@@ -161,16 +161,15 @@ function table(doc, p, block, worksheet, equations, font, strong) {
           doc.insertTextInCell(...args, cell, line, 0, content)
         }
         const length = doc.getCellParagraphLength(...args, cell, line)
-        if (length) {
-          doc.applyCharFormatInCell(
-            ...args,
-            cell,
-            line,
-            0,
-            length,
-            font(1100, !row || row === strong)
-          )
-        }
+        // A zero-length range sets the style inherited by later fills.
+        doc.applyCharFormatInCell(
+          ...args,
+          cell,
+          line,
+          0,
+          length,
+          font(1100, !row || row === strong)
+        )
         doc.applyParaFormatInCell(
           ...args,
           cell,

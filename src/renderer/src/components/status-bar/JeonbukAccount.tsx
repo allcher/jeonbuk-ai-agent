@@ -32,7 +32,10 @@ export function JeonbukAccount() {
   const pending = useRef(false)
   useEffect(() => {
     const edit = () => setOpen(true)
-    const remove = () => setForget(true)
+    const remove = () => {
+      setOpen(false)
+      setForget(true)
+    }
     const off = window.api.app.onSchoolAccount?.((next) => {
       setState(next)
       if (next.status === 'invalid') {
@@ -65,14 +68,16 @@ export function JeonbukAccount() {
       pending.current = false
     }
   }
-  const refresh = useCallback(async (key?: string) => {
+  const refresh = useCallback(async (key?: string, copyId?: string) => {
     if (pending.current) {
       return
     }
     pending.current = true
     setBusy(true)
     try {
-      const next = await window.api.app.jeonbukCredits?.(key)
+      const next = copyId
+        ? await window.api.app.confirmSchoolKey?.(copyId)
+        : await window.api.app.jeonbukCredits?.(key)
       if (!next) {
         return
       }
@@ -80,7 +85,7 @@ export function JeonbukAccount() {
       if (next.status === 'missing' || next.status === 'invalid') {
         setOpen(true)
       }
-      if (key && next.status === 'ready') {
+      if ((key || copyId) && next.status === 'ready') {
         refreshSchoolModels(true)
         setOpen(false)
       }
@@ -137,17 +142,20 @@ export function JeonbukAccount() {
       <Dialog open={forget} onOpenChange={setForget}>
         <DialogContent size="confirm" busy={busy}>
           <DialogHeader>
-            <DialogTitle>이 컴퓨터에서 키를 지울까요?</DialogTitle>
+            <DialogTitle>전북AI 연결을 끊을까요?</DialogTitle>
             <DialogDescription>
-              진행 중인 작업을 멈추고 이 컴퓨터에 저장한 키를 지웁니다. 대화와 폴더는 남습니다.
+              이 컴퓨터에서 전북AI 키를 지웁니다. 작업실과 대화는 남습니다. 학교 컴퓨터를 넘겨줄 때
+              눌러 주세요.
+              <br />
+              진행 중인 작업은 멈춥니다. 키 자체를 없애려면 전북AI 사이트에서 따로 지워 주세요.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setForget(false)}>
               취소
             </Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void erase()}>
-              키 지우기
+            <Button disabled={busy} onClick={() => void erase()}>
+              연결 끊기
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -215,7 +223,7 @@ export function JeonbukAccount() {
                 placeholder="키를 붙여 넣으세요"
               />
             </label>
-            <SchoolKeyGuide />
+            {open && <SchoolKeyGuide busy={busy} confirm={(id) => refresh(undefined, id)} />}
             <p className="text-sm text-muted-foreground" role="status">
               {state?.status === 'missing' ? '입력한 키는 화면에 점으로 표시됩니다.' : label}
             </p>
@@ -229,7 +237,7 @@ export function JeonbukAccount() {
                     setForget(true)
                   }}
                 >
-                  키 지우기
+                  연결 끊기
                 </Button>
               )}
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>

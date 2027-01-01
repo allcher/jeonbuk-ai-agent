@@ -105,6 +105,8 @@ export async function planOverwriteBackup(targets, scope, folders, signal) {
 export function commandInventory(files, targets, stopped) {
   const root = files.root()
   const found = new Set()
+  const folderTargets = new Set()
+  let emptyFolder = false
   let bytes = 0
   let directories = 0
   let warning
@@ -123,11 +125,16 @@ export function commandInventory(files, targets, stopped) {
     }
     check(path, entry.isDirectory())
     if (entry.isDirectory()) {
+      if (targets.includes(path)) {
+        folderTargets.add(path)
+      }
       if (++directories > 1000 || relative(root, path).split(sep).length > 64) {
         warning = '하위 폴더가 너무 많아 보관하지 못합니다. 지우면 되돌릴 수 없습니다.'
         return
       }
-      for (const name of readdirSync(path)) {
+      const names = readdirSync(path)
+      emptyFolder ||= names.length === 0
+      for (const name of names) {
         visit(join(path, name))
         if (warning) {
           break
@@ -144,7 +151,13 @@ export function commandInventory(files, targets, stopped) {
   for (const target of targets) {
     visit(target)
   }
-  return { warning, paths: Array.from(found), bytes }
+  return {
+    warning,
+    paths: Array.from(found),
+    bytes,
+    folderTargets: [...folderTargets],
+    emptyFolder
+  }
 }
 
 export function storeCommandOriginals(files, plan, stopped) {

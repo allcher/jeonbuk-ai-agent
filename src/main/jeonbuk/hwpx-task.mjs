@@ -1,7 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { workerData, parentPort } from 'node:worker_threads'
-import { check, documentPath, folder, movablePath, segment, withFile } from './folder.mjs'
+import {
+  check,
+  contents,
+  documentPath,
+  excerpt,
+  folder,
+  movablePath,
+  segment,
+  withFile
+} from './folder.mjs'
 import { documentText, loadReader } from './documents.mjs'
 import { findHwpx, editHwpx } from './hwpx-edit.mjs'
 import { formHwpx } from './hwpx-fill.mjs'
@@ -148,6 +157,7 @@ function prepare({ root, parts, args, issued, original, tool, shared = [], reque
       }
     }
   }
+  const readable = new Set()
   function lookup(source, value) {
     if (source.length > 1024) {
       return
@@ -166,8 +176,10 @@ function prepare({ root, parts, args, issued, original, tool, shared = [], reque
     const folders = source.split('/')
     const sourceName = folders.pop()
     try {
-      check(movablePath(root, folders.length ? folders : parts, sourceName), false)
-      return { source, local: true }
+      const path = folders.length ? folders : parts
+      const local = movablePath(root, path, sourceName)
+      check(local, false)
+      return { source: [...path, sourceName].join('/'), local }
     } catch {
       return undefined
     }
@@ -194,11 +206,27 @@ function prepare({ root, parts, args, issued, original, tool, shared = [], reque
       if (entry.error) {
         return entry
       }
+      if (entry.local && !readable.has(entry.local)) {
+        try {
+          // Binary attachments have no plain-text excerpt.
+          const read = /\.(pdf|pptx?|doc|xls|jpe?g|png|gif|heic)$/i.test(entry.local)
+            ? contents
+            : excerpt
+          if (!read(entry.local).length) {
+            throw new Error('빈 파일입니다.')
+          }
+          readable.add(entry.local)
+        } catch {
+          return {
+            error: `‘${name.trim()}’ 파일을 읽지 못했습니다. 읽을 수 있는 근거 파일을 적어 주세요.`
+          }
+        }
+      }
       found.push(entry)
     }
     return {
       source: found.map((item) => item.source).join(', '),
-      linked: found.filter((item) => !item.local)
+      linked: found
     }
   }
   const { bytes, filled, ...result } =

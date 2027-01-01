@@ -3,6 +3,8 @@ import sax from 'sax'
 export function headingStyles(archive) {
   const fonts = new Map()
   const titles = new Set()
+  const grey = new Set()
+  const header = {}
   const file = 'Contents/header.xml'
   if (archive.has(file)) {
     const xml = archive.read(file).toString('utf8')
@@ -10,11 +12,26 @@ export function headingStyles(archive) {
       throw new Error('한글 문서의 글자 모양을 확인할 수 없습니다.')
     }
     const parser = sax.parser(true, { xmlns: true, strictEntities: true })
-    let font
+    let font, border
     parser.onopentag = ({ local, attributes: a }) => {
       if (local === 'charPr') {
-        font = { height: Number(a.height?.value), bold: false }
+        font = {
+          id: a.id?.value,
+          start: parser.startTagPosition - 1,
+          height: Number(a.height?.value),
+          bold: false
+        }
         fonts.set(a.id?.value, font)
+      } else if (local === 'charProperties') {
+        header.start = parser.startTagPosition - 1
+        header.xml = xml
+      } else if (local === 'borderFill') {
+        border = a.id?.value
+      } else if (local === 'winBrush' && border) {
+        const colour = a.faceColor?.value ?? ''
+        if (/^#([\da-f]{2})\1\1$/i.test(colour) && !/^#(?:ffffff|000000)$/i.test(colour)) {
+          grey.add(border)
+        }
       } else if (local === 'bold' && font) {
         font.bold = true
       } else if (
@@ -27,13 +44,41 @@ export function headingStyles(archive) {
       }
     }
     parser.onclosetag = (name) => {
-      if (name.split(':').at(-1) === 'charPr') {
+      const local = name.split(':').at(-1)
+      if (local === 'charPr') {
+        font.xml = xml.slice(font.start, parser.position)
         font = undefined
+      } else if (local === 'charProperties') {
+        header.end = parser.startTagPosition - 1
+      } else if (local === 'borderFill') {
+        border = undefined
       }
     }
     parser.write(xml).close()
   }
-  return { fonts, titles }
+  return { fonts, titles, grey, header }
+}
+
+export function positionCell(cell, a) {
+  cell.row = Number(a.rowAddr?.value)
+  cell.col = Number(a.colAddr?.value)
+  if (cell.col === 0) {
+    cell.table.first.set(cell.row, cell)
+  }
+  if (cell.row === 0) {
+    cell.table.top.set(cell.col, cell)
+  }
+}
+
+export function tableCell(frame, a, key, cells, styles) {
+  const cell = { table: frame.table, text: '', contents: '', key }
+  if (cells) {
+    cell.blocked = frame.header || /^(1|true)$/.test(a.protect?.value)
+    cell.isHeader = /^(1|true)$/.test(a.header?.value)
+    cell.grey = styles?.grey.has(a.borderFillIDRef?.value)
+    cells.push(cell)
+  }
+  return cell
 }
 
 const marker =
@@ -125,6 +170,9 @@ export function labelLines(groups) {
     const { para, line, text } = group
     if (para.cell) {
       group.cellOffset = para.cell.contents.length
+      if (text.trim()) {
+        para.cell.font ??= group.pieces.find((piece) => piece.raw.trim())?.run?.font
+      }
       para.cell.contents += text
       para.cell.text = para.cell.contents.slice(0, 60)
     } else if (!para.header && !line.title && !line.bold && line.height) {

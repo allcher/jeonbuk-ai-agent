@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import scenes from '../../../shared/jeonbuk-scenes.json'
@@ -23,11 +23,32 @@ type Report = Omit<Sorting, 'files'> & {
 }
 type Folders = ReturnType<typeof useSchoolFolders>
 const showReport = 'school-show-sorting'
+const undoFinished = 'school-undo-finished'
+let resultLabel = ''
+const subscribers = new Set<() => void>()
+
+function publishResult(report?: Sorting) {
+  const next = !report?.files.length
+    ? ''
+    : report.foldersOnly
+      ? '새로 만든 폴더 보기'
+      : '정리 결과 보기'
+  if (resultLabel !== next) {
+    resultLabel = next
+    subscribers.forEach((notify) => notify())
+  }
+}
+
+function subscribe(notify: () => void) {
+  subscribers.add(notify)
+  return () => subscribers.delete(notify)
+}
 
 export function SortingResultButton() {
-  return scenes.sort ? (
+  const label = useSyncExternalStore(subscribe, () => resultLabel)
+  return scenes.sort && label ? (
     <Button size="xs" variant="ghost" onClick={() => window.dispatchEvent(new Event(showReport))}>
-      정리 결과 보기
+      {label}
     </Button>
   ) : null
 }
@@ -112,7 +133,7 @@ export function SortingCard({ folders }: { folders: Folders }) {
       return
     }
     let live = true
-    async function refresh(source: 'open' | 'changed' | 'initial') {
+    async function refresh(source: 'open' | 'changed' | 'initial' | 'button') {
       if (changing.current) {
         return
       }
@@ -123,10 +144,17 @@ export function SortingCard({ folders }: { folders: Folders }) {
           return
         }
         const result: Report | undefined = desk.sorting
-        if (!result) {
+        publishResult(result)
+        if (source === 'button') {
+          return
+        }
+        if (!result?.files.length) {
           if (source === 'open') {
             toast.info('아직 정리한 파일이 없어요.')
           }
+          return
+        }
+        if (source !== 'open' && result.foldersOnly) {
           return
         }
         if (source === 'initial' && !result.files.some((file) => file.uncertain)) {
@@ -136,7 +164,7 @@ export function SortingCard({ folders }: { folders: Folders }) {
         if (source !== 'open' && (!result.workroom || seen.current === result.id)) {
           return
         }
-        seen.current = result.id
+        seen.current = result.foldersOnly ? undefined : result.id
         picked.current = []
         setHasPicks(false)
         setKeepAll(false)
@@ -153,12 +181,16 @@ export function SortingCard({ folders }: { folders: Folders }) {
     }
     void refresh('initial')
     const show = () => void refresh('open')
+    const afterUndo = () => void refresh('button')
     const off = window.api.app.onSchoolFilesChanged?.(() => void refresh('changed'))
     window.addEventListener(showReport, show)
+    window.addEventListener(undoFinished, afterUndo)
     return () => {
       live = false
+      publishResult()
       off?.()
       window.removeEventListener(showReport, show)
+      window.removeEventListener(undoFinished, afterUndo)
     }
   }, [ready])
 
@@ -200,7 +232,6 @@ export function SortingCard({ folders }: { folders: Folders }) {
       let desk: SchoolDesk
       if (!selections) {
         desk = await school({ action: 'undo', id })
-        window.dispatchEvent(new Event('school-undo-finished'))
       } else {
         const current = await school({ action: 'report' })
         if (
@@ -246,6 +277,9 @@ export function SortingCard({ folders }: { folders: Folders }) {
     } finally {
       setBusy(false)
       changing.current = false
+      if (!selections) {
+        window.dispatchEvent(new Event(undoFinished))
+      }
     }
   }
 
@@ -260,14 +294,33 @@ export function SortingCard({ folders }: { folders: Folders }) {
         busy={busy}
       >
         <DialogHeader>
-          <DialogTitle>{pending.length ? '자리를 골라 주세요' : '파일 정리 결과'}</DialogTitle>
+          <DialogTitle>
+            {report.foldersOnly
+              ? '새로 만든 폴더'
+              : pending.length
+                ? '자리를 골라 주세요'
+                : '파일 정리 결과'}
+          </DialogTitle>
           <DialogDescription>
-            {description
-              ? `전체 ${report.files.length}개 · ${description}`
-              : '정리할 파일이 없어요.'}
+            {report.foldersOnly
+              ? report.undoable
+                ? `폴더 ${report.files.length}개와 담당 봇을 만들었어요.`
+                : '폴더와 봇을 되돌린 결과예요.'
+              : description
+                ? `전체 ${report.files.length}개 · ${description}`
+                : '정리할 파일이 없어요.'}
           </DialogDescription>
         </DialogHeader>
-        {pending.length ? (
+        {report.foldersOnly ? (
+          <ul className="scrollbar-sleek min-h-0 divide-y overflow-auto rounded-md border text-sm [overflow-wrap:anywhere]">
+            {report.files.map((folder) => (
+              <li key={folder.name} className="px-3 py-2">
+                {folder.name}
+                {!report.undoable && ` · ${folder.reason}`}
+              </li>
+            ))}
+          </ul>
+        ) : pending.length ? (
           <div className="grid min-h-0 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-5">
             <div
               className={

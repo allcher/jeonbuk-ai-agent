@@ -302,6 +302,32 @@ try {
       assert.ok(!result.after.includes('없는 파일'))
     }
   )
+  await run(
+    '계산 안내.hwpx',
+    make(
+      para('합계: ____'),
+      para('차이: ____'),
+      para('묶음: ____'),
+      para('분량: ____'),
+      para('재료비: ____')
+    ),
+    [
+      { value: '21,600원', calculation: '2,700×8=21600' },
+      { value: '3명', calculation: '14 − 11 = 3' },
+      { value: '9개', calculation: '3 × 3 = 9개' },
+      { value: '6상자 (남은 낱개 포함)', calculation: '23 ÷ 4 = 5.75 → 6상자' },
+      { value: '8400원', calculation: '700 × 12 = 8,400원 (포장 포함)' }
+    ],
+    [],
+    ({ result }) => {
+      assert.match(result.notice, /2,700×8 = 21,600원/)
+      assert.match(result.notice, /14 − 11 = 3명/)
+      assert.match(result.notice, /3 × 3 = 9개/)
+      assert.match(result.notice, /5\.75 → 6상자 \(남은 낱개 포함\)/)
+      assert.match(result.notice, /700 × 12 = 8,400원 \(포장 포함\)/)
+      assert.equal(result.notice.match(/=/g).length, 5)
+    }
+  )
   const mixed = modify(
     make(
       table(

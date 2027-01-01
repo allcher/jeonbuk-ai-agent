@@ -60,8 +60,9 @@ async function open(label, teacher = true) {
     reviewed() {},
     fileSaved() {},
     fileGone() {},
-    async ask(_, title) {
+    async ask(_, title, _signal, _outside, detail) {
       it.asked.push(title)
+      it.lastDetail = detail
       if (!it.answer) {
         this.refuse()
       }
@@ -407,11 +408,47 @@ const cases = {
   async '지우기는 전과 같이 보관하고 되돌림'(it) {
     it.write('안.txt', '원래 글')
     await it.command('Remove-Item 안.txt')
-    assert.match(it.asked.at(-1), /안\.txt에서 파일 1개를 먼저 보관합니다/)
+    assert.equal(it.asked.at(-1), "'안.txt'를 지울까요? 따로 보관해 두니 되돌릴 수 있습니다.")
+    assert.equal(it.lastDetail.deletion, true)
     const { id, files } = await it.report()
     assert.equal(files[0].reason, '명령으로 지우기 전 원본')
     await it.undo(id)
     assert.equal(it.text('안.txt'), '원래 글')
+  },
+  async '파일 여러 개와 폴더를 지울 때 수와 이름을 확인하고 되돌리기'(it) {
+    const names = ['가.txt', '나.txt', '다.txt']
+    for (const name of names) {
+      it.write(name, name)
+    }
+    await it.command("Remove-Item -LiteralPath '가.txt','나.txt','다.txt'")
+    assert.equal(it.asked.at(-1), '파일 3개를 지울까요? 따로 보관해 두니 되돌릴 수 있습니다.')
+    for (const name of names) {
+      assert.ok(it.lastDetail.text.includes(name))
+      assert.ok(!existsSync(join(it.root, name)))
+    }
+    await it.undo((await it.report()).id)
+    for (const name of names) {
+      assert.equal(it.text(name), name)
+    }
+    mkdirSync(join(it.root, '활동지'))
+    for (const name of names) {
+      it.write(join('활동지', name), name)
+    }
+    await it.command("Remove-Item -LiteralPath '활동지' -Recurse")
+    assert.equal(
+      it.asked.at(-1),
+      "'활동지' 폴더와 그 안의 파일 3개를 지울까요? 따로 보관해 두니 되돌릴 수 있습니다."
+    )
+    assert.ok(!existsSync(join(it.root, '활동지')))
+    await it.undo((await it.report()).id)
+    for (const name of names) {
+      assert.ok(it.lastDetail.text.includes(name))
+      assert.equal(it.text(join('활동지', name)), name)
+    }
+    mkdirSync(join(it.root, '활동지', '빈 곳'))
+    await it.command("Remove-Item -LiteralPath '활동지' -Recurse", { run: () => {} })
+    assert.match(it.asked.at(-1), /빈 폴더는 되돌릴 수 없습니다/)
+    assert.doesNotMatch(it.asked.at(-1), /되돌릴 수 있습니다/)
   },
   async '원본 모드에서도 덮어쓰고 되돌리기'(it) {
     it.write('안.txt', '원래 글')

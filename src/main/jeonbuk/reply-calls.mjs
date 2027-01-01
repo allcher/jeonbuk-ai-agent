@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { formAnswer } from './form-evidence.mjs'
 
 // A gateway may restart its counter even within one turn. The engine persists these ids and
 // replays them verbatim, so neither history nor outbound requests need a second translation.
@@ -64,7 +65,7 @@ function eventData(event, rewrite) {
   return [...lines.filter((line) => !line.startsWith('data:')), `data: ${output}`].join('\n')
 }
 
-export async function* replyCalls(response, model, reset) {
+async function* numberedEvents(response, model, reset) {
   const stream = response.headers.get('content-type')?.includes('text/event-stream')
   const rewrite = numberCalls(model)
   const decoder = new TextDecoder()
@@ -83,5 +84,92 @@ export async function* replyCalls(response, model, reset) {
   pending += decoder.decode()
   if (pending) {
     yield Buffer.from(stream ? eventData(pending, rewrite) : rewrite(pending))
+  }
+}
+
+// A source line can straddle several text deltas. Only assemble replies to a saved form.
+export async function* replyCalls(response, model, reset, evidence) {
+  const chunks = numberedEvents(response, model, reset)
+  if (!evidence?.size) {
+    yield* chunks
+    return
+  }
+  const stream = response.headers.get('content-type')?.includes('text/event-stream')
+  const events = []
+  const text = []
+  let tool = false
+  function collect(input, event) {
+    let data
+    try {
+      data = JSON.parse(input)
+    } catch {
+      return input
+    }
+    const choice = data.choices?.[0]
+    const part = choice?.delta ?? choice?.message
+    const blocks = data.content_block
+      ? [data.content_block]
+      : Array.isArray(data.content)
+        ? data.content
+        : []
+    if (
+      part?.tool_calls?.length ||
+      blocks.some((b) => b.type === 'tool_use') ||
+      data.type === 'error'
+    ) {
+      tool = true
+    }
+    function add(obj, key) {
+      if (typeof obj?.[key] === 'string' && obj[key]) {
+        text.push({ obj, key })
+        event.data = data
+      }
+    }
+    for (const block of blocks) {
+      if (block.type === 'text') {
+        add(block, 'text')
+      }
+    }
+    if (data.delta?.type === 'text_delta') {
+      add(data.delta, 'text')
+    }
+    add(part, 'content')
+    return input
+  }
+  for await (const bytes of chunks) {
+    if (tool) {
+      yield bytes
+      continue
+    }
+    const event = { bytes }
+    const input = bytes.toString()
+    if (stream) {
+      eventData(input, (s) => collect(s, event))
+    } else {
+      collect(input, event)
+    }
+    events.push(event)
+    if (tool) {
+      for (const item of events) {
+        yield item.bytes
+      }
+      events.length = 0
+    }
+  }
+  if (text.length && !tool) {
+    const answer = formAnswer(text.map(({ obj, key }) => obj[key]).join(''), evidence)
+    for (const { obj, key } of text) {
+      obj[key] = ''
+    }
+    const last = text.at(-1)
+    last.obj[last.key] = answer
+  }
+  for (const { bytes, data } of events) {
+    if (!data) {
+      yield bytes
+    } else {
+      const json = JSON.stringify(data)
+      yield Buffer.from(stream ? `${eventData(bytes.toString().trimEnd(), () => json)}\n\n` : json)
+    }
   }
 }

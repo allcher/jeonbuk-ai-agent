@@ -8,6 +8,7 @@ import { isNativeHome, nativeHomeRoot, NativeHomeFiles } from './native-home.mjs
 import { createRequire } from 'node:module'
 import { desktopFolders } from './desktop.mjs'
 import { prepareIntake } from './intake.mjs'
+import { workroomMarker } from './workroom-root.mjs'
 import { editState } from './edit-state.mjs'
 import { adoptRecords, moveRecords, setAside } from './folder-records.mjs'
 import { MissingDrive, resumeWorkroom } from './resume-workroom.mjs'
@@ -163,6 +164,11 @@ parentPort.on('message', async ({ root, method, args, stopped }) => {
         result = values.map((value) => sourceMatch(text, value))
         break
       }
+      case 'hasIntakeFiles':
+        result = readdirSync(files.root(), { withFileTypes: true }).some(
+          (entry) => entry.isFile() && entry.name !== workroomMarker
+        )
+        break
       case 'scan':
         result = scanFiles(
           files,

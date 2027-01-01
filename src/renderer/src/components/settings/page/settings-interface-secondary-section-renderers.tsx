@@ -8,6 +8,7 @@ import { ShortcutsPane } from '../shortcuts/ShortcutsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { schoolSettingsDescriptions, simpleSettings } from '@/jeonbuk-ui/settings-navigation'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
@@ -21,10 +22,14 @@ export function renderAppearanceSettingsSection(
     <SettingsSection
       id="appearance"
       title={t('auto.components.settings.Settings.2b4474780a', 'Appearance')}
-      description={t(
-        'auto.components.settings.Settings.6d1a27e193',
-        'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
-      )}
+      description={
+        simpleSettings
+          ? schoolSettingsDescriptions.appearance
+          : t(
+              'auto.components.settings.Settings.6d1a27e193',
+              'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('appearance')}
     >
       {view.isSectionMounted('appearance') ? (
@@ -117,16 +122,18 @@ export function renderNotificationsSettingsSection(
       id="notifications"
       title={t('auto.components.settings.Settings.9907545fa3', 'Notifications')}
       description={
-        serverName === null
-          ? t(
-              'auto.components.settings.Settings.7210ac09c4',
-              'Native desktop notifications for agent activity and terminal events.'
-            )
-          : t(
-              'components.settings.notifications.server.sectionDescription',
-              'Alerts {{host}} sends for its agents and terminals.',
-              { host: serverName }
-            )
+        simpleSettings
+          ? schoolSettingsDescriptions.notifications
+          : serverName === null
+            ? t(
+                'auto.components.settings.Settings.7210ac09c4',
+                'Native desktop notifications for agent activity and terminal events.'
+              )
+            : t(
+                'components.settings.notifications.server.sectionDescription',
+                'Alerts {{host}} sends for its agents and terminals.',
+                { host: serverName }
+              )
       }
       searchEntries={navigation.getSectionSearchEntries('notifications')}
     >

@@ -1,5 +1,13 @@
 import type { ServerResponse } from 'node:http'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
@@ -7,7 +15,174 @@ import { acpStructuredPermissionHandler } from '../acp/requests/acp-structured-p
 import { SchoolCommandPermission } from './command-permission'
 import { commandScope } from './command-scope.mjs'
 import { reviewOperation } from './command-review.mjs'
+import { deletionPrompt } from './command-copy.mjs'
 import { permitChange } from './command-keeper.mjs'
+import {
+  commandInventory,
+  storeCommandOriginals,
+  restoreCommandOriginals
+} from './command-backup.mjs'
+import type { RequestPermissionRequest } from '../acp/generated/acp-protocol.generated'
+
+const command = "Remove-Item -LiteralPath '수업 초안.txt'"
+
+function directoryRequest(toolCallId: string, directories: string[]): RequestPermissionRequest {
+  return {
+    sessionId: '수업',
+    toolCall: {
+      toolCallId,
+      title: command,
+      kind: 'other',
+      status: 'pending',
+      locations: directories.map((path) => ({ path })),
+      rawInput: { command, directories, patterns: directories.map((dir) => join(dir, '*')) }
+    },
+    options: [
+      { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
+      { optionId: 'always', kind: 'allow_always', name: 'Always allow' },
+      { optionId: 'reject', kind: 'reject_once', name: 'Reject' }
+    ]
+  }
+}
+
+it.each(['허락', '거절', '다른 위치', '봇 개인 폴더'])(
+  '지우기 확인 뒤 엔진이 한 번 더 폴더를 요청할 때 %s',
+  async (choice) => {
+    const base = mkdtempSync(join(tmpdir(), 'school-approval-'))
+    try {
+      const profile = join(base, 'profile')
+      const workroom = join(base, '작업실')
+      const root = join(workroom, '학급 활동')
+      mkdirSync(root, { recursive: true })
+      mkdirSync(profile)
+      const path = join(root, '수업 초안.txt')
+      const original = Buffer.from('연습 자료\r\n')
+      writeFileSync(path, original)
+      const scope = commandScope({
+        profile,
+        folder: 'bot',
+        home: join(base, 'home'),
+        program: join(base, 'program'),
+        repo: join(base, 'repo'),
+        teacher: true,
+        workroom,
+        workspace: root,
+        registered: root
+      })
+      const prompts: RequestPermissionRequest[] = []
+      const permission = new SchoolCommandPermission(async (request) => {
+        prompts.push(request)
+        return {
+          outcome: {
+            outcome: 'selected',
+            optionId: choice !== '거절' && prompts.length === 1 ? 'once' : 'deny'
+          }
+        }
+      })
+      permission.begin('수업')
+      const body = { tool: 'bash', callID: '지우기', args: { command, workdir: root } }
+      const review = await reviewOperation(body, scope, false, permission)
+      expect(review.decision).toBe('ask')
+      expect('deletion' in review && review.deletion).toBe(true)
+      const files = { profile, root: () => root }
+      const stopped = new Int32Array(new SharedArrayBuffer(4))
+      const plan = { targets: [path], ...commandInventory(files, [path], stopped) }
+      const { title, detail } = deletionPrompt(body, scope, review, plan)
+      const approved = await permission.ask(body.callID, title, permission.signal, false, detail)
+      expect(prompts[0].options).toEqual([
+        { optionId: 'once', kind: 'allow_once', name: '지우기' },
+        { optionId: 'deny', kind: 'reject_once', name: '그만두기' }
+      ])
+      if (approved) {
+        const id = storeCommandOriginals(files, plan, stopped)
+        const checked: string[] = []
+        permission.reviewed(
+          body.callID,
+          async (value) => {
+            checked.push(value)
+            return scope.inspect(value)
+          },
+          true,
+          workroom
+        )
+        const dirs =
+          choice === '다른 위치'
+            ? [root, join(base, '다른 위치')]
+            : choice === '봇 개인 폴더'
+              ? [root, join(profile, 'bots', 'bot')]
+              : [root]
+        const request = directoryRequest(body.callID, dirs)
+        const answer = await permission.engineRequest(request, {
+          id: 42,
+          signal: permission.signal
+        })
+        expect(checked).toEqual([...dirs, ...dirs.map((dir) => join(dir, '*'))])
+        if (answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'once') {
+          unlinkSync(path)
+        }
+        if (choice === '허락') {
+          expect(prompts).toHaveLength(1)
+          expect(existsSync(path)).toBe(false)
+          restoreCommandOriginals(files, id, stopped)
+          const replay = await permission.engineRequest(request, {
+            id: 43,
+            signal: permission.signal
+          })
+          expect(replay.outcome).not.toEqual({ outcome: 'selected', optionId: 'once' })
+        }
+      }
+      expect(readFileSync(path)).toEqual(original)
+      if (choice === '거절') {
+        expect(prompts).toHaveLength(1)
+      } else {
+        const fallback = prompts[1]
+        expect(fallback.options.map((option) => option.name)).toEqual(['한 번 허락', '거절'])
+        expect(fallback.toolCall.title).toContain('명령을 실행')
+        expect(fallback.toolCall.title).not.toContain(root)
+        expect(fallback._meta?.['jeonbuk/detail']).toMatchObject({
+          text: expect.stringContaining(command)
+        })
+        expect(permission.refused).toBe(true)
+      }
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  }
+)
+
+it.each([
+  '다른 번호',
+  '빈 경로',
+  '알 수 없는 경로',
+  '일반 명령',
+  '허락 없음',
+  '보호된 곳',
+  'shell'
+])('엔진의 폴더 확인은 같은 부름의 한 번에만 적용한다 — %s', async (kind) => {
+  const permission = new SchoolCommandPermission(async () => ({
+    outcome: { outcome: 'selected', optionId: 'deny' }
+  }))
+  permission.begin('수업')
+  const dir = tmpdir()
+  permission.reviewed(
+    'a',
+    async (path) => ({ path, deny: kind === '보호된 곳' }),
+    kind === '허락 없음',
+    dir
+  )
+  const req = directoryRequest(kind === '다른 번호' ? 'b' : 'a', kind === '빈 경로' ? [] : [dir])
+  req.toolCall.title = 'shell'
+  if (kind === '일반 명령') {
+    req.toolCall.kind = 'execute'
+  }
+  if (kind === '알 수 없는 경로') {
+    req.toolCall.rawInput = { command, directories: [dir], patterns: ['*'] }
+  }
+  const reply = await permission.engineRequest(req, { id: 7, signal: permission.signal })
+  expect(reply.outcome.outcome === 'selected' && reply.outcome.optionId === 'once').toBe(
+    kind === 'shell'
+  )
+})
 
 function answer(permission: SchoolCommandPermission): string {
   let body = ''

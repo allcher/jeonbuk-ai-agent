@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { formAnswer } from './form-evidence.mjs'
 import { read, save } from './folder.mjs'
 
 export function createDelegations(
@@ -77,6 +78,15 @@ export function createDelegations(
         // Keep the save tool's disclosure even when the worker only replies with a filename.
         const files = [...task.files]
         const changes = files.flatMap((file) => task.turn?.documentChanges?.get(file) ?? [])
+        const evidence = task.turn?.formEvidence
+        if (evidence?.size && turn && confirmed.length) {
+          turn.formEvidence ??= new Map()
+          for (const [file, lines] of evidence) {
+            turn.formEvidence.set(`${target.name} / ${file}`, lines)
+            changes.push(...lines)
+          }
+          message = formAnswer(message, evidence)
+        }
         const missing = changes.filter((line) => !message.includes(line))
         if (missing.length) {
           message = [message, ...missing].join('\n')

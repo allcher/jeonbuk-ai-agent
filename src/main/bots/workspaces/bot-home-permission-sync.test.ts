@@ -1,4 +1,10 @@
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { migrateSchoolPermissions } from '../../jeonbuk/school-permissions'
+import { botEffectivePermissionMode } from '../chats/bot-start-options'
+import type { NewChatPermissionSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
@@ -19,11 +25,15 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 /** Home chats by session; moving `home-b` waits for `releaseB`. */
-function heldHomeHost(modes: Record<string, string>) {
+function heldHomeHost(modes: Record<string, string>, workspaces?: Record<string, string>) {
   const records = new Map(
     Object.entries(modes).map(([id, permissionMode]) => [
       id,
-      { provider: 'claude', permissionMode, lease: { runtimeFence: null } }
+      {
+        provider: workspaces ? 'opencode' : 'claude',
+        permissionMode,
+        lease: { runtimeFence: null }
+      }
     ])
   )
   let releaseB = (): void => {}
@@ -34,6 +44,11 @@ function heldHomeHost(modes: Record<string, string>) {
     deps: {
       store: {
         readOnly: false,
+        listConversations: () =>
+          Object.entries(workspaces ?? {}).map(([sessionId, id]) => ({
+            sessionId,
+            location: { executionHostId: 'local', workspaceId: folderWorkspaceKey(id) }
+          })),
         deletedChats: { hasSession: () => false },
         isSessionUnreadable: () => false,
         getRecord: (id: string) => records.get(id)
@@ -58,6 +73,112 @@ function heldHomeHost(modes: Record<string, string>) {
 }
 
 describe("a bot's Permissions pick applies to its existing Home chat", () => {
+  it('교사용 첫 실행에만 기본 허락을 좁히고, 다시 켜면 직접 고른 값과 대화를 그대로 둔다', async () => {
+    const profile = mkdtempSync(join(tmpdir(), 'school-default-'))
+    const catalog = join(profile, 'school-catalog.json')
+    const old = JSON.stringify({
+      assistant: { id: 'lead', botId: 'lead', name: '비서', role: 'assistant' },
+      folders: [{ id: 'art', botId: 'art', name: '미술', root: 'D:\\교실\\미술', role: 'folder' }]
+    })
+    const workspaces = {
+      lead: 'lead',
+      art: 'art',
+      second: 'lead',
+      third: 'art',
+      room: 'school-room-art',
+      outside: 'other'
+    }
+    const { records } = heldHomeHost(
+      Object.fromEntries(Object.keys(workspaces).map((id) => [id, 'full-access'])),
+      workspaces
+    )
+    const bots = ['lead', 'art'].map((id) =>
+      makeTestBot({
+        id,
+        agent: 'opencode',
+        folderWorkspaceId: id,
+        chatSessionId: id,
+        permissionMode: undefined,
+        homePermissionFollowed: { [id]: 'full-access' }
+      })
+    )
+    let settings: NewChatPermissionSettings = {
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: { claude: 'auto' }
+    }
+    const store = {
+      getSettings: () => settings,
+      updateSettings: (update: NewChatPermissionSettings) => {
+        settings = { ...settings, ...update }
+      },
+      flushPendingOrThrowAsync: async () => {},
+      getBots: () => bots
+    }
+    const runtime = {
+      parts: {
+        bots: {
+          records: {
+            list: store.getBots,
+            setHomePermissionFollowed: async (
+              changes: ReadonlyMap<string, BotHomeFollowChanges>
+            ) => {
+              for (const bot of bots) {
+                const change = changes.get(bot.id)
+                if (change) {
+                  bot.homePermissionFollowed = homesFollowed(bot, change)
+                }
+              }
+            }
+          }
+        },
+        host: { requireStore: () => store },
+        orchestration: { getExistingOrchestrationDbForReceipts: () => undefined }
+      }
+    }
+    const start = async () => {
+      await migrateSchoolPermissions(profile, store)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the permission sync's store and bot accessors run here.
+      await syncDefaultBotHomePermissions(
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+    }
+    try {
+      writeFileSync(catalog, old)
+      await start()
+      expect(bots.map((bot) => botEffectivePermissionMode(settings, bot))).toEqual(['ask', 'ask'])
+      expect(settings.agentPermissionOverrides).toEqual({ claude: 'auto', opencode: 'ask' })
+      expect([...records.values()].map((record) => record.permissionMode)).toEqual([
+        'ask',
+        'ask',
+        'ask',
+        'ask',
+        'ask',
+        'full-access'
+      ])
+      settings = { agentPermissionDefault: 'full-access', agentPermissionOverrides: {} }
+      bots[0]!.permissionMode = 'full-access'
+      records.get('lead')!.permissionMode = 'full-access'
+      records.get('third')!.permissionMode = 'full-access'
+      await start()
+      expect(bots.map((bot) => botEffectivePermissionMode(settings, bot))).toEqual([
+        'full-access',
+        'full-access'
+      ])
+      expect([...records.values()].map((record) => record.permissionMode)).toEqual([
+        'full-access',
+        'full-access',
+        'ask',
+        'full-access',
+        'ask',
+        'full-access'
+      ])
+      expect(readFileSync(catalog, 'utf8')).toBe(old)
+    } finally {
+      setStructuredAgentSessionHost(null)
+      rmSync(profile, { recursive: true, force: true })
+    }
+  })
+
   it('moves the Home chat to the pick, to the default on reset, and refuses a teammate', async () => {
     let saved = makeTestBot({
       id: 'bot-1',

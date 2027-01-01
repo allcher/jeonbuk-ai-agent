@@ -8,6 +8,7 @@ export type SchoolRow = {
 }
 export type SchoolEvent = { at: string; actor: string; action: string; detail: string }
 export type Sorting = {
+  foldersOnly?: boolean
   remaining: number
   id: string
   at: string
@@ -61,6 +62,7 @@ export type SchoolDesk = {
   }[]
   rows: SchoolRow[]
   intake?: string
+  hasIntakeFiles?: boolean
   roomNotice?: { text: string; path: string }
   candidate?: { root: string; name: string; creation?: string }
 }
@@ -88,6 +90,7 @@ export type SchoolRequest =
   | { action: 'intake'; mode: 'start' | 'existing' | 'another' | 'recreate' }
   | { action: 'desktopFolders'; name: string; mode: 'start' | 'existing' | 'another' }
   | { action: 'report' }
+  | { action: 'intakeStatus'; botId: string }
   | { action: 'undo' | 'hwpxState'; id: string }
   | { action: 'standardChoices' }
   | { action: 'standardAnswer'; id: string; codes: string[] }

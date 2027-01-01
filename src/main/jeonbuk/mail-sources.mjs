@@ -1,4 +1,5 @@
 import { intakeName } from './catalog.mjs'
+import { sameSourceValue } from './approval-facts.mjs'
 import { requireSafe } from './folder.mjs'
 import { roomMember } from './workroom.mjs'
 
@@ -37,31 +38,50 @@ export function mailSources(catalog, sources, turn) {
   })
 }
 
-export async function checkMailSources(catalog, folders, sources, signal) {
+export async function checkMailSources(catalog, folders, sources, signal, fills) {
+  if (!sources.length || !Array.isArray(fills) || fills.length > 400) {
+    return []
+  }
+  const proposed = new Set(
+    fills
+      .map((fill) => fill?.value)
+      .filter((value) => typeof value === 'string' && value.length <= 2000)
+  )
   const checked = []
   for (const entries of Map.groupBy(sources, (item) => item.source).values()) {
     const { folder, name, id } = entries[0]
     const row = destination(catalog, folder)
+    const values = entries.map((item) => item.value)
+    for (const value of proposed) {
+      if (!values.includes(value) && entries.some((item) => sameSourceValue(item.value, value))) {
+        values.push(value)
+      }
+    }
     let matches = []
     if (row?.id === id) {
       try {
-        matches = await folders.run(
-          row.root,
-          'mailEvidence',
-          [name, entries.map((item) => item.value)],
-          signal
-        )
+        matches = await folders.run(row.root, 'mailEvidence', [name, values], signal)
       } catch {
         signal.throwIfAborted()
       }
     }
-    entries.forEach((item, index) =>
+    values.forEach((value, index) => {
+      const original =
+        index < entries.length
+          ? index
+          : entries.findIndex((item, i) => matches[i] && sameSourceValue(item.value, value))
+      if (original < 0) {
+        return
+      }
+      const item = entries[original]
+      const partial = matches[original] === 'partial' || matches[index] === 'partial'
       checked.push({
         ...item,
-        match: matches[index] ?? false,
+        value,
+        match: matches[index] && partial ? 'partial' : (matches[index] ?? false),
         missing: matches[index] === undefined
       })
-    )
+    })
   }
   return checked
 }

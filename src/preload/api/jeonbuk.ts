@@ -28,6 +28,50 @@ export const schoolApi = {
   onSchoolChange: (fn) => subscribeToIpc('app:school-change', (_event, change) => fn(change)),
   schoolFolder: (mode, input) => ipcRenderer.invoke('app:school-folder', mode, input),
   jeonbukCredits: (key) => ipcRenderer.invoke('app:jeonbuk-credits', key),
+  confirmSchoolKey: (id) => ipcRenderer.invoke('app:jeonbuk-credits', undefined, id),
+  onSchoolKeyCopy: (show) => {
+    const clipboard = navigator.clipboard
+    if (!navigator.userActivation?.isActive) {
+      show(null)
+      return () => {}
+    }
+    let active = true
+    let revision = 0
+    let shown: string | undefined
+    const failed = () => {
+      if (active) {
+        shown = undefined
+        show(null)
+      }
+    }
+    const changed = (event: Event) => {
+      if (active && event.isTrusted) {
+        const at = ++revision
+        void ipcRenderer.invoke('app:school-key-copy', 'preview').then(
+          (preview) => {
+            if (active && at === revision && (!preview || shown !== preview.id)) {
+              shown = preview?.id
+              show(preview)
+            }
+          },
+          () => {
+            if (at === revision) {
+              failed()
+            }
+          }
+        )
+      }
+    }
+    void ipcRenderer.invoke('app:school-key-copy', 'start').catch(failed)
+    window.addEventListener('focus', changed)
+    clipboard?.addEventListener('clipboardchange', changed)
+    return () => {
+      active = false
+      window.removeEventListener('focus', changed)
+      clipboard?.removeEventListener('clipboardchange', changed)
+      void ipcRenderer.invoke('app:school-key-copy', 'stop').catch(() => {})
+    }
+  },
   onCreditReading: (fn) => subscribeToIpc('app:school-meter', (_event, reading) => fn(reading)),
   forgetSchoolKey: () => ipcRenderer.invoke('app:school-forget-key'),
   onSchoolAccount: (fn) => subscribeToIpc('app:school-account', (_event, state) => fn(state))

@@ -51,7 +51,8 @@ export async function relayMessage(
   changed = () => false,
   reading = undefined,
   refused = new Set(),
-  teacher = false
+  teacher = false,
+  evidence
 ) {
   const idle = new AbortController()
   const stop = AbortSignal.any([signal, idle.signal])
@@ -99,7 +100,7 @@ export async function relayMessage(
     })
     if (response.body) {
       const chunks =
-        teacher && response.ok ? replyCalls(response, body.model, reset) : response.body
+        teacher && response.ok ? replyCalls(response, body.model, reset, evidence) : response.body
       for await (const bytes of chunks) {
         stop.throwIfAborted()
         if (response.ok) {

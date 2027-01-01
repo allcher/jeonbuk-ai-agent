@@ -2,9 +2,13 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { registerRoomFiles } from './workroom-workspaces'
 import { bindRoomSession } from './workroom-session'
+import { migrateSchoolPermissions } from './school-permissions'
 import { inspectLesson, openInBrowser, previewLesson } from './lesson'
 import { setService } from './runtime'
 import { isTeacherMode } from './mode'
+import { clearSavedCopy, keyConnection } from './key-connection'
+import { publishClipboardText } from '../window/clipboard/clipboard-text-publisher'
+import { scenes } from './scenes.mjs'
 import { schoolWorkspaceRoot } from './native-workspace'
 import { registerSchoolMode } from './mode-ipc'
 import { normalizePicture } from './picture-codec'
@@ -14,6 +18,7 @@ import { publishDesktopOwner } from './desktop-owner'
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   session,
@@ -93,6 +98,11 @@ export function registerSchool(
   const teacher = isTeacherMode()
   publishDesktopOwner()
   const profile = app.getPath('userData')
+  if (teacher) {
+    void migrateSchoolPermissions(profile, store).catch(() =>
+      console.warn('이전 대화의 허락을 모두 바꾸지 못해 다음에 다시 확인합니다.')
+    )
+  }
   let screen: WebContents | undefined
   let pending: { id: string; owner: WebContents; answer: (yes: boolean) => void } | undefined
   function approve(change: SchoolChange, signal: AbortSignal): Promise<boolean> {
@@ -300,15 +310,56 @@ export function registerSchool(
     checkAgentCliUpdates: false,
     agentCliUpdateMode: 'off'
   })
-  ipcMain.handle('app:jeonbuk-credits', async (event, key: unknown) => {
+  const copies = new WeakMap<WebContents, ReturnType<typeof keyConnection>>()
+  const readCopy = () => clipboard.readText()
+  const clearCopy = (unchanged: () => Promise<boolean>) =>
+    publishClipboardText('', 'ordinary', unchanged)
+  if (teacher && scenes.connect) {
+    ipcMain.handle('app:school-key-copy', (event, action: unknown) => {
+      if (!isFullTrustUIRendererMainFrame(event)) {
+        throw new Error('Untrusted window')
+      }
+      const owner = event.sender
+      const current = copies.get(owner)
+      if (action === 'preview') {
+        return current?.preview()
+      }
+      current?.close()
+      if (action === 'start') {
+        const connection = keyConnection(readCopy, jeonbukCredits, clearCopy)
+        const close = () => {
+          connection.close()
+          copies.delete(owner)
+          owner.removeListener('did-navigate', close)
+          owner.removeListener('render-process-gone', close)
+          owner.removeListener('destroyed', close)
+        }
+        owner.once('did-navigate', close)
+        owner.once('render-process-gone', close)
+        owner.once('destroyed', close)
+        copies.set(owner, { ...connection, close })
+      }
+      return undefined
+    })
+  }
+  ipcMain.handle('app:jeonbuk-credits', async (event, key: unknown, copyId?: string) => {
     if (!isFullTrustUIRendererMainFrame(event)) {
       throw new Error('Untrusted window')
     }
     screen = event.sender
-    const state = await jeonbukCredits(key)
+    const state =
+      copyId === undefined
+        ? await jeonbukCredits(key)
+        : await copies.get(event.sender)?.confirm(copyId)
+    if (!state) {
+      return { status: 'invalid' }
+    }
     if (state.status === 'ready') {
+      if (teacher && copyId === undefined && typeof key === 'string') {
+        await clearSavedCopy(state, key, readCopy, clearCopy)
+      }
       await schoolModels.models().catch(() => undefined)
-      if (typeof key === 'string') {
+      if (typeof key === 'string' || copyId !== undefined) {
         agentModelCatalogStore.expireAgent('opencode')
       }
     }
@@ -318,6 +369,7 @@ export function registerSchool(
     if (!isFullTrustUIRendererMainFrame(event)) {
       throw new Error('Untrusted window')
     }
+    copies.get(event.sender)?.close()
     return forgetSchoolKey()
   })
   ipcMain.handle('app:school-models', (event, request) => {

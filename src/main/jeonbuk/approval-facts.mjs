@@ -46,38 +46,81 @@ function amountOf(text) {
   return Math.abs(Math.round(value) - value) < 1e-7 ? Math.round(value) : value
 }
 
-// Reuse the plan reader's date and currency forms without inferring a missing year.
+const exact = (text, pattern) => [...text.matchAll(pattern)].find((m) => m[0] === text)
+
+function sameDay(a, b) {
+  if (+a[2] !== +b[2] || +a[4] !== +b[4] || (a[1] && b[1] && a[1] !== b[1])) {
+    return false
+  }
+  const left = a[6] || a[7]
+  const right = b[6] || b[7]
+  if (left && right && left !== right) {
+    return false
+  }
+  const year = a[1] || b[1]
+  const weekday = left || right
+  if (year && weekday) {
+    const date = `${year}. ${a[2]}. ${a[4]}.(${weekday})`
+    try {
+      return !weekdayNotice(date, 0, date.length)
+    } catch {
+      return false
+    }
+  }
+  return !year && left !== right ? 'partial' : true
+}
+
+// A forwarded fact may change notation, never become a substring of an unrelated fact.
+export function sameSourceValue(original, value) {
+  const a = original.trim().normalize('NFKC')
+  const b = value.trim().normalize('NFKC')
+  const day = exact(a, calendar)
+  if (day) {
+    const other = exact(b, calendar)
+    return other && sameDay(day, other)
+  }
+  const cash = exact(a, money)
+  const other = cash && exact(b, money)
+  return other && amountOf(cash[1]) === amountOf(other[1])
+}
+
 export function sourceMatch(text, value) {
   const raw = value.trim().normalize('NFKC')
   const source = text.normalize('NFKC')
-  const day = [...raw.matchAll(calendar)].find((m) => m[0] === raw)
+  const day = exact(raw, calendar)
   if (day) {
     let partial = false
     for (const match of source.matchAll(calendar)) {
-      if (+day[2] !== +match[2] || +day[4] !== +match[4]) continue
-      if (day[1] && match[1] && day[1] !== match[1]) continue
-      const weekday = day[6] || day[7]
-      const other = match[6] || match[7]
-      if (weekday && other && weekday !== other) continue
-      if (day[1] && !match[1]) partial = true
-      else return true
+      const same = sameDay(day, match)
+      if (same === true) {
+        return true
+      }
+      partial ||= same === 'partial'
     }
     return partial ? 'partial' : false
   }
-  const cash = [...raw.matchAll(money)].find((m) => m[0] === raw)
+  const cash = exact(raw, money)
   if (cash) {
     const amount = amountOf(cash[1])
-    if ([...withUnits(source).matchAll(money)].some((m) => amountOf(m[1]) === amount)) return true
+    if ([...withUnits(source).matchAll(money)].some((m) => amountOf(m[1]) === amount)) {
+      return true
+    }
     return [...source.matchAll(/\d[\d,]*/g)].some((m) => Number(digits(m[0])) === amount)
       ? 'partial'
       : false
   }
   const part = compact(digits(raw))
   const all = compact(digits(source))
-  if (!part) return false
+  if (!part) {
+    return false
+  }
   for (let at = all.indexOf(part); at >= 0; at = all.indexOf(part, at + 1)) {
-    if (/^\d/.test(part) && /\d/.test(all[at - 1])) continue
-    if (/\d$/.test(part) && /\d/.test(all[at + part.length])) continue
+    if (/^\d/.test(part) && /\d/.test(all[at - 1])) {
+      continue
+    }
+    if (/\d$/.test(part) && /\d/.test(all[at + part.length])) {
+      continue
+    }
     return true
   }
   return false

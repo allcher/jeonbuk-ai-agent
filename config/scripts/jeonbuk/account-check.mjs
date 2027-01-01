@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'no
 import { join, resolve } from 'node:path'
 import { EngineTickets } from '../../../src/main/jeonbuk/tickets.mjs'
 import { creditMeter } from '../../../src/main/jeonbuk/credit-meter.mjs'
+import { clearSavedCopy, keyConnection } from '../../../src/main/jeonbuk/key-connection.ts'
 
 let latest
 const meter = creditMeter(
@@ -103,6 +104,8 @@ hook.deregister()
 const dir = mkdtempSync(join(resolve(process.argv[2]), 'account-'))
 const stored = join(dir, 'jeonbuk-key.bin')
 const sample = join(dir, 'school-catalog.json')
+const conversation = join(dir, 'conversation.txt')
+writeFileSync(conversation, '이어 볼 대화')
 writeFileSync(sample, '{"folders":[]}')
 let expected = randomUUID()
 let requests = 0
@@ -191,6 +194,124 @@ try {
   const send = () => forwardMessage(Buffer.from('{}'), AbortSignal.timeout(5000))
   const check = async () => assert.equal((await jeonbukCredits(expected)).status, 'ready')
   assert.equal((await jeonbukCredits()).status, 'missing')
+  let copied = randomBytes(20).toString('hex')
+  const pasted = copied
+  const readCopy = async () => copied
+  const clearCopy = async (unchanged) => {
+    if (await unchanged()) {
+      copied = ''
+    }
+  }
+  const ready = { status: 'ready', remaining: 100 }
+  await clearSavedCopy({ status: 'invalid' }, pasted, readCopy, clearCopy)
+  assert.equal(copied, pasted)
+  await clearSavedCopy(ready, pasted, readCopy, async (unchanged) => {
+    copied = '다음에 복사한 문장'
+    await clearCopy(unchanged)
+  })
+  assert.equal(copied, '다음에 복사한 문장')
+  copied = pasted
+  await clearSavedCopy(ready, pasted, readCopy, clearCopy)
+  assert.equal(copied, '')
+  copied = randomBytes(20).toString('hex')
+  let reads = 0
+  const connect = () =>
+    keyConnection(
+      async () => {
+        reads++
+        return copied
+      },
+      jeonbukCredits,
+      clearCopy
+    )
+  const first = connect()
+  assert.equal(reads, 1)
+  const previousCopy = copied
+  assert.equal(await first.preview(), undefined)
+  copied = '새 글'
+  assert.equal(await first.preview(), undefined)
+  copied = previousCopy
+  assert.equal(await first.preview(), undefined)
+  for (copied of [
+    '복사한 문장',
+    'a'.repeat(19),
+    'b'.repeat(201),
+    'c '.repeat(30),
+    `${'d'.repeat(20)}\nabc`,
+    `${'e'.repeat(20)}+xyz`
+  ]) {
+    assert.equal(await first.preview(), undefined)
+  }
+  copied = `sk-${'a'.repeat(17)}`
+  const old = await first.preview()
+  assert.equal(old.suffix, 'aaaa')
+  assert.deepEqual(await first.preview(), old)
+  copied = '일반 문장'
+  const removing = first.preview()
+  assert.equal((await first.confirm(old.id)).status, 'invalid')
+  assert.equal(await removing, undefined)
+  copied = `sk-${'a'.repeat(17)}`
+  assert.equal(await first.preview(), undefined)
+  copied = `sk_${'b'.repeat(197)}`
+  const wrong = await first.preview()
+  assert.equal(wrong.suffix, 'bbbb')
+  copied = `sk-${'c'.repeat(20)}`
+  const delayed = first.preview()
+  expected = `sk-${randomBytes(20).toString('hex')}_abc`
+  copied = ` \t${expected}\r\n `
+  const found = await first.preview()
+  assert.equal(await delayed, undefined)
+  assert.notEqual(wrong.id, found.id)
+  assert.equal((await first.confirm(wrong.id)).status, 'invalid')
+  assert.deepEqual(Object.keys(found).sort(), ['id', 'suffix'])
+  assert.equal(found.suffix, expected.slice(-4))
+  assert.equal((await first.confirm('틀린 번호')).status, 'invalid')
+  assert.equal(requests, 0)
+  assert(!existsSync(stored))
+  const focus = first.preview()
+  const saving = first.confirm(found.id)
+  assert.equal(await focus, undefined)
+  assert.equal((await first.confirm(found.id)).status, 'invalid')
+  assert.equal((await saving).status, 'ready')
+  assert.equal(copied, '')
+  assert(!readFileSync(stored).includes(expected))
+  first.close()
+  const second = connect()
+  copied = `sk-${'x'.repeat(20)}`
+  const stale = await second.preview()
+  copied = expected
+  assert.equal((await second.confirm(stale.id)).status, 'invalid')
+  assert.equal(requests, 1)
+  const switching = second.confirm((await second.preview()).id)
+  copied = '새로 복사한 글'
+  assert.equal((await switching).status, 'ready')
+  assert.equal(copied, '새로 복사한 글')
+  copied = randomBytes(20).toString('hex')
+  assert.equal((await second.confirm((await second.preview()).id)).status, 'invalid')
+  assert(copied)
+  assert(existsSync(stored) && existsSync(`${stored}.locked`))
+  assert.equal(await second.preview(), undefined)
+  copied = randomBytes(20).toString('hex')
+  const cancelled = await second.preview()
+  second.close()
+  const before = reads
+  assert.equal(await second.preview(), undefined)
+  assert.equal((await second.confirm(cancelled.id)).status, 'invalid')
+  assert.equal(reads, before)
+  const closing = connect()
+  const late = closing.preview()
+  closing.close()
+  assert.equal(await late, undefined)
+  assert.equal((await forgetSchoolKey()).status, 'missing')
+  assert(!existsSync(stored) && !existsSync(`${stored}.locked`))
+  assert.equal(readFileSync(conversation, 'utf8'), '이어 볼 대화')
+  assert.equal(readFileSync(sample, 'utf8'), '{"folders":[]}')
+  storage.isEncryptionAvailable = () => false
+  assert.equal((await jeonbukCredits(expected)).status, 'storage')
+  storage.isEncryptionAvailable = () => true
+  console.log(
+    '복사한 키의 줄표·밑줄·앞뒤 공백, 새 키로 교체·일반 글로 취소·지난 번호 거절, 다른 글 보존과 연결 끊기 통과'
+  )
   await check()
   const chat = await schoolModels.menu({ kind: 'llm' })
   assert.equal(chat.count, 1)
@@ -224,6 +345,7 @@ try {
   assert.equal(closed, true)
   assert.throws(() => tickets.require(engine))
   assert(!existsSync(stored))
+  assert(!existsSync(`${stored}.locked`))
   assert.equal(readFileSync(sample, 'utf8'), '{"folders":[]}')
   const count = requests
   await assert.rejects(send())

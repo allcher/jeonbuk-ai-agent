@@ -1,7 +1,8 @@
 import { withCreations } from './folder-undo.mjs'
 import { changeRoom, roomMember, prepareRoom, workroomRoot } from './workroom.mjs'
 import { describe } from './team.mjs'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
+import { intakeName } from './catalog.mjs'
 import { report, sortingRoot } from './arrange.mjs'
 import { latestCommand } from './command-backup.mjs'
 export function createDesk(workspaces, folders, lookup, desktop, roomNotice = undefined) {
@@ -131,6 +132,19 @@ export function createDesk(workspaces, folders, lookup, desktop, roomNotice = un
         }
         catalog.setIntake(prepared.root)
         break
+      }
+      case 'intakeStatus': {
+        const root = catalog.data.intake
+        if (
+          nativeWorkspace ||
+          !roomMember(root) ||
+          basename(root) !== intakeName ||
+          catalog.data.assistant?.botId !== input.botId
+        ) {
+          throw new Error('만능봇의 정리할 파일 폴더를 확인해 주세요.')
+        }
+        const hasIntakeFiles = await folders.run(root, 'hasIntakeFiles')
+        return { ...snapshot(), intake: root, hasIntakeFiles }
       }
       case 'report': {
         if (nativeWorkspace) {

@@ -95,7 +95,7 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
     const dbPath = selected === null ? null : resolve(launch.cwd ?? process.cwd(), selected)
     const commands =
       process.env.JEONBUK_DESKTOP === '1' && launch.env?.JBAI_TICKET
-        ? new SchoolCommandPermission(options.onPermission)
+        ? new SchoolCommandPermission(options.onPermission, isTeacherMode())
         : undefined
     super(
       launch,

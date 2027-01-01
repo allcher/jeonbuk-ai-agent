@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { savedState } from './edit-state.mjs'
+import { rememberEvidence } from './form-evidence.mjs'
 import { activeEdits, documentPath } from './folder.mjs'
 import { inside } from './locations.mjs'
 import { schoolWorkroom } from './workroom-root.mjs'
@@ -65,13 +66,20 @@ export async function verifyForms(turn, read) {
       continue
     }
     const { name, parts } = form
-    const label = `프로그램 확인 · ${[...parts, name].join(' / ')}`
+    const path = [...parts, name].join(' / ')
+    const label = `프로그램 확인 · ${path}`
     try {
-      const { remaining, count } = await read(form)
+      const { remaining, count, facts } = await read(form)
+      if (form.filled.size) {
+        rememberEvidence(turn, path, facts)
+      }
       lines.push(
         `${label} · 이번에 채운 칸 ${count}개, 남은 빈칸: ${remaining.join(', ') || '없음'}`
       )
     } catch {
+      if (form.filled.size) {
+        rememberEvidence(turn, path, [])
+      }
       lines.push(`${label} · 파일을 다시 읽지 못해 채운 칸과 남은 빈칸을 확인하지 못했습니다.`)
     }
   }
@@ -258,16 +266,22 @@ async function runHwpxTool(
     const previous = form.filled.get(key)
     if (previous) {
       previous.saved += entry.saved
+      previous.facts.push(...entry.facts)
     } else {
       form.filled.set(key, entry)
     }
   }
-  if (filled && result.notice) {
+  if (filled) {
     turn.documentChanges ??= new Map()
     const path = [...parts, change.name].join(' / ')
+    rememberEvidence(
+      turn,
+      path,
+      [...form.filled.values()].flatMap((entry) => entry.facts)
+    )
     const notes = new Set(turn.documentChanges.get(path))
-    for (const line of result.notice.split('\n')) {
-      if (/^(근거:|계산:|빈칸을 채운 뒤)/.test(line)) {
+    for (const line of (result.notice ?? '').split('\n')) {
+      if (/^(계산:|빈칸을 채운 뒤)/.test(line)) {
         notes.add(line)
       }
     }

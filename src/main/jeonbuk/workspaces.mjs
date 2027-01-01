@@ -464,14 +464,14 @@ export function createWorkspaces({
         if (!teacher || !scenes.edit) {
           throw new Error('이 대화에서는 한글 문서를 고칠 수 없습니다.')
         }
-        const shared = Array.isArray(args.fills)
-          ? await checkMailSources(
-              catalog,
-              folders,
-              delegations.sources(row, current),
-              requestSignal ?? signal
-            )
-          : []
+        const sources = delegations.sources(row, current)
+        const shared = await checkMailSources(
+          catalog,
+          folders,
+          sources,
+          requestSignal ?? signal,
+          args.fills
+        )
         const context = { turn: current ?? signal, commands, run, permitted, record, shared }
         return runHwpxTurn(context, {
           repo: hwpxRepo,

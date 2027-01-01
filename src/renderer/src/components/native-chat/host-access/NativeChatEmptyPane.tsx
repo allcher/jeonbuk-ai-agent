@@ -22,7 +22,14 @@ export function NativeChatEmptyPane(props: {
       kind="empty"
       agent={agent}
       persona={persona}
-      status={jeonbukUI && <SchoolWarning />}
+      status={
+        jeonbukUI && (
+          <>
+            <SchoolWarning />
+            {persona?.action}
+          </>
+        )
+      }
     />
   )
 }

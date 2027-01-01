@@ -413,14 +413,17 @@ async function checkSorting(ask, say) {
       input: { action: 'reply', recipient: id, message: `${form} · 근거 ${source}` }
     }
   ])
-  const calls = await answer
+  // The shared gateway can receive a folder bot's final request after its reply reaches the owner.
+  const calls = (await answer).filter(({ body }) =>
+    body.tools.some((tool) => tool.name === 'school_folder')
+  )
   assert.ok(calls.some(({ body }) => JSON.stringify(body.messages.at(-1)).includes(fact)))
-  assert.match(JSON.stringify(calls.at(-1).body.messages.at(-1)), /근거/)
+  assert.ok(JSON.stringify(calls.at(-1).body.messages.at(-1)).includes(`근거 ${source}`))
   assert.equal(readFileSync(join(candidate.root, form), 'utf8'), fact)
   console.log(
     '같은 부탁 안에서 새 업무 생성·정리, 다른 폴더로 간 사실과 출처 전달, 담당 봇의 글 채우기와 답장 통과'
   )
-  return calls.filter(({ body }) => body.tools.some((tool) => tool.name === 'school_folder'))
+  return calls
 }
 
 try {

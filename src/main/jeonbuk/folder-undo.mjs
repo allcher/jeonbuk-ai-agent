@@ -22,6 +22,7 @@ export function withCreations(catalog, report) {
   return {
     id: latest.id,
     at: latest.at,
+    foldersOnly: true,
     remaining: 0,
     workroom: true,
     undoable: true,
@@ -58,7 +59,7 @@ export async function undoCreations({ catalog, tickets, remove, bots, delegation
           (file) =>
             !file.restored &&
             file.issue &&
-            (file.location === row.name || file.location?.startsWith(row.name + ' / '))
+            (file.location === row.name || file.location?.startsWith(`${row.name} / `))
         )
       ) {
         reason = '돌려놓지 못한 파일이 있어 폴더와 봇을 남겼어요'
@@ -103,6 +104,7 @@ export async function undoCreations({ catalog, tickets, remove, bots, delegation
   return {
     id,
     at: rows[0]?.creation.at,
+    foldersOnly: !report,
     remaining: 0,
     workroom: true,
     undoable: false,

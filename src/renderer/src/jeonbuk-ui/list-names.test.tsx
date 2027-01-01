@@ -12,8 +12,7 @@ import { NativeChatBotUpdateFold } from '@/components/native-chat/messages/rows/
 import { updateBotReporting } from '@/components/bots/settings-view/bot-update-reporting'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
-import { matchListNames, schoolPermissionUpdate } from './use-school-folders'
-import { configuredChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { matchListNames } from './use-school-folders'
 import { showRoomFiles } from './workroom-files'
 import { FolderBotGroup } from './FolderBotGroup'
 import { useAppStore } from '@/store'
@@ -88,22 +87,6 @@ function request(toBotId: string, toBotName: string): NativeChatMessage {
 }
 // As the chat kept them when they were sent.
 const updates = [request('math', '5학년 수학 봄햇살53'), request('mail', '가정통신문 봄햇살53')]
-
-it('changes only the inherited OpenCode default and keeps explicit permissions', () => {
-  const defaults = {
-    agentPermissionDefault: 'full-access',
-    agentPermissionOverrides: { claude: 'auto' }
-  } as const
-  const migrated = { ...defaults, ...schoolPermissionUpdate(defaults) }
-  expect(configuredChatPermissionMode('opencode', undefined, migrated)).toBe('ask')
-  expect(configuredChatPermissionMode('opencode', 'full-access', migrated)).toBe('full-access')
-  expect(configuredChatPermissionMode('claude', undefined, migrated)).toBe('auto')
-  expect(schoolPermissionUpdate(migrated)).toBeUndefined()
-  expect(
-    schoolPermissionUpdate({ ...defaults, agentPermissionOverrides: { opencode: 'full-access' } })
-  ).toBeUndefined()
-  expect(schoolPermissionUpdate({ agentPermissionDefault: 'own' })).toBeUndefined()
-})
 
 beforeEach(() => {
   mode.jeonbukUI = true

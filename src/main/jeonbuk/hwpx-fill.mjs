@@ -1,4 +1,5 @@
 import { loadReader } from './documents.mjs'
+import { evidenceLines } from './form-evidence.mjs'
 import { hwpxArchive } from './hwpx-zip.mjs'
 import { cellSlot, headingStyles, labelLines } from './hwpx-labels.mjs'
 import { readSection, refreshPreview, replaceSection, validText } from './hwpx-edit.mjs'
@@ -35,7 +36,17 @@ function gridOf(cells) {
 
 function describeTable(cells, table) {
   const at = gridOf(cells)
+  const normal = cells.filter(
+    (cell) =>
+      cell.row > 0 &&
+      cell.col > 0 &&
+      !cell.isHeader &&
+      cell.font &&
+      !cell.font.bold &&
+      !cellSlot(cell.contents)
+  )
   const pairs = new Map()
+  const valueColumns = new Map(normal.map((cell) => [cell.col, cell.font]))
   for (const { row, col, isHeader, text } of cells) {
     if (!isHeader && !text.trim() && at(row, col - 1)?.text.trim()) {
       pairs.set(col, (pairs.get(col) ?? 0) + 1)
@@ -67,6 +78,12 @@ function describeTable(cells, table) {
     cell.titles = [rowTitle, columnTitle].filter(
       (title) => title && title !== cell && title.text.trim()
     )
+    const title = cell.titles[0]
+    if (title?.font && (title.isHeader || (title.grey && title.font.bold))) {
+      cell.reference = valueColumns.get(col) ?? normal[0]?.font
+    } else if (title?.row === row) {
+      cell.reference = title.font
+    }
     cell.info = {
       table,
       row: row + 1,
@@ -84,8 +101,7 @@ function slotKey({ para, part }) {
   return para.cell?.key ?? `${para.name}#p${para.number}.${part}`
 }
 
-function readBlanks(archive, labels, present) {
-  const styles = headingStyles(archive)
+function readBlanks(archive, { labels, present, styles = headingStyles(archive) }) {
   const blanks = []
   let table = 0
   for (const name of archive.sections) {
@@ -104,7 +120,8 @@ function readBlanks(archive, labels, present) {
         continue
       }
       if (present && text.trim()) {
-        present.add(slotKey(group))
+        const key = slotKey(group)
+        present.set(key, (present.get(key) ?? '') + text)
       }
       function add(at, before, info) {
         if (blanks.length >= 400) {
@@ -177,23 +194,128 @@ function location({ id, label, table, row, column, left, above }) {
   return `${id}번 ${label || [place, left, above].filter(Boolean).join(' · ')}`
 }
 
+function calculationLine(expression, value) {
+  const last = [...expression.matchAll(/=|＝|→|⇒|->/gu)].at(-1)
+  if (last) {
+    const result = expression.slice(last.index + last[0].length).trim()
+    const quantity = /^([+−-]?\d[\d,]*(?:\.\d+)?)\s*([\p{L}%]*)(?=$|\s|[（(])/u
+    const left = result.match(quantity)
+    const right = value.trim().match(quantity)
+    const same =
+      left &&
+      right &&
+      left[1].replaceAll(',', '') === right[1].replaceAll(',', '') &&
+      (!left[2] || left[2] === right[2])
+    if (!result || result === value.trim() || same) {
+      if (same && result.length > left[0].length) {
+        return expression
+      }
+      const separator = last[0] === '＝' ? '=' : last[0]
+      return `${expression.slice(0, last.index).trimEnd()} ${separator} ${value}`
+    }
+  }
+  return `${expression} = ${value}`
+}
+
 export function remainingBlanks(input, filled) {
-  const present = new Set()
-  const blanks = readBlanks(hwpxArchive(input), undefined, present)
+  const present = new Map()
+  const blanks = readBlanks(hwpxArchive(input), { present })
   const bySlot = Map.groupBy(blanks, (b) => slotKey(b.group))
   let count = 0
+  const facts = []
   for (const [key, entry] of filled) {
     if (present.has(key)) {
       const remaining = bySlot.get(key)?.length ?? 0
-      count += Math.max(0, Math.min(entry.saved, entry.initial - remaining))
+      const kept = Math.max(0, Math.min(entry.saved, entry.initial - remaining))
+      count += kept
+      if (kept) {
+        for (const fact of entry.facts ?? []) {
+          if (present.get(key).includes(fact.value)) {
+            facts.push(fact)
+          }
+        }
+      }
     }
   }
-  return { count, remaining: blanks.map(({ info }) => location(info)) }
+  return { count, remaining: blanks.map(({ info }) => location(info)), facts }
+}
+
+// Preserve the value cell's font, colour and other attributes. Never edit a shared style in place.
+function alignValues(selected, { header, fonts }, changes) {
+  const { xml, start, end } = header
+  if (!xml || !end) {
+    return
+  }
+  const additions = []
+  const byStyle = new Map()
+  const withoutId = (text) => text.replace(/\bid=(["'])\d+\1/, '')
+  let next = 0
+  for (const [id, font] of fonts) {
+    next = Math.max(next, Number(id) + 1)
+    byStyle.set(withoutId(font.xml), id)
+  }
+  if (!Number.isSafeInteger(next)) {
+    return
+  }
+  for (const item of selected) {
+    const { group, section } = item
+    const cell = group.para.cell
+    const target = cell?.reference
+    if (!target?.height || cellSlot(group.text)?.label) {
+      continue
+    }
+    const runs = new Set(group.pieces.map((piece) => piece.run))
+    for (const run of runs) {
+      const font = run?.font
+      if (!font?.height || !(font.height > target.height || (font.bold && !target.bold))) {
+        continue
+      }
+      const ref = /\bcharPrIDRef\s*=\s*(["'])\d+\1/.exec(section.xml.slice(run.start, run.end))
+      if (!ref) {
+        continue
+      }
+      let style = font.xml.replace(/\bheight\s*=\s*(["'])\d+\1/, `height="${target.height}"`)
+      if (!target.bold) {
+        style = style.replace(/<(?:\w+:)?bold\b[^>]*?(?:\/>|>\s*<\/(?:\w+:)?bold>)/u, '')
+      } else if (!font.bold) {
+        const bold = target.xml.match(/<(?:\w+:)?bold\b[^>]*?(?:\/>|>\s*<\/(?:\w+:)?bold>)/u)?.[0]
+        if (bold) {
+          style = style.replace(
+            /<(?=(?:\w+:)?(?:underline|strikeout|outline|shadow)\b|\/(?:\w+:)?charPr>)/u,
+            `${bold}<`
+          )
+        }
+      }
+      const key = withoutId(style)
+      let id = byStyle.get(key)
+      if (!id) {
+        id = String(next++)
+        additions.push(style.replace(/\bid=(["'])\d+\1/, `id="${id}"`))
+        byStyle.set(key, id)
+      }
+      item.formats ??= []
+      item.formats.push({
+        start: run.start + ref.index,
+        end: run.start + ref.index + ref[0].length,
+        value: `charPrIDRef="${id}"`
+      })
+    }
+  }
+  if (additions.length) {
+    const section = xml
+      .slice(start, end)
+      .replace(/\bitemCnt=(["'])\d+\1/, `itemCnt="${fonts.size + additions.length}"`)
+    changes.set(
+      'Contents/header.xml',
+      Buffer.from(xml.slice(0, start) + section + additions.join('') + xml.slice(end))
+    )
+  }
 }
 
 export function formHwpx(input, revision, fills, hasSource, labels) {
   const archive = hwpxArchive(input)
-  const blanks = readBlanks(archive, labels)
+  const styles = headingStyles(archive)
+  const blanks = readBlanks(archive, { labels, styles })
   if (fills === undefined) {
     return {
       status: 'blanks',
@@ -244,14 +366,13 @@ export function formHwpx(input, revision, fills, hasSource, labels) {
     validText(fill.value)
     if (fill.calculation) {
       validText(fill.calculation)
-      calculations.push(`${where} ${fill.calculation} = ${fill.value}`)
+      calculations.push(`${where} ${calculationLine(fill.calculation, fill.value)}`)
     }
-    for (const item of evidence.linked) {
-      const note =
-        item.match === 'partial' ? ' (표기가 달라 파일만 확인했어요. 값을 확인해 주세요.)' : ''
-      notices.add(`근거: ${item.source}${note}`)
+    const fact = {
+      value: fill.value,
+      files: evidence.linked.map((item) => item.source)
     }
-    selected.push({ ...blank, after: fill.value, source: evidence.source, where })
+    selected.push({ ...blank, after: fill.value, source: evidence.source, where, fact })
   }
   if (skipped.length) {
     notices.add(
@@ -275,6 +396,7 @@ export function formHwpx(input, revision, fills, hasSource, labels) {
     }
   }
   const changes = new Map()
+  alignValues(selected, styles, changes)
   for (const [section, items] of Map.groupBy(selected, (b) => b.section)) {
     changes.set(items[0].group.para.name, replaceSection(section, items, notices))
   }
@@ -289,6 +411,9 @@ export function formHwpx(input, revision, fills, hasSource, labels) {
   }
   if (calculations.length) {
     notices.add(`계산: ${calculations.join(', ')}`)
+  }
+  for (const line of evidenceLines(selected.map((s) => s.fact))) {
+    notices.add(line)
   }
   const result = {
     status: 'changed',
@@ -306,7 +431,11 @@ export function formHwpx(input, revision, fills, hasSource, labels) {
   const slots = Map.groupBy(blanks, (b) => slotKey(b.group))
   const filled = new Map()
   for (const [key, targets] of Map.groupBy(selected, (b) => slotKey(b.group))) {
-    filled.set(key, { initial: slots.get(key).length, saved: targets.length })
+    filled.set(key, {
+      initial: slots.get(key).length,
+      saved: targets.length,
+      facts: targets.map((s) => s.fact)
+    })
   }
   return { ...result, bytes, filled }
 }

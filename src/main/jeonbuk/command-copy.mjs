@@ -1,4 +1,4 @@
-import { basename, isAbsolute, resolve } from 'node:path'
+import { basename, isAbsolute, relative, resolve } from 'node:path'
 import { inside } from './locations.mjs'
 import { deletionTargets } from './command-backup.mjs'
 
@@ -6,6 +6,54 @@ const clean = (s) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
 const objectParticle = (name) => {
   const end = name.charCodeAt(name.length - 1) - 0xac00
   return end >= 0 && end < 11172 && end % 28 !== 0 ? '을' : '를'
+}
+
+export function deletionPrompt(body, scope, review, plan) {
+  const { title, detail } = review
+  if (!scope.teacher || /^\s*(?:Clear-Content|clc)\b/i.test(body.args.command ?? '')) {
+    const message =
+      plan.warning ?? `${plan.label}에서 파일 ${plan.paths.length}개를 먼저 보관합니다.`
+    return { title: title.replace('허락할까요?', `${message} 허락할까요?`), detail }
+  }
+  const targets = [...new Set(deletionTargets(body, resolve(scope.cwd, body.args.workdir ?? '.')))]
+  const files = plan.paths ?? []
+  const folders = plan.folderTargets ?? []
+  const known =
+    targets.length &&
+    !review.outside &&
+    targets.every((path) => path !== plan.root && (files.includes(path) || folders.includes(path)))
+  const name = targets.length === 1 && clean(basename(targets[0]))
+  let question
+  if (!targets.length) {
+    question = '파일이나 폴더를 지울 수 있는 명령입니다. 실행할까요?'
+  } else if (folders.length && name) {
+    question = plan.warning
+      ? `'${name}' 폴더를 지울까요?`
+      : `'${name}' 폴더와 그 안의 파일 ${files.length}개를 지울까요?`
+  } else if (folders.length) {
+    question = plan.warning
+      ? '선택한 폴더와 파일을 지울까요?'
+      : `폴더 ${folders.length}개와 파일 ${files.length}개를 지울까요?`
+  } else {
+    question = name
+      ? `'${name}'${objectParticle(name)} 지울까요?`
+      : `파일 ${targets.length}개를 지울까요?`
+  }
+  // The undo journal stores file contents and recreates their parents, not empty folders.
+  const note =
+    plan.warning ??
+    (known && files.length && !plan.emptyFolder
+      ? '따로 보관해 두니 되돌릴 수 있습니다.'
+      : plan.emptyFolder
+        ? '빈 폴더는 되돌릴 수 없습니다.'
+        : '지울 대상을 모두 확인하지 못해 되돌릴 수 없습니다.')
+  const text = folders.length
+    ? files.map((path) => clean(relative(scope.root ?? scope.cwd, path))).join('\n')
+    : ''
+  return {
+    title: `${question} ${note}`,
+    detail: { ...detail, deletion: true, text: [text, detail.text].filter(Boolean).join('\n\n') }
+  }
 }
 
 const operations = {

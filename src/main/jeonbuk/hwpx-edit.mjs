@@ -1,7 +1,15 @@
 import sax from 'sax'
 import { createHash } from 'node:crypto'
 import { hwpxArchive } from './hwpx-zip.mjs'
-import { headingStyles, labelLines, labelsFor, protectedLabel, location } from './hwpx-labels.mjs'
+import {
+  headingStyles,
+  labelLines,
+  labelsFor,
+  protectedLabel,
+  location,
+  positionCell,
+  tableCell
+} from './hwpx-labels.mjs'
 import { maxText, moveTokens, placeToken, uniqueOverlap } from './hwpx-positions.mjs'
 
 const preview = 'Preview/PrvText.txt'
@@ -46,7 +54,7 @@ export function readSection(bytes, name, styles, cells) {
   let cellNumber = 0
   let paragraphs = 0
   let group
-  function fragment(start, end, { para, font }, insert) {
+  function fragment(start, end, { para, font, run }, insert) {
     if (end <= start && !insert) {
       return
     }
@@ -68,7 +76,7 @@ export function readSection(bytes, name, styles, cells) {
       groups.push(group)
     }
     const at = group.text.length
-    group.pieces.push({ raw, start, at, end: at + text.length, insert })
+    group.pieces.push({ raw, start, at, end: at + text.length, insert, run })
     group.text += text
   }
   parser.onopentag = (tag) => {
@@ -92,6 +100,7 @@ export function readSection(bytes, name, styles, cells) {
       table: parent?.table ?? false,
       cell: parent?.cell,
       font: parent?.font,
+      run: parent?.run,
       row: local === 'tr' ? start : parent?.row,
       header: parent?.header ?? false
     }
@@ -99,27 +108,15 @@ export function readSection(bytes, name, styles, cells) {
       frame.table = { first: new Map(), top: new Map() }
       frame.cell = undefined
     } else if (local === 'tc' && frame.table) {
-      frame.cell = { table: frame.table, text: '', contents: '', key: `${name}#${++cellNumber}` }
-      if (cells) {
-        frame.cell.blocked = frame.header || /^(1|true)$/.test(tag.attributes.protect?.value)
-        frame.cell.isHeader = /^(1|true)$/.test(tag.attributes.header?.value)
-        cells.push(frame.cell)
-      }
+      frame.cell = tableCell(frame, tag.attributes, `${name}#${++cellNumber}`, cells, styles)
     } else if (cells && local === 'cellSpan' && frame.cell) {
       frame.cell.rows = Number(tag.attributes.rowSpan?.value ?? 1)
       frame.cell.cols = Number(tag.attributes.colSpan?.value ?? 1)
     } else if (local === 'cellAddr' && frame.cell) {
-      const row = Number(tag.attributes.rowAddr?.value)
-      const col = Number(tag.attributes.colAddr?.value)
-      Object.assign(frame.cell, { row, col })
-      if (col === 0) {
-        frame.table.first.set(row, frame.cell)
-      }
-      if (row === 0) {
-        frame.table.top.set(col, frame.cell)
-      }
+      positionCell(frame.cell, tag.attributes)
     } else if (local === 'run') {
       frame.font = styles?.fonts.get(tag.attributes.charPrIDRef?.value)
+      frame.run = cells && { start, end: parser.position, font: frame.font }
     }
     if (
       local === 'header' ||
@@ -378,7 +375,7 @@ function textEdits({ group, at }, before, after) {
 
 // All offsets belong to the original XML, including the cache shared by runs in one paragraph.
 export function replaceSection(section, selected, notices, { before, after, issued } = {}) {
-  const changes = []
+  const changes = selected.flatMap((item) => item.formats ?? [])
   const caches = new Set()
   const expected = new Map()
   for (const match of selected) {
