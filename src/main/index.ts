@@ -52,12 +52,16 @@ import {
   presentProfileStateStartupRecoveryDialog,
   readProfileStateCopySavedTimes
 } from './persistence/profile-state/startup/profile-state-startup-recovery-dialog'
-import { profileStateDesktopRecoveryArgs } from './startup/profile-startup/profile-state-recovery-preflight'
-import { relaunchWithoutNoNewPrivs } from './startup/quit/relaunch-without-no-new-privs'
+import {
+  profileStateDesktopRecoveryArgs,
+  relaunchForProfileRecovery
+} from './startup/profile-startup/profile-state-recovery-preflight'
 import { profileStateRepairSectionApproval } from '../shared/orca-profiles/profile-state-recovery-command'
 import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
 import { getProfileUserDataPath } from './orca-profiles/profile-storage-paths'
+import { isTeacherMode } from './jeonbuk/mode'
+import { chooseSchoolRecovery } from './jeonbuk/profile-recovery'
 import { leaseAppImageGenerationForCurrentProcess } from './cli/appimage/appimage-generation-lease'
 import { configureWslHostsGateForApp } from './wsl/host-lifecycle/wsl-host-gate-startup'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
@@ -297,12 +301,12 @@ if (preflightReady) {
             })
             if (choice !== undefined) {
               // Recovery needs both profile locks, which only a fresh process can own safely.
-              relaunchWithoutNoNewPrivs({
-                args: profileStateDesktopRecoveryArgs(process.argv, {
+              relaunchForProfileRecovery(
+                profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   selector: { kind: choice }
                 })
-              })
+              )
             }
             app.exit(1)
             return
@@ -319,8 +323,8 @@ if (preflightReady) {
                 translate: translateMain
               })
             ) {
-              relaunchWithoutNoNewPrivs({
-                args: profileStateDesktopRecoveryArgs(process.argv, {
+              relaunchForProfileRecovery(
+                profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   profileId: error.profileId,
                   selector: {
@@ -328,7 +332,17 @@ if (preflightReady) {
                     sections: sections.map(profileStateRepairSectionApproval)
                   }
                 })
-              })
+              )
+            }
+            app.exit(1)
+            return
+          }
+          if (isTeacherMode() && error instanceof ProfileStateRecoveryRequiredError) {
+            const request = await chooseSchoolRecovery(userDataPath, error.profileId, (options) =>
+              dialog.showMessageBox(options)
+            )
+            if (request) {
+              relaunchForProfileRecovery(profileStateDesktopRecoveryArgs(process.argv, request))
             }
             app.exit(1)
             return

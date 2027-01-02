@@ -19,7 +19,11 @@ import { normalizeTerminalCursorStyleDefault } from '../../../../shared/terminal
 import { normalizeTerminalLineHeight } from '../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
 import { migrateAgentYoloDefaults } from '../../applying-settings/terminal-settings-migrations'
-import { hasTypedAgentPermission } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import {
+  hasTypedAgentPermission,
+  isAgentPermissionChoice
+} from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import { isTeacherMode } from '../../../jeonbuk/mode'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import {
   normalizeLoadedOnboardingState,
@@ -216,6 +220,13 @@ export function prepareLoadedProfileSettings(
     },
     process.platform
   )
+  // Old argument-based profiles synthesize "own" even when no OpenCode choice was saved.
+  if (isTeacherMode() && !hasTypedAgentPermission(settings)) {
+    const saved = settings?.agentPermissionOverrides?.opencode
+    migratedAgentPermission.agentPermissionOverrides.opencode = isAgentPermissionChoice(saved)
+      ? saved
+      : 'ask'
+  }
   const migratedWindowsRuntimeDefault =
     settings?.localWindowsRuntimeDefault === undefined
       ? deriveGlobalWindowsRuntimeDefaultFromLegacySettings(settings).defaultRuntime
@@ -238,7 +249,9 @@ export function prepareLoadedProfileSettings(
     mobilePairingAddressesNeedSave(settings, mobilePairingAddresses) ||
     // Persist repaired notification fields so bad disk values do not recur on launch.
     persistedNotificationSettingsRepaired(settings?.notifications, normalizedNotifications) ||
-    savedValueRepaired(settings?.sourceControlGroupOrder, normalizedSourceControlGroupOrder)
+    savedValueRepaired(settings?.sourceControlGroupOrder, normalizedSourceControlGroupOrder) ||
+    (settings?.compactWorktreeCards !== undefined &&
+      typeof settings.compactWorktreeCards !== 'boolean')
   ) {
     markNeedsSave()
   }
@@ -265,9 +278,11 @@ export function prepareLoadedProfileSettings(
     migratedWindowsRuntimeDefault,
     migratedLocalAccountRuntime: migrateLocalAccountRuntime(settings, defaults.settings),
     loadedCompactWorktreeCards:
-      settings?.compactWorktreeCards ??
-      settings?.experimentalCompactWorktreeCards ??
-      defaults.settings.compactWorktreeCards,
+      typeof settings?.compactWorktreeCards === 'boolean'
+        ? settings.compactWorktreeCards
+        : typeof settings?.experimentalCompactWorktreeCards === 'boolean'
+          ? settings.experimentalCompactWorktreeCards
+          : defaults.settings.compactWorktreeCards,
     ...mobilePairingAddresses,
     normalizedNotifications,
     normalizedSourceControlGroupOrder,

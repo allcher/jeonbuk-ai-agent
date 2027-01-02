@@ -7,6 +7,24 @@ const readers = new Set<HTMLElement>()
 const values = new Map<string, string>()
 const listeners = createListenerSet()
 
+const schoolLeftWidth = '--school-notice-left-width'
+export const SCHOOL_NOTICE_SPACE = `calc(100vw - var(${schoolLeftWidth}, 0px))`
+
+// The actual column includes the icon rail and follows live drags before the saved width changes.
+export function trackSchoolNoticeSpace(column: HTMLElement | null): (() => void) | undefined {
+  if (!column) {
+    return undefined
+  }
+  const observer = new ResizeObserver(([entry]) => {
+    setNotificationCardLayoutVar(schoolLeftWidth, `${entry.borderBoxSize[0].inlineSize}px`)
+  })
+  observer.observe(column, { box: 'border-box' })
+  return () => {
+    observer.disconnect()
+    setNotificationCardLayoutVar(schoolLeftWidth, null)
+  }
+}
+
 /** Whether notification cards are showing, for code that checks outside render. */
 export function isNotificationCardStackOccupied(): boolean {
   return values.has(NOTIFICATION_CARD_STACK_HEIGHT_VAR)

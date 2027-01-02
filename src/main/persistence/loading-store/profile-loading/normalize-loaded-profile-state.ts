@@ -1,4 +1,5 @@
 import { decodeSavedLocalPtyReference } from '../../restoring-sessions/saved-local-terminal-ids'
+import { isTeacherMode } from '../../../jeonbuk/mode'
 import { normalizePersistedMobileClientTabSelections } from '../../../runtime/client/navigation/client-session-tab-selection-persistence'
 import type { SshRemotePtyLease } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { normalizeFeatureInteractionTelemetryBuckets } from '../../../../shared/feature-education/interactions/feature-interactions'
@@ -112,13 +113,20 @@ export function normalizeLoadedProfileState(
   if (allBots !== undefined && parsed.botsPermissionDefaultMigrated !== true) {
     // Old bots were created with Ask; later explicit Ask overrides must survive reloads.
     for (const bot of allBots) {
-      if (bot.permissionMode === 'ask') {
+      if (
+        bot.permissionMode === 'ask' &&
+        !(isTeacherMode() && bot.hostId === 'local' && bot.agent === 'opencode')
+      ) {
         delete bot.permissionMode
       }
     }
     // A quarantined legacy bot recovered after this one-time pass must follow Settings too.
     unreadable = unreadable.map((record) => {
-      if (!isPlainRecord(record) || record.permissionMode !== 'ask') {
+      if (
+        !isPlainRecord(record) ||
+        record.permissionMode !== 'ask' ||
+        (isTeacherMode() && record.hostId === 'local' && record.agent === 'opencode')
+      ) {
         return record
       }
       const { permissionMode: _legacyAsk, ...rest } = record
@@ -189,7 +197,7 @@ export function normalizeLoadedProfileState(
     crossStoreLineageByChildKey: normalizeCrossStoreLineageByChildKey(
       parsed.crossStoreLineageByChildKey
     ),
-    settings: normalizeLoadedGlobalSettings(parsed, terminal, profile),
+    settings: normalizeLoadedGlobalSettings(parsed, terminal, profile, markNeedsSave),
     ui: normalizeLoadedUiState(
       parsed,
       defaults,

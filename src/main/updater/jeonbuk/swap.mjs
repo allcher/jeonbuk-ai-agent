@@ -1,9 +1,13 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { constants } from 'node:fs'
 import { copyFile, rename, unlink } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { checksum } from './portable.mjs'
+
+const ticket = randomUUID().replaceAll('-', '')
 
 async function waitForExit(pid) {
   for (let attempt = 0; attempt < 600; attempt++) {
@@ -21,7 +25,11 @@ function openLauncher(file, recovery = false) {
   return new Promise((resolve) => {
     const child = spawn(file, [], {
       cwd: dirname(file),
-      env: recovery ? { ...process.env, JBAI_RECOVER_AFTER: '0' } : process.env,
+      env: {
+        ...process.env,
+        JBAI_UPDATE_TICKET: ticket,
+        ...(recovery && { JBAI_RECOVER_AFTER: '0' })
+      },
       detached: true,
       windowsHide: true,
       stdio: 'ignore'
@@ -91,6 +99,28 @@ async function swap(pid, launcher, pending, original, expected) {
   }
 }
 
-if (process.platform === 'win32') {
-  await swap(...process.argv.slice(2))
+async function withProgress() {
+  const progress = spawn(join(dirname(process.execPath), 'UpdateWait.exe'), [ticket], {
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'ignore']
+  })
+  const closed = new Promise((resolve) => {
+    progress.once('error', resolve)
+    progress.once('exit', resolve)
+  })
+  try {
+    const signal = AbortSignal.timeout(12000)
+    const ready = await Promise.race([once(progress.stdout, 'data', { signal }), closed])
+    if (Array.isArray(ready) && ready[0].toString().trim() === 'ready') {
+      await swap(...process.argv.slice(2))
+    }
+  } finally {
+    // EOF also closes the progress window if this helper is interrupted.
+    progress.stdin.end()
+    await closed
+  }
+}
+
+if (process.platform === 'win32' && process.send) {
+  await withProgress()
 }

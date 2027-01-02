@@ -7,6 +7,7 @@ import {
 } from '@/lib/notifications/notification-card-stack-height'
 import {
   registerNotificationCardLayoutVarReader,
+  SCHOOL_NOTICE_SPACE,
   setNotificationCardLayoutVar
 } from '@/lib/notifications/notification-card-layout-vars'
 
@@ -14,6 +15,9 @@ import {
 const STACK_STYLE: React.CSSProperties = jeonbukUI
   ? {
       top: SCHOOL_NOTIFICATION_TOP,
+      left: 'auto',
+      maxWidth: SCHOOL_NOTICE_SPACE,
+      overflowWrap: 'anywhere',
       maxHeight: '25vh'
     }
   : {

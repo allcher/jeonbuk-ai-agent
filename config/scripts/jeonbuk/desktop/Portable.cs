@@ -83,6 +83,30 @@ internal static class Portable
     static readonly bool Quiet = Environment.GetEnvironmentVariable("ORCA_BACKGROUND_LAUNCH") == "1";
     static volatile bool cancelled;
     static int percent;
+    const string ChangeChannel = @"Local\JeonbukClassroom02-changing";
+    static bool changing;
+
+    static bool UpdatingElsewhere()
+    {
+        string ticket = Environment.GetEnvironmentVariable("JBAI_UPDATE_TICKET");
+        Environment.SetEnvironmentVariable("JBAI_UPDATE_TICKET", null);
+        EventWaitHandle attention;
+        if (!EventWaitHandle.TryOpenExisting(ChangeChannel, out attention)) return false;
+        using (attention)
+        {
+            EventWaitHandle permit;
+            Guid id;
+            if (Guid.TryParseExact(ticket, "N", out id) &&
+                EventWaitHandle.TryOpenExisting(ChangeChannel + id.ToString("N"), out permit))
+            {
+                permit.Dispose();
+                changing = true;
+                return false;
+            }
+            attention.Set();
+            return true;
+        }
+    }
 
     static void CheckDirectory(string path)
     {
@@ -408,6 +432,13 @@ internal static class Portable
 
     static void Prepare(string pending, EventWaitHandle attention)
     {
+        bool updating = pending == null;
+        Action prepare = delegate {
+            if (!updating) { Unpack(pending); return; }
+            Console.WriteLine("ready");
+            Console.Out.Flush();
+            Console.ReadLine();
+        };
         using (var icon = LaunchIcon())
         using (var mark = icon == null ? null : icon.ToBitmap())
         using (var form = new Form())
@@ -422,8 +453,15 @@ internal static class Portable
             form.Font = System.Drawing.SystemFonts.MessageBoxFont;
             form.ClientSize = new System.Drawing.Size(380, 128);
             var label = new Label { Left = 22, Top = 20, Width = 338, Height = 56,
-                Text = "처음 한 번만 준비하고 있어요.\r\n1분쯤 걸릴 수 있어요." };
+                Text = updating
+                    ? "새 판으로 바꾸는 중입니다.\r\n2분쯤 걸립니다."
+                    : "처음 한 번만 준비하고 있어요.\r\n1분쯤 걸릴 수 있어요." };
             var bar = new ProgressBar { Left = 22, Top = 86, Width = 336, Height = 18 };
+            if (updating)
+            {
+                bar.Style = ProgressBarStyle.Marquee;
+                form.ControlBox = false;
+            }
             if (mark != null)
             {
                 form.Icon = icon;
@@ -438,13 +476,13 @@ internal static class Portable
             {
                 var handle = form.Handle;
                 Console.Error.WriteLine("preparing");
-                Unpack(pending);
+                prepare();
                 return;
             }
             var worker = new System.ComponentModel.BackgroundWorker();
             Exception error = null;
             bool finished = false;
-            worker.DoWork += delegate { Unpack(pending); };
+            worker.DoWork += delegate { prepare(); };
             worker.RunWorkerCompleted += delegate(object sender, System.ComponentModel.RunWorkerCompletedEventArgs e)
             {
                 error = e.Error;
@@ -456,6 +494,7 @@ internal static class Portable
                 if (!finished)
                 {
                     e.Cancel = true;
+                    if (updating) return;
                     cancelled = true;
                     label.Text = "준비를 멈추고 있어요.";
                 }
@@ -463,7 +502,7 @@ internal static class Portable
             timer.Interval = 100;
             timer.Tick += delegate
             {
-                bar.Value = Volatile.Read(ref percent);
+                if (!updating) bar.Value = Volatile.Read(ref percent);
                 if (attention.WaitOne(0)) form.Activate();
             };
             form.Shown += delegate { timer.Start(); worker.RunWorkerAsync(); };
@@ -546,7 +585,8 @@ internal static class Portable
                 if (!File.Exists(owner)) MarkRelease(owner, Edition);
                 if (File.Exists(pending + ".times")) CheckDirectory(pending + ".times");
                 File.Delete(pending + ".times");
-                Prepare(pending, attention);
+                if (changing) Unpack(pending);
+                else Prepare(pending, attention);
                 string next = null;
                 if (Directory.Exists(target) || File.Exists(pointer))
                 {
@@ -588,6 +628,26 @@ internal static class Portable
             MessageBox.Show(message, Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
+#if UPDATE_WAIT
+    [STAThread]
+    static int Main(string[] args)
+    {
+        Guid id;
+        if (args.Length != 1 || !Guid.TryParseExact(args[0], "N", out id)) return 2;
+        try
+        {
+            bool created;
+            using (var attention = new EventWaitHandle(false, EventResetMode.AutoReset, ChangeChannel, out created))
+            using (var permit = new EventWaitHandle(false, EventResetMode.ManualReset, ChangeChannel + id.ToString("N")))
+            {
+                if (!created) { attention.Set(); return 2; }
+                Prepare(null, attention);
+            }
+            return 0;
+        }
+        catch (Exception) { return 2; }
+    }
+#else
     [STAThread]
     static int Main()
     {
@@ -596,6 +656,8 @@ internal static class Portable
 #if !SINGLE
             string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "프로그램");
             if (!Ready(dir)) return Fail(ExtractNotice);
+#else
+            if (UpdatingElsewhere()) return 0;
 #endif
             string workroom;
             try { workroom = Workroom(AppDomain.CurrentDomain.BaseDirectory); }
@@ -662,4 +724,5 @@ internal static class Portable
             return Fail("프로그램을 열지 못했습니다. 저장 공간과 프로그램 파일을 확인해 주세요.");
         }
     }
+#endif
 }

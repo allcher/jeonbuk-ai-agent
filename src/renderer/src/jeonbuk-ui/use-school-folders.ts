@@ -117,7 +117,7 @@ async function startDesk() {
   if (current.rows.some((row) => row.role === 'assistant')) {
     return current
   }
-  const bot = await createSchoolBot(freeAssistantName(current.rows), 'claude-sonnet-5-6')
+  const bot = await createSchoolBot(freeAssistantName(current.rows), schoolAssistant.model)
   try {
     return await school({ action: 'assistant', botId: bot.id })
   } catch (error) {
@@ -138,7 +138,7 @@ export function useSchoolFolders() {
       const initial = await opening
       setDesk(initial)
       const ids = JSON.stringify(initial.rows.map((row) => row.botId))
-      if (lastBots.current !== undefined && lastBots.current !== ids) {
+      if (lastBots.current !== ids) {
         await Promise.all([
           refreshBotHost('local'),
           appStoreActions.fetchFolderWorkspaces({ runtimeEnvironmentId: null })

@@ -2,12 +2,14 @@ import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { resumeFailureGuidance } from '../failures/native-chat-resume-failure-guidance'
 import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
 import type { ResumeToastRow } from './native-chat-resume-toast-view'
 
 /** Rows shown before "Show all"; the rest render only on request. */
 const FIRST_ROWS = 5
+const rowText = jeonbukUI ? 'block break-keep wrap-anywhere' : 'block truncate'
 
 const ROW = 'flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left'
 const QUIET =
@@ -102,11 +104,11 @@ function Row({
         )}
       </span>
       <span className="min-w-0 flex-1 text-xs leading-snug">
-        <span className="block truncate text-foreground" title={name}>
+        <span className={`${rowText} text-foreground`} title={name}>
           {name}
         </span>
         {reason && (
-          <span className="block truncate text-muted-foreground" title={reason}>
+          <span className={`${rowText} text-muted-foreground`} title={reason}>
             {reason}
           </span>
         )}

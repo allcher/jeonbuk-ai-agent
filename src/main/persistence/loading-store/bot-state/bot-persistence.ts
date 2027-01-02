@@ -17,7 +17,7 @@ import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-sess
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-type BotRuntime = Pick<StoreRuntimeState, 'state'>
+type BotRuntime = Pick<StoreRuntimeState, 'state' | 'changes'>
 
 /** The profile domains a bot write changes. */
 const BOT_SAVE_DOMAINS = [
@@ -219,13 +219,19 @@ export class BotPersistence {
     const { runtime, scheduling } = this
     const byId = new Map(saved.map((bot) => [bot.id, bot]))
     const added = new Map(byId)
+    let renamed = false
     const bots = this.getBots().map((entry) => {
       added.delete(entry.id)
-      return byId.get(entry.id) ?? entry
+      const next = byId.get(entry.id) ?? entry
+      renamed ||= next.name !== entry.name
+      return next
     })
     this.setBots(added.size > 0 ? [...bots, ...added.values()] : bots)
     runtime.state.botsPermissionDefaultMigrated = true
     scheduling.scheduleSave(BOT_SAVE_DOMAINS)
+    if (added.size || renamed) {
+      runtime.changes.recordBotListChange()
+    }
   }
 
   removeBot(bot: Pick<Bot, 'id' | 'hostId'>): boolean {
@@ -258,6 +264,7 @@ export class BotPersistence {
     }
     this.setBots(remaining)
     scheduling.scheduleSave(BOT_SAVE_DOMAINS)
+    this.runtime.changes.recordBotListChange()
     return true
   }
 }

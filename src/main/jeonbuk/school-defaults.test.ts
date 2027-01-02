@@ -20,6 +20,7 @@ function preferences(initial: boolean, bots: Bot[] = []) {
   let enabled = initial
   const stored = new Map(bots.map((bot) => [bot.id, bot]))
   return {
+    getSettings: () => ({ nativeChatPermissionMode: 'ask' as const }),
     getBots: () => [...stored.values()],
     saveBot: (...changed: Bot[]) => {
       for (const bot of changed) {
@@ -27,8 +28,11 @@ function preferences(initial: boolean, bots: Bot[] = []) {
       }
     },
     resume: () => enabled,
-    updateSettings: (update: { nativeChatResumeWorkOnRestart: boolean }) => {
-      enabled = update.nativeChatResumeWorkOnRestart
+    updateSettings: (update: {
+      nativeChatResumeWorkOnRestart?: boolean
+      nativeChatPermissionMode?: string
+    }) => {
+      enabled = update.nativeChatResumeWorkOnRestart ?? enabled
     },
     flushPendingOrThrowAsync: async () => {}
   }

@@ -67,6 +67,15 @@ if (workroom) {
   env.JBAI_WORKROOM = workroom
 }
 const restartEnv = { ...env }
+if (mode === 'teacher') {
+  // Electron inherits the isolated LocalAppData on relaunch, which would nest a new profile.
+  app.prepareSchoolRecoveryRelaunch = () => {
+    env.LOCALAPPDATA = restartEnv.LOCALAPPDATA
+    if (launcher) {
+      env.JBAI_PORTABLE = launcher
+    }
+  }
+}
 const dirs = {
   HOME: home,
   USERPROFILE: home,

@@ -3,7 +3,14 @@ import { execFileSync } from 'node:child_process'
 import { FolderFiles } from '../../../src/main/jeonbuk/folder.mjs'
 import { scanFiles } from '../../../src/main/jeonbuk/arrange.mjs'
 import { roomLabel } from '../../../src/main/jeonbuk/workroom-root.mjs'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 
@@ -148,4 +155,52 @@ export async function checkCancelledCreation(desk, path) {
   console.log(
     '폴더봇 생성 취소 시 방금 만든 빈 폴더만 제거하고 기존 폴더, 바꿔 놓은 폴더, 새 자료 보존 통과'
   )
+}
+
+export async function checkRestoredBots(bots, fresh, returned, inbox, close, start) {
+  const { freeBotName } = require('../../../src/main/bots/create/bot-free-name.ts')
+  const service = {
+    list: () => [...bots],
+    ensureHome: async () => false,
+    async create(name) {
+      const bot = {
+        id: `복구-${bots.length}`,
+        name: freeBotName(bots, name),
+        agent: 'opencode'
+      }
+      bots.push(bot)
+      return bot
+    }
+  }
+  const open = (path) => start(path, service)
+  assert.equal(bots.length, 3)
+  bots.length = 0
+  const expectedFolders = readdirSync(fresh, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== inbox && !entry.name.startsWith('.'))
+    .map((entry) => entry.name)
+    .sort()
+  const repaired = (await open(fresh)).rows
+  assert.deepEqual(
+    repaired
+      .slice(1)
+      .map((item) => item.name)
+      .sort(),
+    expectedFolders
+  )
+  assert.equal(bots.length, repaired.length)
+  const lead = repaired[0].botId
+  assert.equal(repaired[0].role, 'assistant')
+  for (const row of repaired) {
+    assert.ok(bots.some((bot) => bot.id === row.botId && bot.name === row.name))
+  }
+  close()
+  const earlier = (await open(returned)).rows
+  assert.equal(earlier[0].botId, lead)
+  const total = repaired.length + earlier.length - 1
+  assert.equal(bots.length, total)
+  close()
+  assert.deepEqual((await open(fresh)).rows, repaired)
+  assert.equal(bots.length, total)
+  assert.equal(readFileSync(join(fresh, '미완성', '자료.txt'), 'utf8'), '보관할 글')
+  console.log('빈 봇 목록에서 폴더봇과 만능봇 복구, 작업실 전환 후에도 중복 없음')
 }

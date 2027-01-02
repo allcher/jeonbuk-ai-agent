@@ -17,17 +17,34 @@ def build(stage, output, *, single_only=False):
     short_name = info["shortName"]
     compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     output.mkdir(parents=True, exist_ok=False)
+    src = (desktop / "Portable.cs").read_text(encoding="utf8")
+    code = src.replace("@PRODUCT@", title).replace("@VERSION@", version).replace("@SHORT@", short_name)
+    source = output / "Launcher.cs"
+    def compile_launcher(exe, flags):
+        subprocess.run(
+            [str(compiler), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
+             "/debug-", "/reference:System.IO.Compression.dll", "/win32icon:" + str(stage / "classroom.ico"),
+             "/out:" + exe.name] + flags + [source.name],
+            cwd=output, check=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW
+        )
+
+    # The visible progress window must not keep the executable being replaced open.
+    progress = output / "UpdateWait.exe"
+    source.write_text(code.replace("@EDITION@", "wait"), encoding="utf-8-sig")
+    compile_launcher(progress, ["/define:SINGLE,UPDATE_WAIT"])
     payload = output / "classroom.zip"
     manifest = []
     hashes = []
     with ZipFile(payload, "x", ZIP_DEFLATED, compresslevel=4) as zipfile:
         digest = hashlib.sha256()
-        for item in sorted(stage.rglob("*")):
+        for item in [*sorted(stage.rglob("*")), progress]:
+            if item == stage / "resources/school-bin/UpdateWait.exe":
+                continue
             if item.is_symlink():
                 raise ValueError("연결 파일은 배포하지 않습니다.")
             if not item.is_file():
                 continue
-            name = item.relative_to(stage).as_posix()
+            name = "resources/school-bin/UpdateWait.exe" if item == progress else item.relative_to(stage).as_posix()
             data = item.read_bytes()
             file_hash = hashlib.sha256(data)
             manifest.append(str(len(data)) + " " + name)
@@ -40,10 +57,7 @@ def build(stage, output, *, single_only=False):
     manifest.append(str(len(edition)) + " release.id")
     (output / "manifest.txt").write_text("\n".join(manifest), encoding="utf8")
     (output / "verify.txt").write_text("\n".join(hashes), encoding="utf8")
-    src = (desktop / "Portable.cs").read_text(encoding="utf8")
-    code = src.replace("@PRODUCT@", title).replace("@VERSION@", version)
-    code = code.replace("@SHORT@", short_name).replace("@EDITION@", edition)
-    (output / "Launcher.cs").write_text(code, encoding="utf-8-sig")
+    source.write_text(code.replace("@EDITION@", edition), encoding="utf-8-sig")
     launcher = output / "launcher.exe"
     single = output / (file_name + ".exe")
     zipped = output / (file_name + ".zip")
@@ -51,12 +65,7 @@ def build(stage, output, *, single_only=False):
                  "/resource:manifest.txt,files", "/resource:verify.txt,verify"]
     targets = [(single, resources)] if single_only else [(launcher, []), (single, resources)]
     for exe, flags in targets:
-        subprocess.run(
-            [str(compiler), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
-             "/debug-", "/reference:System.IO.Compression.dll", "/win32icon:" + str(stage / "classroom.ico"),
-             "/out:" + exe.name] + flags + ["Launcher.cs"],
-            cwd=output, check=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW
-        )
+        compile_launcher(exe, flags)
     if not single_only:
         with ZipFile(zipped, "x", ZIP_DEFLATED, compresslevel=4) as dest, ZipFile(payload) as original:
             dest.write(launcher, file_name + ".exe")

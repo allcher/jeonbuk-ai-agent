@@ -1,4 +1,5 @@
 import { jeonbukUI } from './mode'
+import type { ResumeToastView } from '@/components/native-chat-recovery/toast/native-chat-resume-toast-view'
 import product from '../../../shared/jeonbuk-product.json'
 const startFailed =
   '대화를 시작하지 못했습니다. 아래쪽 계정 단추에서 키를 확인한 뒤 다시 시도해 주세요.'
@@ -10,6 +11,23 @@ export function setupMessage(detail: string): string {
     : detail
 }
 
+export function schoolResumeHeadline({ phase, counts }: ResumeToastView, name?: string): string {
+  const subject = (count: number) =>
+    name ? `${name.endsWith('봇') ? name : `${name} 봇`}이` : `봇 ${count}개가`
+  if (phase === 'resuming') {
+    return `${subject(counts.resuming)} 일을 이어 갈 준비를 하고 있습니다`
+  }
+  if (counts.failed) {
+    return `${subject(counts.failed)} 일을 이어 가지 못했습니다`
+  }
+  if (counts.needsYou) {
+    return counts.waitingApproval === counts.needsYou
+      ? `${subject(counts.waitingApproval)} 허락을 기다립니다`
+      : `봇 ${counts.needsYou}개의 대화를 확인해 주세요`
+  }
+  return `${subject(counts.resumed)} 이어서 합니다`
+}
+
 export const teacherMessage: Record<string, string> | null = jeonbukUI
   ? {
       'app.recoverableError.rootTitle': `${product.name} 화면에 오류가 발생했습니다.`,
@@ -19,6 +37,23 @@ export const teacherMessage: Record<string, string> | null = jeonbukUI
       'auto.components.NativeChatResumeToast.resume': '이어서 하기',
       'components.native-chat.interruptedContinue.continue': '이어서 하기',
       'auto.components.NativeChatResumeToast.dismissAll': '그만두기',
+      'auto.components.NativeChatResumeToast.listLabel': '봇 목록',
+      'auto.components.NativeChatResumeToast.retry': '다시 하기',
+      'auto.components.NativeChatResumeFailureGuidance.fallbackShort': '일을 이어 가지 못했습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.unconfirmedShort':
+        '일을 이어 가는지 확인하지 못했습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.ownershipUnknownShort':
+        '아직 일을 이어 갈 준비가 되지 않았습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.dispatchRejectedShort':
+        '봇이 이어서 하라는 부탁을 받지 않았습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.mayStillRunShort':
+        '봇이 아직 일하고 있을 수 있습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.notInstalledShort':
+        '봇이 설치되어 있지 않습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.startFailedShort':
+        '봇을 시작하지 못했습니다.',
+      'auto.components.NativeChatResumeFailureGuidance.commandNotRunnableShort':
+        '설정한 명령으로 봇을 시작하지 못했습니다.',
       'components.native-chat.notices.orcaStopUpdate': '업데이트하느라 프로그램을 다시 켰습니다.',
       'components.native-chat.notices.orcaStopQuit': '봇이 일하는 중에 프로그램이 꺼졌습니다.',
       'components.native-chat.notices.orcaStopCrash':

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkRoomBots, checkCancelledCreation, checkRoomMarker } from './workroom-bots.mjs'
+import * as checks from './workroom-bots.mjs'
 import {
   chmodSync,
   copyFileSync,
@@ -95,7 +95,7 @@ let bridge
 let reply
 let roomFolders = []
 let interruptRename = false
-async function open(path, chooseRoom, owner = profile, known = []) {
+async function open(path, chooseRoom, owner = profile, known = [], botService) {
   process.env.JBAI_WORKROOM = path
   bridge = await startBridge({
     repo: resolve('.'),
@@ -114,6 +114,7 @@ async function open(path, chooseRoom, owner = profile, known = []) {
     },
     models: [{ id: 'claude-haiku-5-5', label: '모의' }],
     lookup: (id) => bots.find((bot) => bot.id === id),
+    botService,
     async renameRoomBot(id, name) {
       if (owner !== profile) {
         return
@@ -207,9 +208,10 @@ function contents(dir) {
   })
 }
 const unexpected = async () => assert.fail('다시 묻지 않아야 합니다.')
-const checkBots = (active, hidden) => checkRoomBots(bridge, bots, askBot, subject, active, hidden)
+const checkBots = (active, hidden) =>
+  checks.checkRoomBots(bridge, bots, askBot, subject, active, hidden)
 try {
-  await checkRoomMarker(base, open, close, unexpected)
+  await checks.checkRoomMarker(base, open, close, unexpected)
   const legacyPath = join(base, '덮어쓴 자리', '작업실')
   const legacyOwner = join(base, '덮어쓴 사용자')
   create(legacyOwner)
@@ -512,7 +514,7 @@ try {
   assert.deepEqual(read(catalog), oldCatalog)
   assert.deepEqual(contents(join(profile, 'school-originals')), oldRecords)
   assert.equal(read(key).toString(), '지어낸 사용자 설정')
-  await checkCancelledCreation(desk, fresh)
+  await checks.checkCancelledCreation(desk, fresh)
   const newFolder = await desk('createFolder', { name: subject })
   bots.push({ id: 'newbooks', name: freeBotName(bots, subject), agent: 'opencode' })
   await desk('attach', { root: newFolder.candidate.root, botId: 'newbooks' })
@@ -587,6 +589,10 @@ try {
     '이름 중복과 전환 중단 복구, 비서 탭, 쪽지, 숨긴 대화 차단, 옮긴 작업실 복원과 복사본 분리 통과'
   )
   console.log('닫기 전후 바이트 일치, 새로 시작과 재실행, 앞 작업실 복귀 및 양쪽 독립 복원 통과')
+  close()
+  await checks.checkRestoredBots(bots, fresh, returned, inbox, close, (path, service) =>
+    open(path, unexpected, profile, [], service)
+  )
 } finally {
   close()
 }

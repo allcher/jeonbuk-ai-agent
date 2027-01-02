@@ -23,7 +23,7 @@ export async function writeProfileStateInWorker(
   const { runtime, serialization } = context
   const { automationRunsChanges, changes } = runtime
   authority.assertWritable()
-  const { generation, dirtyDomains } = changes
+  const { generation, dirtyDomains, hasUnsavedBotEdits } = changes
   let restoreToken: AutomationRunsRestoreToken = { kind: 'replace' }
 
   const restoreIntent = (indeterminate: boolean): void => {
@@ -107,7 +107,7 @@ export async function writeProfileStateInWorker(
     throw error
   }
   try {
-    authority.scheduleBackup?.()
+    authority.scheduleBackup?.(hasUnsavedBotEdits)
   } catch (error) {
     console.error('[persistence] Failed to schedule profile state backup:', error)
   }

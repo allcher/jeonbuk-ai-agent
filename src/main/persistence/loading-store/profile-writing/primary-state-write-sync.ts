@@ -25,6 +25,7 @@ export function writeToDiskSync(
       : () => changes.generation === opts.expectedGeneration
   const currentRuns = runtime.state.automationRuns
   const committedDomains = changes.dirtyDomains
+  const botsChanged = changes.hasUnsavedBotEdits
   let selective: ReturnType<typeof writeSelectiveProfileState>
   try {
     selective = writeSelectiveProfileState(
@@ -55,7 +56,7 @@ export function writeToDiskSync(
     if (!isCurrent || isCurrent()) {
       saveTimer.settle()
     }
-    authority.scheduleBackup?.()
+    authority.scheduleBackup?.(botsChanged)
     return true
   }
   const built = serialization.buildStateToSave(
@@ -92,6 +93,6 @@ export function writeToDiskSync(
     changes.recordSavedStateHash(null)
   }
   changes.recordSaved(opts.expectedGeneration ?? changes.generation, null)
-  authority.scheduleBackup?.()
+  authority.scheduleBackup?.(botsChanged)
   return true
 }

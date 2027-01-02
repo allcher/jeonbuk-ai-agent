@@ -45,6 +45,8 @@ async function open() {
       throw new Error('외부 요청 금지')
     },
     botService: {
+      list: () => [...bots.values()],
+      ensureHome: async () => false,
       async create(name) {
         const bot = { id: `bot${++count}`, name, agent: 'opencode' }
         bots.set(bot.id, bot)

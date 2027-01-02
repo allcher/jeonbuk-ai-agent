@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { LessonButtons } from '@/jeonbuk-ui/LessonButtons'
 import { jeonbukUI } from '@/jeonbuk-ui/mode'
 import { Button } from '@/components/ui/button'
+import { ignoreHeldKey } from '@/components/ui/held-key-guard'
 import {
   Dialog,
   DialogContent,
@@ -207,7 +208,11 @@ export function SchoolFolderDialog({ approvalsOnly = false }: { approvalsOnly?: 
             >
               {deleting ? '그만두기' : '아니요'}
             </Button>
-            <Button disabled={busy} onClick={() => void run('allow', change?.id)}>
+            <Button
+              disabled={busy}
+              onKeyDown={deleting ? ignoreHeldKey<HTMLButtonElement>(undefined) : undefined}
+              onClick={() => void run('allow', change?.id)}
+            >
               {deleting ? '지우기' : '예'}
             </Button>
           </div>

@@ -49,7 +49,11 @@ internal static partial class Portable
     }
     static void Check(bool ok, string step)
     {
-        if (!ok) throw new Exception(step);
+        if (!ok)
+        {
+            Console.Error.WriteLine("FAIL " + step);
+            throw new Exception(step);
+        }
         Console.WriteLine("OK " + step);
     }
     static string Copy(string cache, char tag)
@@ -127,10 +131,25 @@ internal static partial class Portable
                 foreach(var name in new [] {"jeonbuk-key.bin","agent-session-domain.db",@"school-originals\sample.bak"})
                     Check(File.ReadAllText(Path.Combine(outside,name))=="sample","profile");
             }
-            finally { if(!other.HasExited) other.Kill(); other.WaitForExit(3000); }
+            finally
+            {
+                if (!other.HasExited) other.Kill();
+                Check(other.WaitForExit(3000), "test process exited");
+            }
         }
         Directory.Delete(junction,false);
-        Collect(active);
+        // Windows can still hold a mapped executable briefly after the process exits.
+        for (int attempt = 0; ; attempt++)
+        {
+            Collect(active);
+            bool held = Directory.Exists(locked), live = Directory.Exists(running);
+            bool kept = Directory.Exists(previous);
+            if (!held && !live && kept) break;
+            if (attempt == 0 || attempt == 20)
+                Console.Error.WriteLine("retry {0}: locked={1}, running={2}, previous={3}", attempt, held, live, kept);
+            if (!kept || attempt == 20) break;
+            Thread.Sleep(50);
+        }
         Check(!Directory.Exists(locked) && !Directory.Exists(running) && Directory.Exists(previous), "retry");
         Console.WriteLine("PASS: low space, broken write, extraction and warm start, startup receipt, two editions, lock, running, unknown, junction, profile and retry");
     }

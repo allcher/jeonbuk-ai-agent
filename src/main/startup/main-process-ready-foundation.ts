@@ -182,7 +182,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     migrated: profileState.migrated
   }
   const store = profileState.store
-  await applySchoolDefaults(profile.profileDirectory, store)
+  await applySchoolDefaults(profile.profileDirectory, store, userDataPath)
   state.store = store
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings

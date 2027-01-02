@@ -411,7 +411,7 @@ const cases = {
     assert.equal(it.asked.at(-1), "'안.txt'를 지울까요? 따로 보관해 두니 되돌릴 수 있습니다.")
     assert.equal(it.lastDetail.deletion, true)
     const { id, files } = await it.report()
-    assert.equal(files[0].reason, '명령으로 지우기 전 원본')
+    assert.equal(files[0].reason, '지우기 전 원본')
     await it.undo(id)
     assert.equal(it.text('안.txt'), '원래 글')
   },

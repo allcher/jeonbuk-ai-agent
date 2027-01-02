@@ -14,7 +14,10 @@ import {
   NOTIFICATION_CARD_STACK_HEIGHT_VAR,
   SCHOOL_NOTIFICATION_TOP
 } from '@/lib/notifications/notification-card-stack-height'
-import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
+import {
+  SCHOOL_NOTICE_SPACE,
+  useNotificationCardLayoutVarReader
+} from '@/lib/notifications/notification-card-layout-vars'
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useTranslate } from '@/i18n/use-translate'
 import { jeonbukUI } from '@/jeonbuk-ui/mode'
@@ -52,7 +55,10 @@ function blockModalToastInteraction(event: SyntheticEvent): void {
 
 const TOASTER_OFFSET = {
   ...(jeonbukUI
-    ? { top: `calc(${SCHOOL_NOTIFICATION_TOP} + var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px))` }
+    ? {
+        top: `calc(${SCHOOL_NOTIFICATION_TOP} + var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px))`,
+        left: '0px'
+      }
     : {}),
   bottom: `calc(${NOTIFICATION_CARD_STACK_BOTTOM} + env(safe-area-inset-bottom, 0px) + var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px))`,
   // Why 1rem: the cards' right edge, so a toast above them lines up instead of jutting left.
@@ -64,7 +70,11 @@ const TOASTER_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   '--normal-text': 'var(--popover-foreground)',
   '--normal-border': 'var(--notice-border)',
   '--border-radius': 'var(--radius)',
-  '--width': 'min(26rem, calc(100vw - 2rem))'
+  '--width': jeonbukUI
+    ? `min(26rem, calc(${SCHOOL_NOTICE_SPACE} - 2rem))`
+    : 'min(26rem, calc(100vw - 2rem))',
+  // Sonner otherwise pins both sides and stretches the row across the window below 601px.
+  ...(jeonbukUI ? { left: 'auto', width: 'var(--width)' } : {})
 }
 
 const Toaster = ({ toastOptions, ...props }: ToasterProps) => {

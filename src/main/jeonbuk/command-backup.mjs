@@ -267,7 +267,7 @@ function summarize(batch) {
       restored,
       issue,
       location: '되돌리기 보관함',
-      reason: `명령으로 ${batch.overwrite ? '덮어쓰기' : '지우기'} 전 원본`
+      reason: batch.overwrite ? '명령으로 덮어쓰기 전 원본' : '지우기 전 원본'
     }))
   }
 }

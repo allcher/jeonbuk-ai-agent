@@ -106,7 +106,7 @@ export function restoreProfileStateDatabaseBackup(
   }
 }
 
-function validateRecoverySnapshot(path: string, profileId: string): number {
+export function validateRecoverySnapshot(path: string, profileId: string): number {
   const opened = openProfileStateDatabaseReadOnly(path, profileId)
   try {
     if (opened.db.pragma('journal_mode', { simple: true }) !== 'delete') {

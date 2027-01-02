@@ -31,7 +31,7 @@ export type ProfileStateAuthority = {
   /** Omitted domains and null payloads are deleted. */
   writeCompleteSerializedDomains?: (replacements: readonly ProfileStateDomainReplacement[]) => void
 
-  scheduleBackup?: () => void
+  scheduleBackup?: (botsChanged?: boolean | 'startup') => void
 
   drainBackups?: (cancel?: boolean) => Promise<void>
 

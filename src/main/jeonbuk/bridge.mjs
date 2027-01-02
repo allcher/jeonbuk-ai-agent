@@ -24,7 +24,7 @@ import { reviewOperation } from './command-review.mjs'
 import { planCommandBackup } from './command-backup.mjs'
 import { scriptRuntime } from './script-runtime.mjs'
 import { roomLabel, schoolWorkroom } from './workroom-root.mjs'
-import { syncRoomBots } from './workroom-profiles.mjs'
+import { restoreRoomBots, syncRoomBots } from './workroom-profiles.mjs'
 
 import { assignedFolders, secretary } from './activity.mjs'
 
@@ -166,6 +166,7 @@ export async function startBridge({
     shop,
     inspectLesson
   })
+  await restoreRoomBots(profile, rooms, folders, launch && botService, lookup)
   const desk = createDesk(rooms, folders, lookup, desktop, roomNotice)
   connectSorting(desk, rooms)
   connectStandards(desk, rooms)

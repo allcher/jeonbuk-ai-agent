@@ -1,6 +1,6 @@
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { registerRoomFiles } from './workroom-workspaces'
+import { registerRoomFiles, restoreRoomBotHome } from './workroom-workspaces'
 import { bindRoomSession } from './workroom-session'
 import { migrateSchoolPermissions } from './school-permissions'
 import { inspectLesson, openInBrowser, previewLesson } from './lesson'
@@ -29,7 +29,8 @@ import { mockShopping } from './cart-session.mjs'
 import { dirname, join } from 'node:path'
 import { userInfo } from 'node:os'
 import { loadWindowsNativeRegistry } from '../windows/windows-native-registry'
-import { jeonbuk, type SchoolChange } from '#shared/jeonbuk'
+import { jeonbuk, schoolAssistant, type SchoolChange } from '#shared/jeonbuk'
+import type { Bot } from '#shared/bot-types'
 import type { SchoolDesk } from '#shared/jeonbuk-folders'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
@@ -165,7 +166,9 @@ export function registerSchool(
     botService:
       teacher && records
         ? {
-            create(name: string) {
+            list: () => store.getBotsIncludingPending(),
+            ensureHome: (bot: Bot) => restoreRoomBotHome(store, profile, bot),
+            create(name: string, assistant = false) {
               const used = new Set(store.getBots().map((bot) => bot.avatar))
               const available = PICKABLE_BOT_MASCOT_IDS.filter((id) => !used.has(mascotAvatar(id)))
               const pool = available.length ? available : PICKABLE_BOT_MASCOT_IDS
@@ -173,7 +176,9 @@ export function registerSchool(
                 name,
                 agent: 'opencode',
                 takingOver: true,
-                launch: { model: `jbai/${jeonbuk.models[0].id}` },
+                launch: {
+                  model: `jbai/${assistant ? schoolAssistant.model : jeonbuk.models[0].id}`
+                },
                 avatar: mascotAvatar(pool[Math.floor(Math.random() * pool.length)] ?? 'A1')
               })
             },

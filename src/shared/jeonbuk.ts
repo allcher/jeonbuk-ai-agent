@@ -7,6 +7,7 @@ import product from './jeonbuk-product.json'
 
 export const schoolAssistant = {
   name: '만능봇',
+  model: 'claude-sonnet-5-6',
   title: '만능봇(총괄인공지능)',
   hint: '무엇이든 여기에 말하세요'
 } as const

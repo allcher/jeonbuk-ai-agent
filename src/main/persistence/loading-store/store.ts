@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import { isTeacherMode } from '../../jeonbuk/mode'
 import {
   assertStoreOptions,
   loadStoreProfile,
@@ -49,6 +50,9 @@ export class Store {
     this.runDurableMutation = this.parts.writes.runDurableMutation
     const loaded = loadStoreProfile(options, parsedState, this.runtime, this.parts)
     this.profileBornThisLoad = loaded.profileBornThisLoad
+    if (!loaded.profileBornThisLoad && options.serializedState === undefined && isTeacherMode()) {
+      options.profileStateAuthority?.scheduleBackup?.('startup')
+    }
   }
 
   getProfileStorageDirectory(): string {

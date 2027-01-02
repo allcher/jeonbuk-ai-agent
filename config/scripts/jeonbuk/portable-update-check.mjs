@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -67,6 +68,11 @@ if (pressing) {
   app.quit = () => {
     assert(helper)
     process.kill(helper, 0)
+    if (scenario === 'new') {
+      execFileSync(launcher, [], options)
+      execFileSync(launcher, [], options)
+      assert(!existsSync(join(base, 'opened.txt')), '바꾸는 중 앞 판이 다시 켜졌습니다.')
+    }
     writeFileSync(join(base, 'started.txt'), String(helper))
     app.emit('quit')
     process.exit(0)
@@ -76,7 +82,7 @@ if (pressing) {
     launcher,
     workroom,
     env: process.env,
-    node: scenario === 'missing' ? join(base, '없는 도우미.exe') : process.execPath,
+    node: join(base, scenario === 'missing' ? '없는 도우미.exe' : 'node.exe'),
     version: '0.3.0',
     request: async (id) => (id ? new Response(bytes) : Response.json(data))
   })
@@ -153,6 +159,8 @@ try {
     .replaceAll('@SHORT@', 'Sample')
     .replaceAll('@EDITION@', '123456789012345678901234')
   const flags = ['/define:SINGLE', '/reference:System.IO.Compression.dll']
+  copyFileSync(process.execPath, join(base, 'node.exe'))
+  compile('UpdateWait', code, [...flags, '/define:UPDATE_WAIT'])
   compile('portable', code, flags)
   mkdirSync(join(base, 'runtime'))
   mkdirSync(join(base, 'temp'))

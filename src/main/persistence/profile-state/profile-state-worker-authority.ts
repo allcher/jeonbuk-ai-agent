@@ -130,9 +130,9 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     return this.runVoid((writer) => writer.writeSerializedState(payload))
   }
 
-  scheduleBackup(): void {
+  scheduleBackup(botsChanged: boolean | 'startup' = false): void {
     if (!this.closing) {
-      this.backups.schedule()
+      this.backups.schedule(botsChanged)
     }
   }
 

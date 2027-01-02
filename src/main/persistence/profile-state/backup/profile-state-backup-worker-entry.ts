@@ -15,6 +15,7 @@ if (
   typeof request.databasePath !== 'string' ||
   typeof request.profileId !== 'string' ||
   typeof request.targetPath !== 'string' ||
+  (request.compareRosterWith !== undefined && typeof request.compareRosterWith !== 'string') ||
   (request.temporaryPath !== undefined && typeof request.temporaryPath !== 'string')
 ) {
   throw new Error('Invalid profile state backup request')
@@ -24,6 +25,7 @@ void writeProfileStateBackup({
   databasePath: request.databasePath,
   profileId: request.profileId,
   targetPath: request.targetPath,
+  compareRosterWith: request.compareRosterWith,
   temporaryPath: request.temporaryPath
 })
   .then(

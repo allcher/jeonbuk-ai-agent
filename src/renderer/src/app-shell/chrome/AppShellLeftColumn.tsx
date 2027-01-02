@@ -1,4 +1,6 @@
 import type React from 'react'
+import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { trackSchoolNoticeSpace } from '@/lib/notifications/notification-card-layout-vars'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 
 type LeftColumnLayout = Pick<
@@ -72,6 +74,7 @@ export function AppShellLeftColumn({
   return railOn || layout.showSidebar ? (
     // Remove the collapsed header from flex layout so panes reclaim the left edge.
     <div
+      ref={jeonbukUI ? trackSchoolNoticeSpace : undefined}
       // Rail pages' ⌘F treats focus left here (rail, list, left titlebar) as page focus.
       data-app-left-column=""
       data-sidebar-tinted={layout.sidebarOpen && layout.leftSidebarStyle ? '' : undefined}

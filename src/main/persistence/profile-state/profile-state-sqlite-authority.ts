@@ -220,13 +220,13 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     })
   }
 
-  scheduleBackup(): void {
+  scheduleBackup(botsChanged: boolean | 'startup' = false): void {
     this.assertActive()
     if (this.options.disableBackups || this.backupsStopped) {
       return
     }
     this.backupRotation ??= new ProfileStateBackupRotation(this.databasePath, this.profileId)
-    this.backupRotation.schedule()
+    this.backupRotation.schedule(botsChanged)
   }
 
   async drainBackups(cancel = false): Promise<void> {

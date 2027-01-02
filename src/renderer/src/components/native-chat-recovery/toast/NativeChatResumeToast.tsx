@@ -1,5 +1,7 @@
 import { useId, useState } from 'react'
 import { jeonbukUI } from '@/jeonbuk-ui/mode'
+import { schoolResumeHeadline } from '@/jeonbuk-ui/messages'
+import { cn } from '@/lib/class-names'
 import {
   NOTIFICATION_CARD_STACK_HEIGHT_VAR,
   SCHOOL_NOTIFICATION_TOP
@@ -38,6 +40,9 @@ function headline(view: ResumeToastView, t: Translate, onlyName: string | undefi
       count: counts.total,
       defaultValue_one: '{{count}} agent stopped'
     })
+  }
+  if (jeonbukUI) {
+    return schoolResumeHeadline(view, onlyName)
   }
   if (phase === 'resuming') {
     return onlyName !== undefined
@@ -140,32 +145,55 @@ export function NativeChatResumeToast({
   )
   // A count title wraps rather than truncate in any language, chevron after its last word; a lone
   // agent's name, which can be a whole prompt, stays on one line with the full title on hover.
-  const titleText = namesAgent ? (
-    <span className="flex min-w-0 items-center" title={title}>
-      <span id={titleId} className="min-w-0 truncate">
-        {title}
+  const titleText =
+    namesAgent && !jeonbukUI ? (
+      <span className="flex min-w-0 items-center" title={title}>
+        <span id={titleId} className="min-w-0 truncate">
+          {title}
+        </span>
+        {chevron}
       </span>
-      {chevron}
-    </span>
-  ) : (
-    <span id={titleId} className="break-words">
-      {title}
-      {chevron}
-    </span>
-  )
+    ) : (
+      <span id={titleId} className={jeonbukUI ? 'break-keep wrap-anywhere' : 'break-words'}>
+        {title}
+        {chevron}
+      </span>
+    )
+  // The whole report, including a wrapped title, must clear the composer and status bar.
+  const reportHeight = `max(6rem, calc(100vh - ${SCHOOL_NOTIFICATION_TOP} - 10rem - var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px)))`
   return (
     <section
       aria-labelledby={titleId}
-      className="relative w-full rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-floating"
+      className={cn(
+        'relative w-full rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-floating',
+        jeonbukUI && 'flex flex-col'
+      )}
+      style={jeonbukUI ? { maxHeight: reportHeight } : undefined}
     >
       <NoticeCloseButton
         label={t('auto.components.NativeChatResumeToast.close', 'Close')}
         onClick={onClose}
       />
-      <div className="flex min-w-0 items-center gap-2 py-1 pr-4 pl-2">
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-2 py-1 pr-4 pl-2',
+          jeonbukUI && 'shrink-0 flex-wrap overflow-y-auto scrollbar-sleek'
+        )}
+        style={
+          jeonbukUI
+            ? { maxHeight: `calc(${reportHeight} - ${expanded && hasList ? '3rem' : '1rem'})` }
+            : undefined
+        }
+      >
         <HeadlineIcon view={view} />
         {/* The status line is what changes, so it alone is announced; it stays mounted across phases. */}
-        <div role="status" className="min-w-0 flex-1 text-[13px] leading-snug font-medium">
+        <div
+          role="status"
+          className={cn(
+            'min-w-0 flex-1 text-[13px] leading-snug font-medium',
+            jeonbukUI && 'basis-32'
+          )}
+        >
           {hasList ? (
             <button
               type="button"
@@ -201,14 +229,6 @@ export function NativeChatResumeToast({
           id={listId}
           hidden={!expanded}
           className={jeonbukUI ? 'scrollbar-sleek overflow-y-auto' : undefined}
-          style={
-            jeonbukUI
-              ? {
-                  // Allow for the heading, composer and status bar even with an update card above us.
-                  maxHeight: `max(3rem, calc(100vh - ${SCHOOL_NOTIFICATION_TOP} - 13rem - var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px)))`
-                }
-              : undefined
-          }
         >
           {/* Mounted only while open, so a closed report over hundreds of agents renders no rows. */}
           {expanded && (

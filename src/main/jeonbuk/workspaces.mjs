@@ -94,9 +94,7 @@ export function createWorkspaces({
   const keeper = createCommandKeeper({ profile: sortingProfile, folders, filesChanged })
   const settled = teacher ? settleRecords(catalog, folders) : Promise.resolve()
   void settled
-    .catch((error) =>
-      console.warn('[school] undo records of renamed folders are checked again later', error)
-    )
+    .catch((error) => console.warn('[school] will retry renamed folder records', error))
     .then(keeper.settleLeft)
   const tickets = new EngineTickets(catalog, sessionBot, teacher ? undefined : lookup)
   function binding(id) {
@@ -565,6 +563,7 @@ export function createWorkspaces({
     }
   }
   return {
+    settled,
     shop,
     pictures,
     catalog,

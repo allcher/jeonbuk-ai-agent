@@ -11,6 +11,7 @@ import {
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { check, read, save } from './folder.mjs'
 import { workroomProfiles } from './workroom-profiles.mjs'
+import { permissionMarker, setSchoolPermissionDefault } from './school-defaults'
 
 type SchoolStore = {
   getSettings(): NewChatPermissionSettings
@@ -50,24 +51,14 @@ function defaultBotWorkspaces(profile: string, bots: readonly Bot[]) {
 }
 
 export async function migrateSchoolPermissions(profile: string, store: SchoolStore): Promise<void> {
-  const file = join(profile, 'school-permissions-v1.json')
-  const previous = check(file, false, true) ? read(file) : null
+  const file = join(profile, permissionMarker)
+  let previous = check(file, false, true) ? read(file) : null
   if (previous?.done) {
     return
   }
-  const { agentPermissionDefault, agentPermissionOverrides, nativeChatPermissionMode } =
-    store.getSettings()
-  if (
-    !previous &&
-    !agentPermissionOverrides?.opencode &&
-    (agentPermissionDefault ?? nativeChatPermissionMode) === 'full-access'
-  ) {
-    store.updateSettings(
-      agentPermissionDefault
-        ? { agentPermissionOverrides: { ...agentPermissionOverrides, opencode: 'ask' } }
-        : { nativeChatPermissionMode: 'ask' }
-    )
+  if (setSchoolPermissionDefault(store)) {
     await store.flushPendingOrThrowAsync()
+    previous = null
     save(file, { done: false })
   }
   const settings = store.getSettings()

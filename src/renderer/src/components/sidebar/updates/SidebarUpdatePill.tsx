@@ -67,6 +67,7 @@ export function SidebarUpdatePill() {
         className={cn(PILL, 'mt-1.5 shrink-0 flex-col items-stretch bg-secondary')}
       >
         {busy && <span role="status">일하는 봇이 있습니다. 다시 켜면 하던 일이 멈춥니다.</span>}
+        {ready && <span>2분쯤 걸릴 수 있어요. 끝나면 저절로 켜집니다.</span>}
         {s.state === 'error' && <span role="status">{s.message}</span>}
         {release && (
           <p className="line-clamp-2 min-w-0 max-w-full whitespace-pre-line wrap-anywhere">

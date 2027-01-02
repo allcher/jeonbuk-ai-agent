@@ -6,6 +6,7 @@ const SESSION_DOMAINS: ReadonlySet<string> = new Set(WORKSPACE_SESSION_DOMAINS)
 export type ProfileChangePoint = {
   readonly dirtyDomains: ReadonlySet<string> | null
   readonly generation: number
+  readonly botGeneration: number
   readonly sessionGeneration: number
 }
 
@@ -13,6 +14,7 @@ export type ProfileChangePoint = {
 export class UnsavedProfileChanges {
   private currentGeneration = 0
   private savedGeneration = -1
+  private botGeneration = -1
   /** The newest edit to a session, except layout commands that save behind their reply. */
   private sessionGeneration = -1
   /** Null once a change could not be tied to domains: the whole document must be saved. */
@@ -36,6 +38,15 @@ export class UnsavedProfileChanges {
 
   get dirtyDomains(): ReadonlySet<string> | null {
     return this.dirty
+  }
+
+  // Keep bot edits visible even when a full save absorbs the dirty domain list.
+  get hasUnsavedBotEdits(): boolean {
+    return this.botGeneration > this.savedGeneration
+  }
+
+  recordBotListChange(): void {
+    this.botGeneration = this.currentGeneration
   }
 
   /** Hash of the complete document last written, when nothing has changed since. */
@@ -84,6 +95,7 @@ export class UnsavedProfileChanges {
     return {
       dirtyDomains: this.dirty && new Set(this.dirty),
       generation: this.currentGeneration,
+      botGeneration: this.botGeneration,
       sessionGeneration: this.sessionGeneration
     }
   }
@@ -91,6 +103,7 @@ export class UnsavedProfileChanges {
   rewind(point: ProfileChangePoint): void {
     this.dirty = point.dirtyDomains && new Set(point.dirtyDomains)
     this.currentGeneration = point.generation
+    this.botGeneration = point.botGeneration
     this.sessionGeneration = point.sessionGeneration
   }
 
